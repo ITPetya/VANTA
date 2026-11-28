@@ -31,7 +31,17 @@ _UNITS = {
     "hrv": ("hrv", "ms"),
     "bodyMass": ("body_mass", "kg"),
     "steps": ("steps", "count"),
+    "bloodGlucose": ("blood_glucose", "mg/dL"),
+    "bodyFatPercentage": ("body_fat_percentage", "%"),
+    "leanBodyMass": ("lean_body_mass", "kg"),
+    "bmi": ("bmi", "kg/m2"),
+    "respiratoryRate": ("respiratory_rate", "1/min"),
+    "oxygenSaturation": ("oxygen_saturation", "%"),
+    "activeEnergy": ("active_energy", "kcal"),
 }
+
+# Stored when the app sent no source (older app versions).
+UNKNOWN_ORIGIN = "unknown"
 
 
 async def _load(
@@ -50,26 +60,37 @@ async def handle_health(
 ) -> None:
     raw, plain = await _load(session, encryptor, user_id, raw_item_id)
     entry = HealthEntry.model_validate_json(plain)
+    # (metric type, value, unit) rows of this entry; workouts yield duration and energy.
+    rows: list[tuple[str, float, str]]
     if entry.metric == "sleep":
-        metric = f"sleep_{SleepStage(int(entry.value)).name.lower()}"
-        value, unit = (entry.end - entry.start).total_seconds(), "s"
+        stage = SleepStage(int(entry.value)).name.lower()
+        rows = [(f"sleep_{stage}", (entry.end - entry.start).total_seconds(), "s")]
+    elif entry.metric == "workout":
+        activity = int(entry.value)
+        rows = [(f"workout_{activity}", (entry.end - entry.start).total_seconds(), "s")]
+        if entry.energy_kcal is not None:
+            rows.append((f"workout_energy_{activity}", entry.energy_kcal, "kcal"))
     else:
         metric, unit = _UNITS[entry.metric]
-        value = entry.value
-    await session.execute(
-        insert(Measurement)
-        .values(
-            user_id=user_id,
-            source_id=raw.source_id,
-            metric_type=metric,
-            time=entry.start,
-            value=value,
-            unit=unit,
-            sensitivity=raw.sensitivity,
-            raw_item_id=raw.id,
+        rows = [(metric, entry.value, unit)]
+    # The origin is part of the key: several sources may report the same type at the same
+    # time and none overwrites another. Readers pick one source per type (no double counting).
+    for metric_type, value, unit in rows:
+        await session.execute(
+            insert(Measurement)
+            .values(
+                user_id=user_id,
+                source_id=raw.source_id,
+                metric_type=metric_type,
+                origin=entry.source or UNKNOWN_ORIGIN,
+                time=entry.start,
+                value=value,
+                unit=unit,
+                sensitivity=raw.sensitivity,
+                raw_item_id=raw.id,
+            )
+            .on_conflict_do_nothing()
         )
-        .on_conflict_do_nothing()
-    )
 
 
 async def handle_feedback(

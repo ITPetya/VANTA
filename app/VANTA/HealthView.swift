@@ -23,8 +23,8 @@ struct HealthSection: View {
             }
             ForEach(HealthMetric.allCases) { metric in
                 LabeledContent(metric.title) {
-                    if metric == .steps, let steps = manager.stepsToday {
-                        Text("\(Int(steps)) heute")
+                    if metric.isDailyTotal, let total = manager.totalsToday[metric] {
+                        Text("\(Int(total)) \(metric.unitLabel) heute")
                     } else if let latest = manager.latest[metric] {
                         VStack(alignment: .trailing) {
                             Text(format(latest.value, metric: metric))
@@ -56,7 +56,8 @@ struct HealthSection: View {
     private func format(_ value: Double, metric: HealthMetric) -> String {
         switch metric {
         case .sleep: "Phase \(Int(value))"
-        case .steps: "\(Int(value)) \(metric.unitLabel)"
+        case .steps, .activeEnergy: "\(Int(value)) \(metric.unitLabel)"
+        case .workout: "Art \(Int(value))"
         default: String(format: "%.1f %@", value, metric.unitLabel)
         }
     }

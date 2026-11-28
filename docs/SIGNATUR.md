@@ -84,10 +84,12 @@ Beide Endpunkte verlangen eine gültige Signatur und nehmen einen Stapel von hö
 `POST /v1/health/samples`
 
 ```json
-{"entries": [{"id": "<UUID>", "metric": "heartRate", "value": 62, "start": "<ISO 8601 mit Zeitzone>", "end": "<ISO 8601 mit Zeitzone>"}]}
+{"entries": [{"id": "<UUID>", "metric": "heartRate", "value": 62, "start": "<ISO 8601 mit Zeitzone>", "end": "<ISO 8601 mit Zeitzone>", "source": "<optional, max. 100 Zeichen>", "energy_kcal": 300}]}
 ```
 
-Werte pro `metric`: `heartRate` und `restingHeartRate` 20 bis 250 (Schläge/min), `hrv` 0,1 bis 500 (ms), `bodyMass` 20 bis 500 (kg), `steps` 0 bis 100000, `sleep` ganze Zahl 0 bis 5 (HealthKit-Schlafkategorie, Dauer aus `start` und `end`). `end` liegt nicht vor `start`, höchstens 24 Stunden danach.
+`source` ist die Quelle des Werts (HKSource, z. B. Gerät oder App) und wird pro Wert gespeichert (Spalte `origin` der Zeitreihe, Teil des Schlüssels: mehrere Quellen für denselben Typ und Zeitpunkt überschreiben sich nicht; fehlt sie, gilt `unknown`). Auswertungen wählen pro Typ eine Quelle, damit nichts doppelt gezählt wird. `energy_kcal` (0 bis 20000) ist nur bei `workout` erlaubt. `steps` und `activeEnergy` sendet die App als Tagessummen aus HealthKit (Überschneidungen zwischen Quellen bereinigt), ein Eintrag pro abgeschlossenem Tag mit stabiler ID.
+
+Werte pro `metric`: `heartRate` und `restingHeartRate` 20 bis 250 (Schläge/min), `hrv` 0,1 bis 500 (ms), `bodyMass` 20 bis 500 (kg), `steps` 0 bis 100000, `sleep` ganze Zahl 0 bis 5 (HealthKit-Schlafkategorie, Dauer aus `start` und `end`), `bloodGlucose` 10 bis 800 (mg/dl), `bodyFatPercentage` 1 bis 80 (%), `leanBodyMass` 10 bis 300 (kg), `bmi` 8 bis 100, `respiratoryRate` 1 bis 100 (Atemzüge/min), `oxygenSaturation` 30 bis 100 (%), `activeEnergy` 0 bis 20000 (kcal), `workout` ganze Zahl 0 bis 3000 (HKWorkoutActivityType, Dauer aus `start` und `end`, braucht eine Dauer). `end` liegt nicht vor `start`, höchstens 24 Stunden danach.
 
 `POST /v1/feedback`
 

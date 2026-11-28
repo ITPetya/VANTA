@@ -123,7 +123,7 @@ flowchart LR
 
 | Quelle | Weg | Erwartete Frequenz | Sensibilität |
 |---|---|---|---|
-| Schlaf, Puls, HRV, Stress, Gewicht, Schritte | HealthKit über die App, Hintergrundzustellung | je nach Wert minütlich bis täglich | Stufe 3 |
+| Schlaf, Puls, HRV, Stress, Gewicht, Schritte, Blutzucker, Körperzusammensetzung, Atmung, Blutsauerstoff, Energie, Workouts | HealthKit über die App, Hintergrundzustellung | je nach Wert minütlich bis täglich | Stufe 3 |
 | Bildschirmzeit nach Kategorie | DeviceActivityMonitor-Schwellwerte, App Group, App, Server | alle paar Minuten bei Nutzung | Stufe 2 |
 | Reaktion auf eigene Meldungen | App | bei jeder Meldung | Stufe 2 |
 | Leseverhalten (Artikel, Lesedauer) | App als Nachrichtenleser, Teilen-Erweiterung | bei Nutzung | Stufe 2 |

@@ -126,6 +126,8 @@ class Measurement(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     source_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     metric_type: Mapped[str] = mapped_column(String(100), primary_key=True)
+    # Device or app that wrote the value (HKSource); several sources can report one type.
+    origin: Mapped[str] = mapped_column(String(100), primary_key=True, server_default="unknown")
     time: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
     value: Mapped[float] = mapped_column(Float)
     unit: Mapped[str] = mapped_column(String(32))

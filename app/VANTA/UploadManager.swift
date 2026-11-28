@@ -133,7 +133,7 @@ final class UploadManager: ObservableObject {
                 markUploaded()
             }
             recordDeletions(batch.deletedIDs, metric: metric)
-            health.commitAnchor(batch.newAnchor, for: metric)
+            health.commit(batch, for: metric)
             if batch.rawCount < HealthKitManager.batchSize { return }
             await Task.yield()
         }

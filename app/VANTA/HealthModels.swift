@@ -16,6 +16,14 @@ enum HealthMetric: String, Codable, CaseIterable, Identifiable {
     case restingHeartRate
     case bodyMass
     case steps
+    case bloodGlucose
+    case bodyFatPercentage
+    case leanBodyMass
+    case bmi
+    case respiratoryRate
+    case oxygenSaturation
+    case activeEnergy
+    case workout
 
     var id: String { rawValue }
 
@@ -27,16 +35,35 @@ enum HealthMetric: String, Codable, CaseIterable, Identifiable {
         case .restingHeartRate: "Ruhepuls"
         case .bodyMass: "Gewicht"
         case .steps: "Schritte"
+        case .bloodGlucose: "Blutzucker"
+        case .bodyFatPercentage: "Körperfett"
+        case .leanBodyMass: "Fettfreie Masse"
+        case .bmi: "BMI"
+        case .respiratoryRate: "Atemfrequenz"
+        case .oxygenSaturation: "Blutsauerstoff"
+        case .activeEnergy: "Aktive Energie"
+        case .workout: "Workouts"
         }
     }
+
+    /// Sum types are uploaded as daily totals from HKStatisticsCollectionQuery,
+    /// which removes overlaps between sources (no double counting), instead of
+    /// as single samples.
+    var isDailyTotal: Bool { self == .steps || self == .activeEnergy }
 
     var unitLabel: String {
         switch self {
         case .sleep: "Schlafphase"
         case .heartRate, .restingHeartRate: "Schläge/min"
         case .hrv: "ms"
-        case .bodyMass: "kg"
+        case .bodyMass, .leanBodyMass: "kg"
         case .steps: "Schritte"
+        case .bloodGlucose: "mg/dl"
+        case .bodyFatPercentage, .oxygenSaturation: "%"
+        case .bmi: "kg/m²"
+        case .respiratoryRate: "Atemzüge/min"
+        case .activeEnergy: "kcal"
+        case .workout: "Workout-Art"
         }
     }
 
@@ -50,6 +77,14 @@ enum HealthMetric: String, Codable, CaseIterable, Identifiable {
         case .bodyMass: 20...500
         case .steps: 0...100_000
         case .sleep: 0...5
+        case .bloodGlucose: 10...800
+        case .bodyFatPercentage: 1...80
+        case .leanBodyMass: 10...300
+        case .bmi: 8...100
+        case .respiratoryRate: 1...100
+        case .oxygenSaturation: 30...100
+        case .activeEnergy: 0...20_000
+        case .workout: 0...3000
         }
     }
 }
@@ -62,23 +97,35 @@ struct HealthEntry {
     let value: Double
     let start: Date
     let end: Date
+    /// HKSource name (device or app that wrote the value), at most 100 characters.
+    var source: String? = nil
+    /// Workout energy in kcal (workouts only).
+    var energyKcal: Double? = nil
 
     /// Same checks as the server schema; false means the sample is skipped.
     var isValid: Bool {
         guard value.isFinite, metric.validRange.contains(value) else { return false }
-        if metric == .sleep, value.rounded() != value { return false }
+        if metric == .sleep || metric == .workout {
+            if value.rounded() != value || end <= start { return false }
+        }
+        if let energyKcal, !(metric == .workout && energyKcal.isFinite && (0...20_000).contains(energyKcal)) {
+            return false
+        }
         let length = end.timeIntervalSince(start)
         return length >= 0 && length <= 24 * 3600
     }
 
     var json: [String: Any] {
-        [
+        var result: [String: Any] = [
             "id": id.uuidString.lowercased(),
             "metric": metric.rawValue,
             "value": value,
             "start": UploadDate.string(start),
             "end": UploadDate.string(end),
         ]
+        if let source { result["source"] = source }
+        if let energyKcal { result["energy_kcal"] = energyKcal }
+        return result
     }
 }
 

@@ -70,6 +70,16 @@ def _feedback(**changes: Any) -> dict[str, Any]:
         {"metric": "sleep", "value": 6},
         {"metric": "sleep", "value": 2.5},
         {"metric": "unknown"},
+        {"metric": "bloodGlucose", "value": 5},
+        {"metric": "oxygenSaturation", "value": 101},
+        {"metric": "bodyFatPercentage", "value": 0},
+        {"metric": "activeEnergy", "value": 20_001},
+        {"metric": "workout", "value": 1.5},
+        {"metric": "workout", "value": 37, "end": "same-as-start"},
+        {"energy_kcal": 100},  # only allowed for workout
+        {"metric": "workout", "value": 37, "energy_kcal": -1},
+        {"source": ""},
+        {"source": "x" * 101},
         {"value": float("nan")},
         {"id": "not-a-uuid"},
         {"start": "2026-01-01T10:00:00"},  # no time zone
@@ -78,7 +88,24 @@ def _feedback(**changes: Any) -> dict[str, Any]:
     ],
 )
 def test_health_entry_schema_rejects(changes: dict[str, Any]) -> None:
+    entry = _entry(**changes)
+    if entry["end"] == "same-as-start":
+        entry["end"] = entry["start"]
     with pytest.raises(ValueError):
+        HealthEntry.model_validate(entry)
+
+
+def test_health_entry_accepts_new_types_and_source() -> None:
+    for changes in (
+        {"metric": "bloodGlucose", "value": 95, "source": "Dexcom G7"},
+        {"metric": "bodyFatPercentage", "value": 18.5, "source": "Waage"},
+        {"metric": "leanBodyMass", "value": 60},
+        {"metric": "bmi", "value": 23.4},
+        {"metric": "respiratoryRate", "value": 14},
+        {"metric": "oxygenSaturation", "value": 97},
+        {"metric": "activeEnergy", "value": 450},
+        {"metric": "workout", "value": 37, "energy_kcal": 300, "source": "WHOOP"},
+    ):
         HealthEntry.model_validate(_entry(**changes))
 
 
@@ -199,6 +226,31 @@ def test_health_upload_stores_encrypted_then_processes(env: Env) -> None:
     assert all(m[2] == 3 for m in metrics)
     sleep = env.sql("SELECT value, unit FROM measurements WHERE metric_type = 'sleep_deep'")
     assert sleep == [(300.0, "s")]
+
+
+@db
+def test_sources_and_new_types_are_stored_per_value(env: Env) -> None:
+    device = env.register()
+    start = (datetime.now(UTC) - timedelta(minutes=10)).replace(microsecond=0)
+    base = {"start": start.isoformat(), "end": (start + timedelta(minutes=5)).isoformat()}
+    entries = [
+        _entry(metric="heartRate", value=60, source="Source A", **base),
+        _entry(metric="heartRate", value=61, source="Source B", **base),
+        _entry(metric="heartRate", value=62, **base),
+        _entry(metric="bloodGlucose", value=95, source="Source C", **base),
+        _entry(metric="workout", value=37, energy_kcal=300, source="Source A", **base),
+    ]
+    response = post(env, device, "/v1/health/samples", {"entries": entries})
+    assert response.status_code == 200, response.text
+    rows = env.sql("SELECT metric_type, origin, value FROM measurements ORDER BY 1, 2")
+    assert rows == [
+        ("blood_glucose", "Source C", 95.0),
+        ("heart_rate", "Source A", 60.0),
+        ("heart_rate", "Source B", 61.0),
+        ("heart_rate", "unknown", 62.0),
+        ("workout_37", "Source A", 300.0),  # duration in seconds (5 minutes)
+        ("workout_energy_37", "Source A", 300.0),  # kcal
+    ]
 
 
 @db
