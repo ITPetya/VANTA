@@ -58,6 +58,9 @@ sed -i 's/^VANTA_ALLOW_REGISTRATION=.*/VANTA_ALLOW_REGISTRATION=true/' .env
 grep -q '^VANTA_ALLOW_REGISTRATION=' .env || echo 'VANTA_ALLOW_REGISTRATION=true' >> .env
 docker compose --env-file .env -f deploy/docker-compose.yml up -d api_public
 
+# Nur beim allerersten Mal: Nutzer anlegen (gibt id=1 aus)
+docker compose --env-file .env -f deploy/docker-compose.yml exec api python -m server.api.devices_cli create-user "Dein Name"
+
 # 2. Einmalcode erzeugen (10 Minuten gültig)
 docker compose --env-file .env -f deploy/docker-compose.yml exec api python -m server.api.devices_cli create-code
 ```

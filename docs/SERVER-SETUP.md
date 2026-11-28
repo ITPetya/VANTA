@@ -218,6 +218,8 @@ openssl rand -base64 48 > secrets/vanta_backup.key
 # Die Schlüssel der Stufen 2 und 3 liest der Container (Benutzer-ID 10001):
 sudo chown 10001:10001 secrets/vanta_level2.key secrets/vanta_level3.key
 sudo chmod 400 secrets/vanta_level2.key secrets/vanta_level3.key
+# Der Container (uid 10001) muss den Ordner durchqueren dürfen, auflisten nicht
+chmod 711 secrets
 ```
 
 **Sofort sichern:** alle drei Dateien zusätzlich an einem zweiten Ort ablegen, z. B. im Passwortmanager (Inhalt anzeigen mit `sudo cat secrets/<datei>`). Ohne sie sind verschlüsselte Daten und Backups unwiederbringlich verloren.
