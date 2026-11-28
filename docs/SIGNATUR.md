@@ -9,7 +9,7 @@ Dieses Dokument legt das Format fest, das die App exakt nachbauen muss. Umsetzun
 
 ## Registrierung (einmalig, nur intern)
 
-Die Registrierung läuft nie über die öffentliche Schnittstelle, sondern über Tailscale oder das lokale Netz.
+Die Registrierung läuft nie über eine aus dem Internet erreichbare Schnittstelle. Auf dem Tailscale-Listener wird sie nur freigeschaltet, solange `VANTA_ALLOW_REGISTRATION=true` gesetzt ist (Ablauf siehe docs/APP.md).
 
 1. Auf dem Server einen Code erzeugen: `python -m server.api.devices_cli create-code` (im Container: `docker compose exec api python -m server.api.devices_cli create-code`). Der Code ist einmalig und standardmäßig 10 Minuten gültig (`VANTA_REGISTRATION_CODE_TTL_SECONDS`). In der Datenbank steht nur sein Hash. Format: vier Gruppen zu je 5 Zeichen, getrennt durch Bindestriche. Groß- und Kleinschreibung und Bindestriche werden ignoriert.
 2. Die App sendet an den internen Endpunkt:
