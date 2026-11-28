@@ -76,6 +76,8 @@ Abweichungen von dieser Struktur im Pull Request begründen.
 
 - Vor jedem Pull Request: `ruff check .`, `ruff format --check .`, `mypy` und `pytest` müssen für das **gesamte Projekt** fehlerfrei laufen, nicht nur für geänderte Dateien. Melde nur dann "fehlerfrei", wenn alle vier wirklich gelaufen sind, sonst nenne, was nicht lief.
 - Vor dem Start einer Aufgabe den aktuellen Stand von `main` verwenden.
+- **Zwischenstände früh committen und pushen**, spätestens wenn der Code geschrieben ist und bevor Abhängigkeiten installiert oder Tests gestartet werden. Bricht ein Lauf ab, ist die Arbeit sonst verloren.
+- **Keine Befehle starten, die nicht von selbst enden** (Server wie `uvicorn`, `docker compose up` ohne `-d`, Watch-Modi, interaktive Abfragen). Befehle mit möglicher langer Laufzeit mit `timeout` begrenzen, z. B. `timeout 300 pytest`.
 - Neue Logik bekommt Tests. Besonders wichtig: Schemas der Schnittstelle (auch abgelehnte Eingaben testen), Idempotenz, Erkennung ausbleibender Sensoren.
 - Docstrings und Kommentare dort, wo das Warum nicht offensichtlich ist.
 
