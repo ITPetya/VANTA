@@ -1,5 +1,6 @@
 """Server commands for device management.
 
+python -m server.api.devices_cli create-user <name>
 python -m server.api.devices_cli create-code
 python -m server.api.devices_cli list
 python -m server.api.devices_cli revoke <device_id>
@@ -12,13 +13,28 @@ from sqlalchemy import select
 
 from server.api.auth import create_registration_code, revoke_device
 from server.config import get_settings
-from server.db.models import Device
+from server.db.models import Device, User
 from server.db.session import get_session_factory
 
 
 async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
     async with get_session_factory()() as session:
+        if args.command == "create-user":
+            user = User(display_name=args.name)
+            session.add(user)
+            await session.flush()
+            await session.commit()
+            print(f"Nutzer angelegt: id={user.id} ({user.display_name})")
+            if user.id != settings.vanta_user_id:
+                print(f"Hinweis: VANTA_USER_ID in .env auf {user.id} setzen.")
+            return 0
+        if await session.get(User, settings.vanta_user_id) is None:
+            print(
+                f"Nutzer {settings.vanta_user_id} existiert nicht. "
+                "Zuerst anlegen: python -m server.api.devices_cli create-user <name>"
+            )
+            return 1
         if args.command == "create-code":
             code = await create_registration_code(
                 session,
@@ -48,6 +64,8 @@ async def _run(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m server.api.devices_cli")
     sub = parser.add_subparsers(dest="command", required=True)
+    create_user = sub.add_parser("create-user")
+    create_user.add_argument("name")
     sub.add_parser("create-code")
     sub.add_parser("list")
     revoke = sub.add_parser("revoke")
