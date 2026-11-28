@@ -4,14 +4,21 @@ import Foundation
 enum ServerState {
     case online
     case offline
-    /// No connection to the server is built yet. Shown honestly instead of fake data.
+    /// Not registered yet or no address set. Shown honestly instead of fake data.
     case notConnected
 }
 
-struct SyncStatus {
-    let state: ServerState
-    let lastSync: Date?
+extension UploadManager {
+    var serverState: ServerState {
+        if !isRegistered || (UserDefaults.standard.string(forKey: SettingsKey.serverURL) ?? "").isEmpty {
+            return .notConnected
+        }
+        if serverUnreachable { return .offline }
+        return serverStatus == nil ? .offline : .online
+    }
 
-    /// State until the real server connection exists (M1, issue #29).
-    static let notConnected = SyncStatus(state: .notConnected, lastSync: nil)
+    /// Latest time any source reported to the server.
+    var lastSync: Date? {
+        serverStatus?.sources.compactMap(\.lastSync).max()
+    }
 }

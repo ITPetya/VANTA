@@ -17,6 +17,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     @Published var authorization: UNAuthorizationStatus = .notDetermined
     @Published var lastError: String?
+    /// Called after a new feedback entry was stored (triggers the upload).
+    var onNewFeedback: (() async -> Void)?
 
     init(container: ModelContainer) {
         self.context = container.mainContext
@@ -102,24 +104,10 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         UserDefaults.standard.object(forKey: key) as? Int ?? fallback
     }
 
-    /// Test content: latest buffered HealthKit value per type.
+    /// Test content. Health values are no longer buffered locally (HealthKit is
+    /// the buffer), so the test briefing carries no personal values.
     private func testBriefingBody() -> String {
-        var parts: [String] = []
-        for metric in HealthMetric.allCases {
-            // One small query per metric instead of loading the whole buffer.
-            let raw = metric.rawValue
-            var descriptor = FetchDescriptor<HealthSampleRecord>(
-                predicate: #Predicate { $0.metricRaw == raw },
-                sortBy: [SortDescriptor(\.startDate, order: .reverse)])
-            descriptor.fetchLimit = 1
-            guard let latest = try? context.fetch(descriptor).first else { continue }
-            switch metric {
-            case .sleep: continue
-            case .steps: parts.append("\(metric.title) \(Int(latest.value))")
-            default: parts.append(String(format: "%@ %.1f %@", metric.title, latest.value, metric.unitLabel))
-            }
-        }
-        return parts.isEmpty ? "Noch keine Gesundheitswerte im Zwischenspeicher." : parts.joined(separator: ", ")
+        "Dies ist ein Testbriefing."
     }
 
     // MARK: Feedback
@@ -136,7 +124,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
             try context.save()
         } catch {
             lastError = "Feedback konnte nicht gespeichert werden: \(error.localizedDescription)"
+            return
         }
+        Task { await onNewFeedback?() }
     }
 
     /// Notifications delivered while the app was not running are only known

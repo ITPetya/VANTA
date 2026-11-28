@@ -265,10 +265,10 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Netzsegment (VLAN) bzw. Firewall: kein Zugriff vom VANTA-Server ins Heimnetz
 - [ ] Installation und automatische Neusignierung über SideStore
 - [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas
-- [ ] Geräte-Authentifizierung mit Schlüssel aus der Secure Enclave, Registrierung über Tailscale (Server-Seite erledigt, siehe docs/SIGNATUR.md; App-Seite steht aus)
-- [ ] SwiftUI-App mit Statusanzeige (Online/Offline, letzter Sync)
-- [ ] Upload-Endpunkte für Gesundheitsdaten und Feedback: Server-Seite erledigt (siehe docs/SIGNATUR.md), Upload aus der App steht aus
-- [ ] Zwischenspeicher in der App: nichts geht verloren, wenn der Server nicht erreichbar ist (Gesundheitsdaten lokal gepuffert, Upload steht aus)
+- [x] Geräte-Authentifizierung mit Schlüssel aus der Secure Enclave, Registrierung über Tailscale (Server und App erledigt, siehe docs/SIGNATUR.md; Test auf dem Gerät steht aus)
+- [x] SwiftUI-App mit Statusanzeige (Online/Offline, letzter Sync, echte Daten vom Status-Endpunkt; Test auf dem Gerät steht aus)
+- [x] Upload-Endpunkte für Gesundheitsdaten und Feedback: Server und App erledigt (siehe docs/SIGNATUR.md; Test auf dem Gerät steht aus, Meldung von HealthKit-Löschungen wartet auf einen Server-Endpunkt)
+- [x] Zwischenspeicher in der App: nichts geht verloren, wenn der Server nicht erreichbar ist (HealthKit selbst ist der Zwischenspeicher, Lesestand erst nach Bestätigung weitergesetzt, Feedback lokal gepuffert, Wiederholung mit steigender Wartezeit)
 - [x] HealthKit-Anbindung mit Hintergrundzustellung (lokal, Test über SideStore auf dem Gerät steht aus)
 - [x] Lokale Benachrichtigungen: planbare Meldungen werden vorab terminiert (Test auf dem Gerät steht aus)
 - [x] Feedback-Erfassung für eigene Meldungen (zugestellt, geöffnet, weggewischt, Reaktionszeit; Test auf dem Gerät steht aus)

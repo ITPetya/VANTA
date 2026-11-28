@@ -43,7 +43,15 @@ SideStore erneuert außerdem die Signatur automatisch im Hintergrund, bevor sie 
 
 ## HealthKit und Entitlements
 
-Die App liest Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht und Schritte aus HealthKit (nur Lesezugriff, es wird nichts geschrieben). Neue Werte landen mit eindeutiger ID und Status "nicht hochgeladen" in einem lokalen SwiftData-Zwischenspeicher. Es gibt noch keine Serververbindung. Doppelte Werte werden über die HealthKit-UUID erkannt, der Lesestand (Anchor) wird erst nach dem Speichern weitergesetzt.
+Die App liest Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht und Schritte aus HealthKit (nur Lesezugriff, es wird nichts geschrieben). HealthKit ist selbst der Zwischenspeicher: Die App liest Stapel (500) ab dem gespeicherten Lesestand (Anchor), lädt sie signiert hoch und setzt den Lesestand erst nach Bestätigung durch den Server weiter. Ist der Server nicht erreichbar, wird nichts gelesen. Die Upload-ID ist die HealthKit-UUID, Wiederholungen sind folgenlos. Löschungen (deletedObjects) werden lokal vorgemerkt, bis der Server einen Endpunkt dafür hat.
+
+## Registrierung
+
+1. In den Einstellungen die Serveradresse eintragen (nur Schema, Host und Port, ohne Pfad). Für die Registrierung muss der interne Endpunkt erreichbar sein (Tailscale oder lokales Netz).
+2. Auf dem Server `python -m server.api.devices_cli create-code` ausführen.
+3. Code in den Einstellungen unter "Gerät registrieren" eingeben. Der Schlüssel entsteht in der Secure Enclave, nur der öffentliche Teil geht an den Server.
+
+Danach laufen alle Anfragen signiert über `/v1/...` (Format: docs/SIGNATUR.md). Die Secure Enclave gibt es nicht im Simulator.
 
 Die App ist für einen kostenlosen Apple-Account (Personal Team, Signatur über SideStore) ausgelegt. Datei: `app/VANTA/VANTA.entitlements`.
 
