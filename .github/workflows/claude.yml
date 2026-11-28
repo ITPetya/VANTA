@@ -30,7 +30,7 @@ jobs:
         && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))
         && github.event.issue.author_association == 'OWNER')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: write
       pull-requests: write
@@ -52,4 +52,4 @@ jobs:
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
 
           claude_args: |
-            --max-turns 40
+            --max-turns 80
