@@ -64,7 +64,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml exec api python -m s
 
 In der App:
 
-3. In den Einstellungen die Serveradresse eintragen: `http://<tailscale-name>:8443` (nur Schema, Host und Port, ohne Pfad).
+3. In den Einstellungen die Serveradresse eintragen: die HTTPS-Adresse aus `tailscale serve status`, z. B. `https://vanta.<tailnet-name>.ts.net` (ohne Pfad, ohne Port). Unverschlüsseltes HTTP blockiert iOS.
 4. Unter "Gerät registrieren" den Code eingeben. Der Schlüssel entsteht in der Secure Enclave, nur der öffentliche Teil geht an den Server.
 
 Danach auf dem Server die Registrierung wieder schließen:
