@@ -6,6 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- App: HealthKit-Import in Stapeln zu 500, erster Import nur die letzten 14 Tage, Anzeige und Testbriefing laden nicht mehr den ganzen Zwischenspeicher (App fror nach der Berechtigung ein)
 - App: HealthKit-Abfragen starten erst nach der Berechtigung (vorher "Authorization not determined"), Werte werden beim Öffnen der App aktualisiert, fehlende Hintergrundzustellung als Hinweis statt Fehler
 - App-Build: Ad-hoc-Signatur mit eingebetteten Entitlements; ohne sie fehlte HealthKit nach dem Sideloading ("Missing com.apple.developer.healthkit entitlement")
 - App per USB über den Server installieren (deploy/vanta-app-update.sh, docs/APP-PER-USB.md) mit xtool und kostenlosem Apple-Account

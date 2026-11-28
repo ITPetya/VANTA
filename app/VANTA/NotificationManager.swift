@@ -104,11 +104,15 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     /// Test content: latest buffered HealthKit value per type.
     private func testBriefingBody() -> String {
-        let descriptor = FetchDescriptor<HealthSampleRecord>(sortBy: [SortDescriptor(\.startDate, order: .reverse)])
-        let samples = (try? context.fetch(descriptor)) ?? []
         var parts: [String] = []
         for metric in HealthMetric.allCases {
-            guard let latest = samples.first(where: { $0.metricRaw == metric.rawValue }) else { continue }
+            // One small query per metric instead of loading the whole buffer.
+            let raw = metric.rawValue
+            var descriptor = FetchDescriptor<HealthSampleRecord>(
+                predicate: #Predicate { $0.metricRaw == raw },
+                sortBy: [SortDescriptor(\.startDate, order: .reverse)])
+            descriptor.fetchLimit = 1
+            guard let latest = try? context.fetch(descriptor).first else { continue }
             switch metric {
             case .sleep: continue
             case .steps: parts.append("\(metric.title) \(Int(latest.value))")
