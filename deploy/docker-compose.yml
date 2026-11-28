@@ -64,6 +64,31 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
 
+  # Public, signed endpoints only (no /internal paths exist in this app). Published only on
+  # the address given in .env (the Tailscale address of the server), never on 0.0.0.0.
+  api_public:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+    command: ["uvicorn", "server.api.main:public_app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+      - ${VANTA_BACKUP_DIR:-../backups}:/backups:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+    ports:
+      - "${VANTA_PUBLIC_BIND_HOST:?VANTA_PUBLIC_BIND_HOST must be set in .env}:${VANTA_PUBLIC_PORT:-8443}:8000"
+
 networks:
   internal:
 

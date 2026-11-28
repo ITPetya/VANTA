@@ -129,7 +129,7 @@ sudo ufw enable
 sudo ufw status verbose
 ```
 
-Die API von VANTA lauscht nur auf `127.0.0.1`, die Datenbank ist gar nicht nach außen veröffentlicht. Beides ist dadurch zusätzlich geschützt.
+Die interne API von VANTA (`/internal/...`) lauscht nur auf `127.0.0.1`, die Datenbank ist gar nicht nach außen veröffentlicht. Die öffentliche Schnittstelle für die App lauscht nur auf der Tailscale-Adresse (Schritt 13a). Beides ist dadurch zusätzlich geschützt.
 
 Hinweis: Die Sperre der Verbindungen **vom** Server **ins** Heimnetz (SECURITY.md, Regel 7) folgt zusammen mit der öffentlichen Schnittstelle in M1, am besten über ein eigenes VLAN im Router.
 
@@ -236,6 +236,9 @@ In der `.env` eintragen bzw. ändern:
 ```
 POSTGRES_PASSWORD=<die eben erzeugte Zeichenfolge>
 
+VANTA_PUBLIC_BIND_HOST=<Ausgabe von: tailscale ip -4>
+VANTA_PUBLIC_PORT=8443
+
 VANTA_BACKUP_DIR=/srv/vanta/backups
 VANTA_BACKUP_KEY_PATH=/srv/vanta/secrets/vanta_backup.key
 VANTA_BACKUP_MARKER_PATH=/srv/vanta/backups/last_backup
@@ -267,6 +270,28 @@ Bei Problemen die Logs ansehen:
 ```bash
 docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 50 migrate api db
 ```
+
+### 13a. Zugang der App über Tailscale
+
+Die App erreicht den Server über Tailscale, nicht über einen öffentlichen Endpunkt. Dafür läuft neben der internen API ein zweiter Dienst `api_public`. Er enthält nur die signierten Endpunkte unter `/v1/...`. Pfade unter `/internal/...` gibt es dort nicht (Antwort 404). Der Dienst wird nur an `VANTA_PUBLIC_BIND_HOST:VANTA_PUBLIC_PORT` veröffentlicht, also an die Tailscale-Adresse aus der `.env`. Ohne diesen Wert startet er nicht.
+
+Firewall: Port nur auf `tailscale0` erlauben (die allgemeine Regel `allow in on tailscale0` aus Schritt 7 deckt das bereits ab, die folgende Regel macht es ausdrücklich):
+
+```bash
+sudo ufw allow in on tailscale0 to any port 8443 proto tcp
+```
+
+Der Port darf nicht aus dem Heimnetz erreichbar sein. Hinweis: Docker setzt veröffentlichte Ports an `ufw` vorbei. Deshalb zusätzlich die Bind-Adresse auf die Tailscale-IP beschränken (nie `0.0.0.0`), wie oben in der `.env`.
+
+Prüfen (vom Server und von einem Gerät im Tailnet):
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://<tailscale-ip>:8443/internal/health   # erwartet: 404
+curl -s -o /dev/null -w "%{http_code}\n" http://<tailscale-ip>:8443/v1/ping           # erwartet: 401 (ohne Signatur)
+curl -s http://127.0.0.1:8000/internal/health                                         # erwartet: {"status":"ok"}
+```
+
+In der App als Serveradresse `http://<tailscale-name>:8443` eintragen. Die Verbindung ist durch Tailscale (WireGuard) verschlüsselt.
 
 ---
 
