@@ -43,7 +43,7 @@ SideStore erneuert außerdem die Signatur automatisch im Hintergrund, bevor sie 
 
 ## HealthKit und Entitlements
 
-Die App liest Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht und Schritte aus HealthKit (nur Lesezugriff, es wird nichts geschrieben). HealthKit ist selbst der Zwischenspeicher: Die App liest Stapel (500) ab dem gespeicherten Lesestand (Anchor), lädt sie signiert hoch und setzt den Lesestand erst nach Bestätigung durch den Server weiter. Ist der Server nicht erreichbar, wird nichts gelesen. Die Upload-ID ist die HealthKit-UUID, Wiederholungen sind folgenlos. Löschungen (deletedObjects) werden lokal vorgemerkt, bis der Server einen Endpunkt dafür hat.
+Die App liest Schlaf (alle Phasen), Herzfrequenz, HRV, Ruhepuls, Gewicht, Blutzucker, Körperfett, fettfreie Masse, BMI, Atemfrequenz, Blutsauerstoff, Workouts sowie Schritte und aktive Energie (als Tagessummen von HealthKit, Überschneidungen zwischen Quellen bereinigt) aus HealthKit und sendet pro Wert die Quelle (HKSource) mit (nur Lesezugriff, es wird nichts geschrieben). HealthKit ist selbst der Zwischenspeicher: Die App liest Stapel (500) ab dem gespeicherten Lesestand (Anchor), lädt sie signiert hoch und setzt den Lesestand erst nach Bestätigung durch den Server weiter. Ist der Server nicht erreichbar, wird nichts gelesen. Die Upload-ID ist die HealthKit-UUID, Wiederholungen sind folgenlos. Löschungen (deletedObjects) werden lokal vorgemerkt, bis der Server einen Endpunkt dafür hat.
 
 ## Registrierung
 

@@ -44,7 +44,6 @@ _UNITS = {
 UNKNOWN_ORIGIN = "unknown"
 
 
-
 async def _load(
     session: AsyncSession, encryptor: Encryptor, user_id: int, raw_id: int
 ) -> tuple[RawItem, bytes]:
