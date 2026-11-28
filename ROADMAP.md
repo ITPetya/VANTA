@@ -264,7 +264,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] GitHub-Actions-Workflow baut (Vorlage in docs/, ungetestet) die App auf einem macOS-Runner als unsignierte .ipa
 - [ ] Netzsegment (VLAN) bzw. Firewall: kein Zugriff vom VANTA-Server ins Heimnetz
 - [ ] Installation und automatische Neusignierung über SideStore
-- [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas
+- [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas (vorerst Zugang über Tailscale, siehe nächster Punkt)
+- [x] Zugang der App zum Server über Tailscale: eigener Listener nur mit `/v1`, interne Pfade nur auf 127.0.0.1 (Test auf dem Gerät steht aus)
 - [x] Geräte-Authentifizierung mit Schlüssel aus der Secure Enclave, Registrierung über Tailscale (Server und App erledigt, siehe docs/SIGNATUR.md; Test auf dem Gerät steht aus)
 - [x] SwiftUI-App mit Statusanzeige (Online/Offline, letzter Sync, echte Daten vom Status-Endpunkt; Test auf dem Gerät steht aus)
 - [x] Upload-Endpunkte für Gesundheitsdaten und Feedback: Server und App erledigt (siehe docs/SIGNATUR.md; Test auf dem Gerät steht aus, Meldung von HealthKit-Löschungen wartet auf einen Server-Endpunkt)
