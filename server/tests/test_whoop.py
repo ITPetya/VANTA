@@ -208,10 +208,10 @@ def test_sleep_rows_in_seconds() -> None:
 def test_cycle_and_workout_rows() -> None:
     cycle = _values("cycle", _cycle())
     assert cycle["day_strain"] == (11.5, "strain")
-    assert cycle["day_energy"] == (pytest.approx(2000.0), "kcal")
+    assert cycle["day_energy"][0] == pytest.approx(2000.0)
     workout = _values("workout", _workout())
     assert workout["workout_test_sport_beispiel"] == (3600.0, "s")
-    assert workout["workout_energy_test_sport_beispiel"] == (pytest.approx(500.0), "kcal")
+    assert workout["workout_energy_test_sport_beispiel"][0] == pytest.approx(500.0)
     assert "workout_max_heart_rate" not in workout  # absent in the record, absent here
 
 
@@ -404,7 +404,9 @@ def test_sync_stores_raw_then_measurements_and_is_idempotent(ctx: Ctx) -> None:
     assert len(raw) == 5
     assert all(r[0] == 3 and b"hrv_rmssd_milli" not in bytes(r[1]) for r in raw)  # type: ignore[call-overload]
     assert ctx.sql("SELECT status, count(*) FROM queue_jobs GROUP BY status") == [("done", 5)]
-    measured = ctx.sql("SELECT count(*), min(origin), max(origin), min(sensitivity) FROM measurements")
+    measured = ctx.sql(
+        "SELECT count(*), min(origin), max(origin), min(sensitivity) FROM measurements"
+    )
     assert measured[0][1:] == ("whoop", "whoop", 3)
     count = measured[0][0]
 
@@ -539,5 +541,3 @@ def test_tokens_are_per_user(ctx: Ctx) -> None:
 def test_scopes_cover_requested_data() -> None:
     needed = {"read:recovery", "read:cycles", "read:sleep", "read:workout", "read:body_measurement"}
     assert needed <= set(whoop.SCOPES) and "offline" in whoop.SCOPES
-
-

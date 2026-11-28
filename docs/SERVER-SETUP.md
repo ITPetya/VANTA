@@ -273,6 +273,10 @@ Bei Problemen die Logs ansehen:
 docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 50 migrate api db
 ```
 
+### 13b. WHOOP anbinden (optional)
+
+Eigene Entwickler-App anlegen, Zugangsdaten eintragen und einmalig anmelden: siehe [WHOOP.md](WHOOP.md). Der Dienst `whoop` startet mit dem übrigen Stack und holt die Daten stündlich.
+
 ### 13a. Zugang der App über Tailscale
 
 Die App erreicht den Server über Tailscale, nicht über einen öffentlichen Endpunkt. Dafür läuft neben der internen API ein zweiter Dienst `api_public`. Er enthält nur die signierten Endpunkte unter `/v1/...`. Pfade unter `/internal/...` gibt es dort nicht (Antwort 404). Der Dienst wird nur an `VANTA_PUBLIC_BIND_HOST:VANTA_PUBLIC_PORT` veröffentlicht, also an die Tailscale-Adresse aus der `.env`. Ohne diesen Wert startet er nicht.
