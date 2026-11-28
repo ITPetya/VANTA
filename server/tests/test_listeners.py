@@ -1,13 +1,15 @@
 """The public listener must not contain internal paths; the internal one no public paths."""
 
-from fastapi.routing import APIRoute
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from server.api.main import create_internal_app, create_public_app
 
 
-def _paths(app) -> list[str]:  # type: ignore[no-untyped-def]
-    return [route.path for route in app.routes if isinstance(route, APIRoute)]
+def _paths(app: FastAPI) -> list[str]:
+    # openapi() still works with the public openapi_url disabled and is independent of how
+    # FastAPI stores included routers internally.
+    return list(app.openapi()["paths"])
 
 
 def test_public_app_has_no_internal_routes() -> None:
