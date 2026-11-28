@@ -6,21 +6,26 @@ struct VANTAApp: App {
     private let container: ModelContainer
     @StateObject private var health: HealthKitManager
     @StateObject private var notifications: NotificationManager
+    @StateObject private var uploader: UploadManager
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         // Failing to open the local buffer must not be silent: data would be lost.
         let container: ModelContainer
         do {
-            container = try ModelContainer(for: HealthSampleRecord.self, FeedbackRecord.self)
+            container = try ModelContainer(for: FeedbackRecord.self, DeletedSampleRecord.self)
         } catch {
             fatalError("Local buffer could not be opened: \(error)")
         }
         self.container = container
-        let manager = HealthKitManager(container: container)
+        let manager = HealthKitManager()
         _health = StateObject(wrappedValue: manager)
+        let upload = UploadManager(health: manager, container: container)
+        _uploader = StateObject(wrappedValue: upload)
         // The delegate must be set at every launch to receive feedback.
-        _notifications = StateObject(wrappedValue: NotificationManager(container: container))
+        let notificationManager = NotificationManager(container: container)
+        notificationManager.onNewFeedback = { [weak upload] in await upload?.sync() }
+        _notifications = StateObject(wrappedValue: notificationManager)
         // Observers must be registered at every launch, also background launches,
         // but only once HealthKit access was decided. Otherwise every query fails
         // with "Authorization not determined".
@@ -32,13 +37,13 @@ struct VANTAApp: App {
 
     var body: some Scene {
         WindowGroup {
-            StatusView(health: health, notifications: notifications)
+            StatusView(health: health, notifications: notifications, uploader: uploader)
                 .task {
-                    health.updateSummary()
                     await health.refreshAuthorizationState()
-                    await health.refreshAll()
                     await notifications.refreshAuthorization()
                     await notifications.recordDeliveredFromCenter()
+                    await health.refreshDisplay()
+                    await uploader.sync()
                     await notifications.reschedule()
                 }
                 .onChange(of: scenePhase) { _, phase in
@@ -46,9 +51,10 @@ struct VANTAApp: App {
                     Task {
                         await notifications.recordDeliveredFromCenter()
                         await notifications.reschedule()
-                        // Without background delivery (free account) values arrive
-                        // when the app comes to the foreground.
-                        await health.refreshAll()
+                        // Without background delivery (free account) values are
+                        // uploaded when the app comes to the foreground.
+                        await health.refreshDisplay()
+                        await uploader.sync()
                     }
                 }
         }

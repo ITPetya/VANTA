@@ -1,30 +1,41 @@
 import Foundation
 import HealthKit
-import SwiftData
 
-/// Reads HealthKit (read-only), receives background deliveries and writes new
-/// samples into the local SwiftData buffer. No network access.
+/// One read step from HealthKit: samples after the stored anchor.
+struct HealthBatch {
+    let entries: [HealthEntry]
+    let deletedIDs: [UUID]
+    let newAnchor: HKQueryAnchor?
+    /// Number of samples HealthKit returned (including skipped invalid ones).
+    let rawCount: Int
+}
+
+/// Reads HealthKit (read-only). HealthKit is the buffer: values are read in
+/// batches from the stored anchor at the pace of the upload, and the anchor is
+/// only advanced after the server confirmed the batch (see UploadManager).
 @MainActor
 final class HealthKitManager: ObservableObject {
     static let lastDeliveryKey = "healthLastBackgroundDelivery"
+    /// Samples per batch (also the server maximum per request).
+    static let batchSize = 500
+    /// How far back the very first upload reaches. Older history is not needed.
+    static let initialImportDays = 14
 
     private let store = HKHealthStore()
-    private let context: ModelContext
     private var observersStarted = false
+    /// Called when HealthKit reports new data (background delivery or observer).
+    var onNewData: (() async -> Void)?
 
     @Published var isAvailable = HKHealthStore.isHealthDataAvailable()
     /// True while iOS has not yet asked the user for the read permission.
-    /// (iOS hides whether read access was denied, so this is all we can know.)
     @Published var needsAuthorization = false
     @Published var lastDelivery: Date? = UserDefaults.standard.object(forKey: HealthKitManager.lastDeliveryKey) as? Date
     @Published var lastError: String?
-    /// Set when background delivery is not available (e.g. free Apple account).
-    /// Informational only: values then update while the app is open.
     @Published var backgroundDeliveryNote: String?
-
-    init(container: ModelContainer) {
-        self.context = container.mainContext
-    }
+    /// Latest value per type, only for display (read from HealthKit, not stored).
+    @Published var latest: [HealthMetric: (value: Double, date: Date)] = [:]
+    /// Steps of the current day, summed by HealthKit itself (no double counting).
+    @Published var stepsToday: Double?
 
     // MARK: Types
 
@@ -55,13 +66,13 @@ final class HealthKitManager: ObservableObject {
         }
     }
 
-    /// Asks for read access only (toShare is empty) and starts observing.
     func requestAuthorizationAndStart() async {
         guard isAvailable else { return }
         do {
             try await store.requestAuthorization(toShare: [], read: readTypes)
             await refreshAuthorizationState()
             startObserving()
+            await onNewData?()
         } catch {
             lastError = error.localizedDescription
         }
@@ -69,8 +80,8 @@ final class HealthKitManager: ObservableObject {
 
     // MARK: Observing
 
-    /// Registers observer queries and background delivery. Must also be
-    /// called on every app launch (including background launches by HealthKit).
+    /// Registers observer queries and background delivery. Must be called on
+    /// every launch, including background launches by HealthKit.
     func startObserving() {
         guard isAvailable, !observersStarted else { return }
         observersStarted = true
@@ -85,34 +96,23 @@ final class HealthKitManager: ObservableObject {
                     return
                 }
                 Task { @MainActor in
-                    await self.fetchNewSamples(for: metric)
-                    if metric == .steps { await self.refreshStepsToday() }
                     self.markDelivery()
+                    // The completion handler tells iOS we are done, so it is
+                    // called only after the upload attempt.
+                    await self.onNewData?()
                     completion()
                 }
             }
             store.execute(query)
-            // Failure is non-fatal: without the background-delivery entitlement
-            // the app still updates while it is open.
             store.enableBackgroundDelivery(for: type, frequency: .immediate) { [weak self] _, error in
                 if error != nil {
                     Task { @MainActor in
                         self?.backgroundDeliveryNote =
-                            "Hintergrundzustellung nicht verfügbar. Werte werden aktualisiert, wenn die App geöffnet ist."
+                            "Hintergrundzustellung nicht verfügbar. Werte werden hochgeladen, wenn die App geöffnet ist."
                     }
                 }
             }
         }
-    }
-
-    /// Fetches new samples for all metrics, e.g. when the app becomes active.
-    func refreshAll() async {
-        guard isAvailable, !needsAuthorization else { return }
-        if !observersStarted { startObserving() }
-        for metric in HealthMetric.allCases {
-            await fetchNewSamples(for: metric)
-        }
-        await refreshStepsToday()
     }
 
     private func markDelivery() {
@@ -121,116 +121,96 @@ final class HealthKitManager: ObservableObject {
         UserDefaults.standard.set(now, forKey: Self.lastDeliveryKey)
     }
 
-    // MARK: Fetching
+    // MARK: Anchor
 
-    private func anchorKey(_ metric: HealthMetric) -> String { "healthAnchor.\(metric.rawValue)" }
+    // New key prefix: anchors of the old local buffer pointed past samples that
+    // were never uploaded. Re-reading is harmless because upload IDs are stable.
+    private func anchorKey(_ metric: HealthMetric) -> String { "healthUploadAnchor.\(metric.rawValue)" }
 
     private func loadAnchor(_ metric: HealthMetric) -> HKQueryAnchor? {
         guard let data = UserDefaults.standard.data(forKey: anchorKey(metric)) else { return nil }
         return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
     }
 
-    private func saveAnchor(_ anchor: HKQueryAnchor, for metric: HealthMetric) {
-        if let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true) {
-            UserDefaults.standard.set(data, forKey: anchorKey(metric))
-        }
+    /// Advances the read position. Call only after the server confirmed the batch.
+    func commitAnchor(_ anchor: HKQueryAnchor?, for metric: HealthMetric) {
+        guard let anchor,
+              let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
+        else { return }
+        UserDefaults.standard.set(data, forKey: anchorKey(metric))
     }
 
-    /// How far back the very first import reaches. Older history is not needed
-    /// for VANTA and would block the app for minutes (Apple Watch heart rate can
-    /// be hundreds of thousands of samples).
-    static let initialImportDays = 14
-    /// Samples per HealthKit query. Small batches keep the UI responsive.
-    static let batchSize = 500
+    // MARK: Reading
 
-    private var fetchesInFlight: Set<HealthMetric> = []
-
-    private func fetchNewSamples(for metric: HealthMetric) async {
-        // Observer callbacks and app activation can overlap; one fetch per metric at a time.
-        guard !fetchesInFlight.contains(metric) else { return }
-        fetchesInFlight.insert(metric)
-        defer { fetchesInFlight.remove(metric) }
-
+    /// Reads the next batch after the stored anchor. Returns nil if HealthKit
+    /// failed (no permission, device locked); the anchor stays where it is.
+    func readBatch(_ metric: HealthMetric, limit: Int = HealthKitManager.batchSize) async -> HealthBatch? {
+        guard isAvailable, !needsAuthorization else { return nil }
         let type = sampleType(for: metric)
-        var anchor = loadAnchor(metric)
-        // Always limit to the import window, also when an anchor exists. An anchor
-        // from an older app version may point to the very beginning of the history.
+        let anchor = loadAnchor(metric)
         let predicate = HKQuery.predicateForSamples(
             withStart: Calendar.current.date(byAdding: .day, value: -Self.initialImportDays, to: Date()),
             end: nil)
-        importing.insert(metric)
-        defer {
-            importing.remove(metric)
-            updateSummary()
-        }
-
-        while true {
-            let currentAnchor = anchor
-            let result: ([HKSample], HKQueryAnchor?)? = await withCheckedContinuation { continuation in
-                let query = HKAnchoredObjectQuery(
-                    type: type, predicate: predicate, anchor: currentAnchor, limit: Self.batchSize
-                ) { _, added, _, newAnchor, error in
-                    continuation.resume(returning: error == nil ? (added ?? [], newAnchor) : nil)
-                }
-                store.execute(query)
+        let result: ([HKSample], [HKDeletedObject], HKQueryAnchor?)? = await withCheckedContinuation { continuation in
+            let query = HKAnchoredObjectQuery(type: type, predicate: predicate, anchor: anchor, limit: limit) {
+                _, added, deleted, newAnchor, error in
+                continuation.resume(returning: error == nil ? (added ?? [], deleted ?? [], newAnchor) : nil)
             }
-            guard let (samples, newAnchor) = result else { return }
-
-            insertNew(samples, metric: metric)
-            do {
-                try context.save()
-                // Anchor is advanced only after the samples are safely stored.
-                if let newAnchor {
-                    saveAnchor(newAnchor, for: metric)
-                    anchor = newAnchor
-                }
-            } catch {
-                lastError = error.localizedDescription
-                return
-            }
-            if samples.count < Self.batchSize { break }
-            // Give the UI a chance to update between batches.
-            await Task.yield()
+            store.execute(query)
         }
-    }
-
-    /// Inserts samples that are not yet buffered. One lookup per batch instead of per sample.
-    private func insertNew(_ samples: [HKSample], metric: HealthMetric) {
-        guard !samples.isEmpty else { return }
-        let uuids = samples.map { $0.uuid.uuidString }
-        let descriptor = FetchDescriptor<HealthSampleRecord>(
-            predicate: #Predicate { uuids.contains($0.healthKitUUID) })
-        let existing = Set(((try? context.fetch(descriptor)) ?? []).map(\.healthKitUUID))
-
-        for sample in samples where !existing.contains(sample.uuid.uuidString) {
+        guard let (samples, deleted, newAnchor) = result else { return nil }
+        var entries: [HealthEntry] = []
+        for sample in samples {
             let value: Double
             switch sample {
-            case let quantity as HKQuantitySample:
-                value = Self.value(of: quantity, metric: metric)
-            case let category as HKCategorySample:
-                value = Double(category.value)
-            default:
-                continue
+            case let quantity as HKQuantitySample: value = Self.value(of: quantity, metric: metric)
+            case let category as HKCategorySample: value = Double(category.value)
+            default: continue
             }
-            context.insert(HealthSampleRecord(
-                healthKitUUID: sample.uuid.uuidString, metric: metric, value: value,
-                startDate: sample.startDate, endDate: sample.endDate
-            ))
+            let entry = HealthEntry(
+                id: sample.uuid, metric: metric, value: value, start: sample.startDate, end: sample.endDate)
+            if entry.isValid { entries.append(entry) }
         }
+        return HealthBatch(
+            entries: entries, deletedIDs: deleted.map(\.uuid), newAnchor: newAnchor, rawCount: samples.count)
     }
 
-    // MARK: Summary for the UI
+    /// Roughly how many samples are still waiting for upload (capped, only for display).
+    func pendingEstimate(cap: Int = 1000) async -> Int {
+        guard isAvailable, !needsAuthorization else { return 0 }
+        var total = 0
+        for metric in HealthMetric.allCases {
+            total += await readBatch(metric, limit: cap)?.rawCount ?? 0
+        }
+        return total
+    }
 
-    /// Latest buffered sample per metric and number of samples not yet uploaded.
-    /// Computed with small queries so the view never loads the whole buffer.
-    @Published var latest: [HealthMetric: (value: Double, date: Date)] = [:]
-    @Published var pendingCount = 0
-    /// Metrics whose import is currently running. The summary is only refreshed
-    /// once an import is finished, so values do not flicker and scrolling stays smooth.
-    @Published var importing: Set<HealthMetric> = []
-    /// Steps of the current day, summed by HealthKit itself. HealthKit removes
-    /// overlaps between iPhone and Apple Watch, a sum over the raw samples would not.
-    @Published var stepsToday: Double?
+    // MARK: Display
+
+    func refreshDisplay() async {
+        guard isAvailable, !needsAuthorization else { return }
+        var result: [HealthMetric: (value: Double, date: Date)] = [:]
+        for metric in HealthMetric.allCases {
+            if let sample = await latestSample(metric) { result[metric] = sample }
+        }
+        latest = result
+        await refreshStepsToday()
+    }
+
+    private func latestSample(_ metric: HealthMetric) async -> (value: Double, date: Date)? {
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+        let sample: HKSample? = await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(sampleType: sampleType(for: metric), predicate: nil, limit: 1, sortDescriptors: [sort]) {
+                _, samples, _ in continuation.resume(returning: samples?.first)
+            }
+            store.execute(query)
+        }
+        switch sample {
+        case let quantity as HKQuantitySample: return (Self.value(of: quantity, metric: metric), quantity.endDate)
+        case let category as HKCategorySample: return (Double(category.value), category.endDate)
+        default: return nil
+        }
+    }
 
     func refreshStepsToday() async {
         guard isAvailable, !needsAuthorization else { return }
@@ -238,33 +218,13 @@ final class HealthKitManager: ObservableObject {
         let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
         let sum: Double? = await withCheckedContinuation { continuation in
             let query = HKStatisticsQuery(
-                quantityType: HKQuantityType(.stepCount),
-                quantitySamplePredicate: predicate,
-                options: .cumulativeSum
+                quantityType: HKQuantityType(.stepCount), quantitySamplePredicate: predicate, options: .cumulativeSum
             ) { _, statistics, _ in
                 continuation.resume(returning: statistics?.sumQuantity()?.doubleValue(for: .count()))
             }
             store.execute(query)
         }
         stepsToday = sum ?? 0
-    }
-
-    func updateSummary() {
-        var result: [HealthMetric: (value: Double, date: Date)] = [:]
-        for metric in HealthMetric.allCases {
-            let raw = metric.rawValue
-            var descriptor = FetchDescriptor<HealthSampleRecord>(
-                predicate: #Predicate { $0.metricRaw == raw },
-                sortBy: [SortDescriptor(\.endDate, order: .reverse)])
-            descriptor.fetchLimit = 1
-            if let sample = try? context.fetch(descriptor).first {
-                result[metric] = (sample.value, sample.endDate)
-            }
-        }
-        latest = result
-        let pending = UploadStatus.pending.rawValue
-        pendingCount = (try? context.fetchCount(
-            FetchDescriptor<HealthSampleRecord>(predicate: #Predicate { $0.statusRaw == pending }))) ?? 0
     }
 
     private static func value(of sample: HKQuantitySample, metric: HealthMetric) -> Double {

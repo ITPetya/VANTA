@@ -21,14 +21,6 @@ struct HealthSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            if !manager.importing.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Gesundheitsdaten werden eingelesen ...")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
             ForEach(HealthMetric.allCases) { metric in
                 LabeledContent(metric.title) {
                     if metric == .steps, let steps = manager.stepsToday {
@@ -44,9 +36,6 @@ struct HealthSection: View {
                         Text("kein Wert").foregroundStyle(.secondary)
                     }
                 }
-            }
-            LabeledContent("Im Zwischenspeicher") {
-                Text("\(manager.pendingCount) nicht hochgeladen")
             }
             LabeledContent("Letzte Hintergrundzustellung") {
                 if let last = manager.lastDelivery {

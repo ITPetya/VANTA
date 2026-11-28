@@ -11,6 +11,8 @@ enum SettingsKey {
     static let quietStartMinutes = "quietStartMinutes"
     static let quietEndMinutes = "quietEndMinutes"
     static let notificationsEnabled = "notificationsEnabled"
+    /// Device ID returned by the server at registration (not a secret).
+    static let deviceID = "deviceID"
 }
 
 /// Start values (see ROADMAP: 07:00, 12:30, 21:00). Quiet hours are a

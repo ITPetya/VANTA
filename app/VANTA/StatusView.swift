@@ -3,8 +3,8 @@ import SwiftUI
 struct StatusView: View {
     @ObservedObject var health: HealthKitManager
     @ObservedObject var notifications: NotificationManager
+    @ObservedObject var uploader: UploadManager
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
-    @State private var status = SyncStatus.notConnected
     @State private var showSettings = false
 
     var body: some View {
@@ -12,7 +12,7 @@ struct StatusView: View {
             List {
                 Section("Server") {
                     HStack {
-                        switch status.state {
+                        switch uploader.serverState {
                         case .online:
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                             Text("Online")
@@ -21,11 +21,11 @@ struct StatusView: View {
                             Text("Offline")
                         case .notConnected:
                             Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
-                            Text("Noch keine Serververbindung eingerichtet")
+                            Text("Noch nicht mit dem Server verbunden (Einstellungen)")
                         }
                     }
                     LabeledContent("Letzter Sync") {
-                        if let last = status.lastSync {
+                        if let last = uploader.lastSync {
                             Text(last, style: .relative)
                         } else {
                             Text("nie")
@@ -34,6 +34,49 @@ struct StatusView: View {
                     LabeledContent("Adresse") {
                         Text(serverURL.isEmpty ? "nicht eingestellt" : serverURL)
                             .foregroundStyle(.secondary)
+                    }
+                    if let backup = uploader.serverStatus?.lastBackup {
+                        LabeledContent("Letztes Backup") { Text(backup, style: .relative) }
+                    }
+                    if let error = uploader.lastError {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
+                    if let retry = uploader.nextRetry {
+                        HStack(spacing: 4) {
+                            Text("Nächster Versuch")
+                            Text(retry, style: .relative)
+                        }
+                        .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if let sources = uploader.serverStatus?.sources, !sources.isEmpty {
+                    Section("Quellen") {
+                        ForEach(sources) { source in
+                            LabeledContent(source.sourceKey) {
+                                VStack(alignment: .trailing) {
+                                    Text(source.online ? "online" : "offline")
+                                        .foregroundStyle(source.online ? .green : .red)
+                                    if let last = source.lastSync {
+                                        Text(last, style: .relative).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Noch nicht hochgeladen") {
+                    LabeledContent("Gesundheitswerte") {
+                        Text(uploader.pendingHealthEstimate >= 1000 * HealthMetric.allCases.count
+                             ? "viele" : "\(uploader.pendingHealthEstimate)")
+                    }
+                    LabeledContent("Feedback") { Text("\(uploader.pendingFeedback)") }
+                    if uploader.pendingDeletions > 0 {
+                        LabeledContent("Löschungen (Server nimmt sie noch nicht an)") {
+                            Text("\(uploader.pendingDeletions)")
+                        }
+                    }
+                    LabeledContent("Letzter Upload") {
+                        if let last = uploader.lastUpload { Text(last, style: .relative) } else { Text("nie") }
                     }
                 }
                 HealthSection(manager: health)
@@ -57,13 +100,16 @@ struct StatusView: View {
                     Button("Einstellungen", systemImage: "gearshape") { showSettings = true }
                 }
             }
-            .sheet(isPresented: $showSettings) { SettingsView(notifications: notifications) }
+            .sheet(isPresented: $showSettings) { SettingsView(notifications: notifications, uploader: uploader) }
         }
     }
 }
 
 struct SettingsView: View {
     @ObservedObject var notifications: NotificationManager
+    @ObservedObject var uploader: UploadManager
+    @State private var code = ""
+    @State private var registering = false
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -75,6 +121,33 @@ struct SettingsView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                }
+                Section("Gerät registrieren") {
+                    if uploader.isRegistered {
+                        Label("Gerät ist registriert", systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                        Button("Registrierung entfernen", role: .destructive) { uploader.unregister() }
+                    } else {
+                        TextField("Einmaliger Code", text: $code)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                        Button(registering ? "Registriere ..." : "Registrieren") {
+                            registering = true
+                            Task {
+                                let name = String(UIDevice.current.name.prefix(100))
+                                if await uploader.register(code: code.trimmingCharacters(in: .whitespaces), name: name) {
+                                    code = ""
+                                }
+                                registering = false
+                            }
+                        }
+                        .disabled(code.isEmpty || serverURL.isEmpty || registering)
+                        Text("Code auf dem Server erzeugen: python -m server.api.devices_cli create-code. Die Registrierung geht über Tailscale oder das lokale Netz.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let error = uploader.lastError, !uploader.isRegistered {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
                 }
                 NotificationSettingsSection(manager: notifications)
             }
