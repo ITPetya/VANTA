@@ -62,9 +62,17 @@ async def ingest_raw_item(
     job_type: str,
     occurred_at: datetime | None = None,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+    content_hash: bytes | None = None,
 ) -> IngestResult:
-    """Store the raw item unchanged, then enqueue its job. Safe to call repeatedly."""
-    digest = hashlib.sha256(payload).digest()
+    """Store the raw item unchanged, then enqueue its job. Safe to call repeatedly.
+
+    ``content_hash`` (SHA-256, 32 bytes) overrides the hash of ``payload``. It is needed
+    when the payload is encrypted (every encryption uses a fresh nonce, so the hash of the
+    ciphertext would never repeat) or when identity comes from an ID, not from the content.
+    """
+    digest = content_hash if content_hash is not None else hashlib.sha256(payload).digest()
+    if len(digest) != 32:
+        raise ValueError("content_hash must be a SHA-256 digest (32 bytes)")
     inserted = await session.scalar(
         insert(RawItem)
         .values(

@@ -267,6 +267,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas
 - [ ] Geräte-Authentifizierung mit Schlüssel aus der Secure Enclave, Registrierung über Tailscale (Server-Seite erledigt, siehe docs/SIGNATUR.md; App-Seite steht aus)
 - [ ] SwiftUI-App mit Statusanzeige (Online/Offline, letzter Sync)
+- [ ] Upload-Endpunkte für Gesundheitsdaten und Feedback: Server-Seite erledigt (siehe docs/SIGNATUR.md), Upload aus der App steht aus
 - [ ] Zwischenspeicher in der App: nichts geht verloren, wenn der Server nicht erreichbar ist (Gesundheitsdaten lokal gepuffert, Upload steht aus)
 - [x] HealthKit-Anbindung mit Hintergrundzustellung (lokal, Test über SideStore auf dem Gerät steht aus)
 - [x] Lokale Benachrichtigungen: planbare Meldungen werden vorab terminiert (Test auf dem Gerät steht aus)

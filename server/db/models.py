@@ -140,10 +140,11 @@ class Feedback(Base):
     __tablename__ = "feedback"
     __table_args__ = (
         CheckConstraint(
-            "reaction IN ('opened', 'useful', 'not_useful', 'dismissed', 'ignored')",
+            "reaction IN ('delivered', 'opened', 'useful', 'not_useful', 'dismissed', 'ignored')",
             name="reaction_known",
         ),
         CheckConstraint("read_seconds >= 0", name="read_seconds_nonnegative"),
+        CheckConstraint("seconds_to_open >= 0", name="seconds_to_open_nonnegative"),
         UniqueConstraint("user_id", "message_id", "reaction"),
     )
 
@@ -153,6 +154,8 @@ class Feedback(Base):
     message_id: Mapped[str] = mapped_column(String(100))
     reaction: Mapped[str] = mapped_column(String(32))
     read_seconds: Mapped[int | None] = mapped_column(Integer)
+    # Time from delivery to opening (reaction time), only for ``opened``.
+    seconds_to_open: Mapped[float | None] = mapped_column(Float)
     given_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
