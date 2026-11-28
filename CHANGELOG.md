@@ -6,6 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- Status-Endpunkt für die App (Server): `GET /v1/status`, nur mit Gerätesignatur und nur mit Daten des eigenen Nutzers, reduzierte Fassung des internen Status (Server erreichbar, pro Quelle online/offline und letzter Sync, letztes Backup), ohne Fehlertexte, Warteschlangenlängen, Intervalle, Pfade oder Versionen, strenges Antwortschema, Format in docs/SIGNATUR.md und Tests
 - Upload-Endpunkte (Server): `POST /v1/health/samples` (Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht, Schritte) und `POST /v1/feedback`, nur mit Gerätesignatur, strenge Schemas (Wertebereiche, höchstens 500 Einträge pro Stapel, unbekannte Felder abgelehnt), Idempotenz über die App-ID, Rohdaten verschlüsselt (Stufe 3 bzw. 2), dann Warteschlange und Verarbeitung in Zeitreihe bzw. Feedback-Tabelle (`server/processing/handlers.py`), Antwort mit den angenommenen IDs, Meldung an die Selbstüberwachung, Migration 0005 (Feedback-Ereignis `delivered`, Spalte `seconds_to_open`), Format in docs/SIGNATUR.md und Tests; `ingest_raw_item` nimmt optional einen eigenen `content_hash` (nötig bei verschlüsselten Inhalten)
 - App: Serverstatus zeigt "Noch keine Serververbindung eingerichtet" statt Beispieldaten (Online, letzter Sync), die wie echte Werte wirkten
 - App: Import immer auf die letzten 14 Tage begrenzt, Anzeige erst nach abgeschlossenem Import aktualisiert (kein Flackern, flüssiges Scrollen), Schritte als Tagessumme von HealthKit

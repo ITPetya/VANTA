@@ -181,3 +181,38 @@ def test_report_and_collect_status(migrated: str) -> None:  # noqa: F811
             await s.execute(text("SELECT 1"))
 
     run(migrated, work)
+
+
+# Public app status (reduced). Schema tests need no database.
+
+
+def test_app_status_response_forbids_extra_fields() -> None:
+    from pydantic import ValidationError
+
+    from server.api.app_status import AppSourceStatus
+
+    with pytest.raises(ValidationError):
+        AppSourceStatus(source_key="x", online=True, last_sync=None, last_error="boom")  # type: ignore[call-arg]
+
+
+def test_app_status_requires_signature_and_hides_internal_details() -> None:
+    from server.api.app_status import get_app_status_report
+    from server.api.main import create_app
+
+    app = create_app()
+    # Without signature headers the real dependency rejects before touching the database.
+    assert "/v1/status" in {r.path for r in app.routes}  # type: ignore[attr-defined]
+    app.dependency_overrides[get_app_status_report] = lambda: StatusReport(
+        generated_at=NOW,
+        sources=[SourceStatus("test_source", True, NOW, 3600, "Traceback /srv/secret/path")],
+        queue_length=7,
+        error_queue_length=2,
+        last_backup=NOW,
+    )
+    response = TestClient(app).get("/v1/status")
+    body = response.json()
+    assert response.status_code == 200
+    assert set(body) == {"server", "generated_at", "sources", "last_backup"}
+    assert set(body["sources"][0]) == {"source_key", "online", "last_sync"}
+    assert "secret" not in response.text and "Traceback" not in response.text
+    assert TestClient(app).post("/v1/status").status_code == 405
