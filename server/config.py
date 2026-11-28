@@ -38,6 +38,18 @@ class Settings(BaseSettings):
     # The endpoint stays protected by the one-time code.
     vanta_allow_registration: bool = False
 
+    # WHOOP connector (see docs/WHOOP.md). Credentials of the own WHOOP developer app.
+    whoop_client_id: str = ""
+    whoop_client_secret: SecretStr | None = None
+    # Must match the redirect URI registered in the developer app. No endpoint has to exist
+    # behind it: the login command reads the address from the browser.
+    whoop_redirect_uri: str = ""
+    # Seconds between two runs of the scheduled sync (at most one hour: the source is
+    # registered with monitoring as hourly).
+    whoop_sync_interval_seconds: int = Field(default=3600, ge=300, le=3600)
+    # How far back the very first sync reaches, in days.
+    whoop_initial_days: int = Field(default=30, ge=1, le=365)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 

@@ -21,7 +21,9 @@ from server.ingest.uploads import (
     HealthEntry,
     SleepStage,
 )
+from server.ingest.whoop import WHOOP_JOB
 from server.processing import queue
+from server.processing.whoop import handle_whoop
 
 logger = logging.getLogger("vanta.processing")
 
@@ -112,7 +114,11 @@ async def handle_feedback(
 
 
 Handler = Callable[..., object]
-HANDLERS = {HEALTH_JOB: handle_health, FEEDBACK_JOB: handle_feedback}
+HANDLERS = {
+    HEALTH_JOB: handle_health,
+    FEEDBACK_JOB: handle_feedback,
+    WHOOP_JOB: handle_whoop,
+}
 
 
 async def process_pending(
