@@ -40,6 +40,8 @@ FEEDBACK_CONTENT_TYPE = "application/vnd.vanta.feedback-entry+json"
 _SOURCES = {
     HEALTH_SOURCE: (24 * 3600, 3),
     FEEDBACK_SOURCE: (7 * 24 * 3600, 2),
+    # WHOOP connector (server/ingest/whoop.py): scheduled hourly sync.
+    "whoop": (3600, 3),
 }
 
 HealthMetric = Literal[

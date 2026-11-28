@@ -89,6 +89,28 @@ services:
     ports:
       - "${VANTA_PUBLIC_BIND_HOST:?VANTA_PUBLIC_BIND_HOST must be set in .env}:${VANTA_PUBLIC_PORT:-8443}:8000"
 
+  # WHOOP connector: fetches the data hourly (docs/WHOOP.md). Has no published port. Runs
+  # without a login too: each run then reports the missing login to the self monitoring.
+  whoop:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+    command: ["python", "-m", "server.ingest.whoop_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
 networks:
   internal:
 

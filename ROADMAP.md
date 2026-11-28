@@ -273,6 +273,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] HealthKit-Anbindung mit Hintergrundzustellung (lokal, Test über SideStore auf dem Gerät steht aus)
 - [x] Lokale Benachrichtigungen: planbare Meldungen werden vorab terminiert (Test auf dem Gerät steht aus)
 - [x] Feedback-Erfassung für eigene Meldungen (zugestellt, geöffnet, weggewischt, Reaktionszeit; Test auf dem Gerät steht aus)
+- [x] WHOOP-Connector auf dem Server: OAuth, verschlüsselte Tokens, stündlicher Abruf, Rohdaten, Warteschlange, Messwerte (siehe docs/WHOOP.md; Test mit echter WHOOP-API steht aus)
 - [ ] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress
 - [ ] Sensor-Überwachung für Gesundheitsdaten
 

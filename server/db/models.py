@@ -297,3 +297,17 @@ class RejectedRequest(Base):
     method: Mapped[str] = mapped_column(String(16))
     path: Mapped[str] = mapped_column(String(200))
     rejected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class OAuthToken(Base):
+    """OAuth tokens of an external service (level 3, encrypted as one blob)."""
+
+    __tablename__ = "oauth_tokens"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(50), primary_key=True)
+    # Encrypted JSON (access token, refresh token, expiry), see server/ingest/whoop.py.
+    token_blob: Mapped[bytes] = mapped_column(LargeBinary)
+    # Start of the next incremental sync (end of the last successful one).
+    synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())

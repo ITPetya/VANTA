@@ -52,6 +52,7 @@ def test_expected_tables_exist() -> None:
         "registration_codes",
         "request_nonces",
         "rejected_requests",
+        "oauth_tokens",
     }
 
 
