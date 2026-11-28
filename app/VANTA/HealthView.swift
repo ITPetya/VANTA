@@ -47,6 +47,9 @@ struct HealthSection: View {
                     Text("noch keine")
                 }
             }
+            if let note = manager.backgroundDeliveryNote {
+                Text(note).font(.footnote).foregroundStyle(.secondary)
+            }
             if let error = manager.lastError {
                 Text(error).font(.footnote).foregroundStyle(.red)
             }

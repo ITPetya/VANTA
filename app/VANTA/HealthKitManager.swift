@@ -18,6 +18,9 @@ final class HealthKitManager: ObservableObject {
     @Published var needsAuthorization = false
     @Published var lastDelivery: Date? = UserDefaults.standard.object(forKey: HealthKitManager.lastDeliveryKey) as? Date
     @Published var lastError: String?
+    /// Set when background delivery is not available (e.g. free Apple account).
+    /// Informational only: values then update while the app is open.
+    @Published var backgroundDeliveryNote: String?
 
     init(container: ModelContainer) {
         self.context = container.mainContext
@@ -71,6 +74,7 @@ final class HealthKitManager: ObservableObject {
     func startObserving() {
         guard isAvailable, !observersStarted else { return }
         observersStarted = true
+        lastError = nil
         for metric in HealthMetric.allCases {
             let type = sampleType(for: metric)
             let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
@@ -90,10 +94,22 @@ final class HealthKitManager: ObservableObject {
             // Failure is non-fatal: without the background-delivery entitlement
             // the app still updates while it is open.
             store.enableBackgroundDelivery(for: type, frequency: .immediate) { [weak self] _, error in
-                if let error {
-                    Task { @MainActor in self?.lastError = "Hintergrundzustellung: \(error.localizedDescription)" }
+                if error != nil {
+                    Task { @MainActor in
+                        self?.backgroundDeliveryNote =
+                            "Hintergrundzustellung nicht verfügbar. Werte werden aktualisiert, wenn die App geöffnet ist."
+                    }
                 }
             }
+        }
+    }
+
+    /// Fetches new samples for all metrics, e.g. when the app becomes active.
+    func refreshAll() async {
+        guard isAvailable, !needsAuthorization else { return }
+        if !observersStarted { startObserving() }
+        for metric in HealthMetric.allCases {
+            await fetchNewSamples(for: metric)
         }
     }
 
