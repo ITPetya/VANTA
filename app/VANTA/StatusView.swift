@@ -37,8 +37,22 @@ struct StatusView: View {
                 }
             }
             .navigationTitle("VANTA")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Button("Einstellungen", systemImage: "gearshape") { showSettings = true }
+                // Wordmark instead of the plain title. Rendered as a template, so it
+                // follows the text color in light and dark mode.
+                ToolbarItem(placement: .principal) {
+                    Image("Schriftzug")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 20)
+                        .foregroundStyle(.primary)
+                        .accessibilityLabel("VANTA")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Einstellungen", systemImage: "gearshape") { showSettings = true }
+                }
             }
             .sheet(isPresented: $showSettings) { SettingsView(notifications: notifications) }
         }
