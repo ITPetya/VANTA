@@ -46,6 +46,15 @@ jobs:
         run: |
           mkdir -p build/Payload
           cp -R build/VANTA.xcarchive/Products/Applications/VANTA.app build/Payload/
+          # Ad-hoc signature that embeds the entitlements. Without it the binary carries no
+          # entitlements, and sideloading tools (iloader, xtool, SideStore) cannot know that
+          # the app needs HealthKit, so iOS reports "Missing com.apple.developer.healthkit".
+          codesign --force --sign - --timestamp=none \
+            --entitlements VANTA/VANTA.entitlements build/Payload/VANTA.app
+          codesign -d --entitlements - --xml build/Payload/VANTA.app > build/entitlements.plist
+          cat build/entitlements.plist
+          grep -q "com.apple.developer.healthkit" build/entitlements.plist \
+            || { echo "HealthKit-Entitlement fehlt in der App"; exit 1; }
           cd build && zip -qr VANTA.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
