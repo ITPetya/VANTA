@@ -76,3 +76,27 @@ Wiederholung einer Anfrage nach einem Verbindungsabbruch: neue Nonce und neuer Z
 
 - Der Pfad, den der Server sieht, muss dem signierten Pfad entsprechen. Das Gateway darf Pfad und Query-String nicht umschreiben.
 - Das Gateway reicht nur Pfade unter `/v1/` durch. `/internal/` bleibt unerreichbar.
+
+## Upload-Endpunkte
+
+Beide Endpunkte verlangen eine gültige Signatur und nehmen einen Stapel von höchstens 500 Einträgen. Unbekannte Felder, falsche Typen oder Werte außerhalb des Bereichs führen zu `422`, und es wird nichts gespeichert. Die Antwort enthält die IDs, die der Server hat (neu oder schon vorher); die App markiert genau diese als hochgeladen. Doppelt gesendete IDs bleiben folgenlos und werden trotzdem bestätigt.
+
+`POST /v1/health/samples`
+
+```json
+{"entries": [{"id": "<UUID>", "metric": "heartRate", "value": 62, "start": "<ISO 8601 mit Zeitzone>", "end": "<ISO 8601 mit Zeitzone>"}]}
+```
+
+Werte pro `metric`: `heartRate` und `restingHeartRate` 20 bis 250 (Schläge/min), `hrv` 0,1 bis 500 (ms), `bodyMass` 20 bis 500 (kg), `steps` 0 bis 100000, `sleep` ganze Zahl 0 bis 5 (HealthKit-Schlafkategorie, Dauer aus `start` und `end`). `end` liegt nicht vor `start`, höchstens 24 Stunden danach.
+
+`POST /v1/feedback`
+
+```json
+{"entries": [{"id": "<UUID>", "notification_id": "<max. 100 Zeichen>", "event": "delivered|opened|dismissed", "event_date": "<ISO 8601 mit Zeitzone>", "seconds_to_open": 12.5}]}
+```
+
+`seconds_to_open` ist optional und nur bei `opened` erlaubt.
+
+Antwort beider Endpunkte: `{"accepted_ids": ["<UUID>", ...]}`.
+
+Ablauf auf dem Server: Eintrag verschlüsselt als Rohdatum speichern (Gesundheit Stufe 3, Feedback Stufe 2), Job in die Warteschlange, danach Messwert in die Zeitreihe bzw. Feedback-Zeile. Jeder erfolgreiche Upload meldet die Quelle (`healthkit` bzw. `app_feedback`) an die Selbstüberwachung.

@@ -6,6 +6,7 @@ from server.api.devices import router as devices_router
 from server.api.health import router as health_router
 from server.api.public import router as public_router
 from server.api.status import router as status_router
+from server.api.uploads import router as uploads_router
 
 
 def create_app() -> FastAPI:
@@ -15,6 +16,7 @@ def create_app() -> FastAPI:
     app.include_router(status_router)
     app.include_router(devices_router)
     app.include_router(public_router)
+    app.include_router(uploads_router)
     return app
 
 

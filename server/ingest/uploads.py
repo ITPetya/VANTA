@@ -1,0 +1,205 @@
+"""Upload ingest for the app: HealthKit samples and notification feedback.
+
+Schemas are strict (``extra="forbid"``, fixed types, ranges, maximum lengths). Flow per entry:
+encrypt and store the raw entry, enqueue a job (``server/processing/handlers.py`` turns it
+into time series values or feedback rows later). Entries are identified by the ID the app
+assigned, so a repeated upload changes nothing.
+"""
+
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
+from enum import IntEnum
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from server.crypto import Encryptor
+from server.db.models import DataSource
+from server.monitoring.reporting import report_success
+from server.processing.queue import ingest_raw_item
+
+MAX_BATCH_SIZE = 500
+MAX_ENTRY_AGE = timedelta(days=366 * 30)
+MAX_FUTURE = timedelta(days=1)
+MAX_SPAN = timedelta(hours=24)
+
+HEALTH_SOURCE = "healthkit"
+FEEDBACK_SOURCE = "app_feedback"
+HEALTH_JOB = "health.sample"
+FEEDBACK_JOB = "feedback.entry"
+HEALTH_CONTENT_TYPE = "application/vnd.vanta.health-sample+json"
+FEEDBACK_CONTENT_TYPE = "application/vnd.vanta.feedback-entry+json"
+
+# (expected interval in seconds, sensitivity). Health data is level 3 (SECURITY.md); the
+# background delivery of HealthKit is irregular, so silence counts after a day and a half.
+_SOURCES = {
+    HEALTH_SOURCE: (24 * 3600, 3),
+    FEEDBACK_SOURCE: (7 * 24 * 3600, 2),
+}
+
+HealthMetric = Literal["sleep", "heartRate", "hrv", "restingHeartRate", "bodyMass", "steps"]
+
+# Allowed value range per metric (inclusive). Sleep is the HealthKit sleep category (0 to 5).
+VALUE_RANGES: dict[str, tuple[float, float]] = {
+    "heartRate": (20, 250),
+    "restingHeartRate": (20, 250),
+    "hrv": (0.1, 500),
+    "bodyMass": (20, 500),
+    "steps": (0, 100_000),
+    "sleep": (0, 5),
+}
+
+
+class SleepStage(IntEnum):
+    """HKCategoryValueSleepAnalysis."""
+
+    IN_BED = 0
+    ASLEEP_UNSPECIFIED = 1
+    AWAKE = 2
+    CORE = 3
+    DEEP = 4
+    REM = 5
+
+
+def _check_time(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        raise ValueError("timestamp needs a time zone")
+    now = datetime.now(UTC)
+    if value > now + MAX_FUTURE or value < now - MAX_ENTRY_AGE:
+        raise ValueError("timestamp out of range")
+    return value.astimezone(UTC)
+
+
+class HealthEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    metric: HealthMetric
+    value: float = Field(allow_inf_nan=False)
+    start: datetime
+    end: datetime
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        low, high = VALUE_RANGES[self.metric]
+        if not low <= self.value <= high:
+            raise ValueError(f"value out of range for {self.metric}")
+        if self.metric == "sleep" and self.value != int(self.value):
+            raise ValueError("sleep value must be a whole number")
+        self.start = _check_time(self.start)
+        self.end = _check_time(self.end)
+        if not timedelta(0) <= self.end - self.start <= MAX_SPAN:
+            raise ValueError("end must not be before start and at most 24 hours after")
+        if self.metric == "sleep" and self.end == self.start:
+            raise ValueError("sleep needs a duration")
+        return self
+
+
+class HealthUpload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[HealthEntry] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
+
+
+FeedbackEvent = Literal["delivered", "opened", "dismissed"]
+
+
+class FeedbackEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    notification_id: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    event: FeedbackEvent
+    event_date: datetime
+    seconds_to_open: float | None = Field(
+        default=None, ge=0, le=30 * 24 * 3600, allow_inf_nan=False
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        self.event_date = _check_time(self.event_date)
+        if self.seconds_to_open is not None and self.event != "opened":
+            raise ValueError("seconds_to_open is only allowed for 'opened'")
+        return self
+
+
+class FeedbackUpload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[FeedbackEntry] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
+
+
+class UploadResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # IDs the server has (newly or already). The app marks exactly these as uploaded.
+    accepted_ids: list[UUID] = Field(max_length=MAX_BATCH_SIZE)
+
+
+def entry_hash(kind: str, entry_id: UUID) -> bytes:
+    """Identity of an entry: derived from the app ID only, not from the (encrypted) content."""
+    return hashlib.sha256(f"vanta-upload|{kind}|{entry_id}".encode()).digest()
+
+
+def _payload(entry: BaseModel) -> bytes:
+    return json.dumps(entry.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
+
+
+async def ensure_source(session: AsyncSession, *, user_id: int, source_key: str) -> int:
+    """Id of the user's data source; created on first use (idempotent)."""
+    interval, sensitivity = _SOURCES[source_key]
+    await session.execute(
+        insert(DataSource)
+        .values(
+            user_id=user_id,
+            source_key=source_key,
+            expected_interval_seconds=interval,
+            sensitivity=sensitivity,
+        )
+        .on_conflict_do_nothing(index_elements=["user_id", "source_key"])
+    )
+    source_id = await session.scalar(
+        select(DataSource.id).where(
+            DataSource.user_id == user_id, DataSource.source_key == source_key
+        )
+    )
+    assert source_id is not None  # noqa: S101 - just inserted or already present
+    return source_id
+
+
+async def store_upload(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    *,
+    user_id: int,
+    source_key: str,
+    entries: list[HealthEntry] | list[FeedbackEntry],
+) -> list[UUID]:
+    """Store raw entries encrypted, enqueue jobs, report the source. Caller commits.
+
+    Returns the IDs of all entries, including those that were stored before.
+    """
+    is_health = source_key == HEALTH_SOURCE
+    sensitivity = _SOURCES[source_key][1]
+    source_id = await ensure_source(session, user_id=user_id, source_key=source_key)
+    accepted: list[UUID] = []
+    for entry in entries:
+        await ingest_raw_item(
+            session,
+            user_id=user_id,
+            source_id=source_id,
+            content_type=HEALTH_CONTENT_TYPE if is_health else FEEDBACK_CONTENT_TYPE,
+            payload=encryptor.encrypt(user_id, sensitivity, _payload(entry)),
+            sensitivity=sensitivity,
+            job_type=HEALTH_JOB if is_health else FEEDBACK_JOB,
+            occurred_at=entry.start if isinstance(entry, HealthEntry) else entry.event_date,
+            content_hash=entry_hash(source_key, entry.id),
+        )
+        accepted.append(entry.id)
+    await report_success(session, user_id=user_id, source_key=source_key)
+    return accepted
