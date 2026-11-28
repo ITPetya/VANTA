@@ -100,3 +100,13 @@ Werte pro `metric`: `heartRate` und `restingHeartRate` 20 bis 250 (Schläge/min)
 Antwort beider Endpunkte: `{"accepted_ids": ["<UUID>", ...]}`.
 
 Ablauf auf dem Server: Eintrag verschlüsselt als Rohdatum speichern (Gesundheit Stufe 3, Feedback Stufe 2), Job in die Warteschlange, danach Messwert in die Zeitreihe bzw. Feedback-Zeile. Jeder erfolgreiche Upload meldet die Quelle (`healthkit` bzw. `app_feedback`) an die Selbstüberwachung.
+
+## Status-Endpunkt
+
+`GET /v1/status` verlangt eine gültige Signatur und liefert nur Daten des Nutzers, dem das Gerät gehört.
+
+```json
+{"server": "ok", "generated_at": "<ISO 8601>", "sources": [{"source_key": "<max. 100 Zeichen>", "online": true, "last_sync": "<ISO 8601 oder null>"}], "last_backup": "<ISO 8601 oder null>"}
+```
+
+Eine Quelle gilt als offline, wenn sie länger als erwartet still war oder nie gemeldet hat. Fehlertexte, Warteschlangenlängen, Intervalle, Pfade und Versionen sind bewusst nicht enthalten (der interne Status unter `/internal/status` bleibt über Tailscale erreichbar).

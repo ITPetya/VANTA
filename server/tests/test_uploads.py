@@ -331,3 +331,29 @@ def test_failing_job_goes_to_retry_not_lost(env: Env) -> None:
     assert env.sql("SELECT status, attempts FROM queue_jobs") == [("pending", 1)]
     assert env.sql("SELECT count(*) FROM raw_items") == [(1,)]
     assert env.sql("SELECT count(*) FROM job_failures") == [(1,)]
+
+
+@db
+def test_app_status_needs_signature(env: Env) -> None:
+    assert env.client.get("/v1/status").status_code == 401
+    assert env.rejections() == ["bad_device_header"]
+
+
+@db
+def test_app_status_shows_only_own_users_sources(env: Env) -> None:
+    env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    env.sql(
+        "INSERT INTO data_sources (user_id, source_key, expected_interval_seconds, sensitivity,"
+        " last_success_at, last_error) VALUES "
+        "(1, 'own_source', 3600, 1, now(), 'internal error text'),"
+        "(2, 'foreign_source', 3600, 1, NULL, NULL)"
+    )
+    device_id = env.register()
+    response = env.client.get("/v1/status", headers=env.signed(device_id, path="/v1/status"))
+    assert response.status_code == 200
+    body = response.json()
+    assert [s["source_key"] for s in body["sources"]] == ["own_source"]
+    assert body["sources"][0]["online"] is True
+    assert body["server"] == "ok"
+    assert "internal error text" not in response.text
+    assert "foreign_source" not in response.text
