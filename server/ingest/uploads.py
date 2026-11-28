@@ -42,9 +42,27 @@ _SOURCES = {
     FEEDBACK_SOURCE: (7 * 24 * 3600, 2),
 }
 
-HealthMetric = Literal["sleep", "heartRate", "hrv", "restingHeartRate", "bodyMass", "steps"]
+HealthMetric = Literal[
+    "sleep",
+    "heartRate",
+    "hrv",
+    "restingHeartRate",
+    "bodyMass",
+    "steps",
+    "bloodGlucose",
+    "bodyFatPercentage",
+    "leanBodyMass",
+    "bmi",
+    "respiratoryRate",
+    "oxygenSaturation",
+    "activeEnergy",
+    "workout",
+]
 
 # Allowed value range per metric (inclusive). Sleep is the HealthKit sleep category (0 to 5).
+# Workout: the value is the HKWorkoutActivityType number, duration comes from start and end.
+# ``steps`` and ``activeEnergy`` are daily totals computed by HealthKit (overlaps between
+# sources already removed), so one entry covers one day.
 VALUE_RANGES: dict[str, tuple[float, float]] = {
     "heartRate": (20, 250),
     "restingHeartRate": (20, 250),
@@ -52,7 +70,16 @@ VALUE_RANGES: dict[str, tuple[float, float]] = {
     "bodyMass": (20, 500),
     "steps": (0, 100_000),
     "sleep": (0, 5),
+    "bloodGlucose": (10, 800),  # mg/dL
+    "bodyFatPercentage": (1, 80),  # percent
+    "leanBodyMass": (10, 300),  # kg
+    "bmi": (8, 100),
+    "respiratoryRate": (1, 100),  # breaths/min
+    "oxygenSaturation": (30, 100),  # percent
+    "activeEnergy": (0, 20_000),  # kcal
+    "workout": (0, 3000),
 }
+MAX_ENERGY_KCAL = 20_000
 
 
 class SleepStage(IntEnum):
@@ -83,20 +110,27 @@ class HealthEntry(BaseModel):
     value: float = Field(allow_inf_nan=False)
     start: datetime
     end: datetime
+    # Origin of the value (HKSource name, e.g. the device or app that wrote it). Optional so
+    # older app versions keep working; stored as "unknown" then.
+    source: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+    # Energy of a workout in kcal, only allowed for ``workout``.
+    energy_kcal: float | None = Field(default=None, ge=0, le=MAX_ENERGY_KCAL, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
         low, high = VALUE_RANGES[self.metric]
         if not low <= self.value <= high:
             raise ValueError(f"value out of range for {self.metric}")
-        if self.metric == "sleep" and self.value != int(self.value):
-            raise ValueError("sleep value must be a whole number")
+        if self.metric in ("sleep", "workout") and self.value != int(self.value):
+            raise ValueError(f"{self.metric} value must be a whole number")
+        if self.energy_kcal is not None and self.metric != "workout":
+            raise ValueError("energy_kcal is only allowed for 'workout'")
         self.start = _check_time(self.start)
         self.end = _check_time(self.end)
         if not timedelta(0) <= self.end - self.start <= MAX_SPAN:
             raise ValueError("end must not be before start and at most 24 hours after")
-        if self.metric == "sleep" and self.end == self.start:
-            raise ValueError("sleep needs a duration")
+        if self.metric in ("sleep", "workout") and self.end == self.start:
+            raise ValueError(f"{self.metric} needs a duration")
         return self
 
 
