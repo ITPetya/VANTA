@@ -36,6 +36,7 @@ struct VANTAApp: App {
                 .task {
                     health.updateSummary()
                     await health.refreshAuthorizationState()
+                    await health.refreshAll()
                     await notifications.refreshAuthorization()
                     await notifications.recordDeliveredFromCenter()
                     await notifications.reschedule()
