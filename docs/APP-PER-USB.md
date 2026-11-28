@@ -15,7 +15,7 @@ Die Zugangsdaten liegen danach auf dem Server. Deshalb besser eine **zweite, kos
 ### 2. Pakete für die USB-Verbindung
 
 ```bash
-sudo apt install -y usbmuxd libimobiledevice-utils fuse3
+sudo apt install -y usbmuxd libimobiledevice-utils fuse3 unzip zip usbutils
 ```
 
 ### 3. xtool installieren
@@ -80,6 +80,6 @@ In Termius unter **Snippets** ein neues Snippet anlegen, Inhalt `vanta-app-updat
 
 | Meldung | Lösung |
 |---|---|
-| `Kein iPhone per USB gefunden` | Kabel prüfen (manche Kabel laden nur), iPhone entsperren, Vertrauen bestätigen, `sudo systemctl restart usbmuxd` |
+| `Kein iPhone per USB gefunden` oder `Unable to Retrieve device List` | Datenkabel verwenden (viele Kabel laden nur), mit `lsusb | grep -i apple` prüfen, iPhone entsperren, Vertrauen bestätigen, `sudo systemctl restart usbmuxd` |
 | Anmeldefehler bei Apple | `xtool auth` erneut ausführen |
 | Fehler zu Entitlements | Fehlermeldung im Issue festhalten, betrifft vermutlich HealthKit |
