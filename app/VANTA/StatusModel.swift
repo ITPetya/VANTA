@@ -4,15 +4,14 @@ import Foundation
 enum ServerState {
     case online
     case offline
+    /// No connection to the server is built yet. Shown honestly instead of fake data.
+    case notConnected
 }
 
 struct SyncStatus {
     let state: ServerState
     let lastSync: Date?
 
-    /// Placeholder data until a real server connection exists (M1).
-    static let sample = SyncStatus(
-        state: .online,
-        lastSync: Date().addingTimeInterval(-15 * 60)
-    )
+    /// State until the real server connection exists (M1, issue #29).
+    static let notConnected = SyncStatus(state: .notConnected, lastSync: nil)
 }

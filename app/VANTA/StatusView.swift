@@ -4,7 +4,7 @@ struct StatusView: View {
     @ObservedObject var health: HealthKitManager
     @ObservedObject var notifications: NotificationManager
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
-    @State private var status = SyncStatus.sample
+    @State private var status = SyncStatus.notConnected
     @State private var showSettings = false
 
     var body: some View {
@@ -12,9 +12,17 @@ struct StatusView: View {
             List {
                 Section("Server") {
                     HStack {
-                        Image(systemName: status.state == .online ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(status.state == .online ? .green : .red)
-                        Text(status.state == .online ? "Online" : "Offline")
+                        switch status.state {
+                        case .online:
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Text("Online")
+                        case .offline:
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                            Text("Offline")
+                        case .notConnected:
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                            Text("Noch keine Serververbindung eingerichtet")
+                        }
                     }
                     LabeledContent("Letzter Sync") {
                         if let last = status.lastSync {
@@ -30,11 +38,6 @@ struct StatusView: View {
                 }
                 HealthSection(manager: health)
                 FeedbackSection()
-                Section {
-                    Text("Beispieldaten: noch keine Verbindung zum Server.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
             }
             .navigationTitle("VANTA")
             .navigationBarTitleDisplayMode(.inline)

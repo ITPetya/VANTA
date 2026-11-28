@@ -6,6 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- App: Serverstatus zeigt "Noch keine Serververbindung eingerichtet" statt Beispieldaten (Online, letzter Sync), die wie echte Werte wirkten
 - App: VANTA-Schriftzug als Vektorgrafik in der Kopfzeile statt des einfachen Titels
 - App: HealthKit-Import in Stapeln zu 500, erster Import nur die letzten 14 Tage, Anzeige und Testbriefing laden nicht mehr den ganzen Zwischenspeicher (App fror nach der Berechtigung ein)
 - App: HealthKit-Abfragen starten erst nach der Berechtigung (vorher "Authorization not determined"), Werte werden beim Öffnen der App aktualisiert, fehlende Hintergrundzustellung als Hinweis statt Fehler
