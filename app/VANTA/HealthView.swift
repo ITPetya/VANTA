@@ -21,9 +21,19 @@ struct HealthSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            if !manager.importing.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Gesundheitsdaten werden eingelesen ...")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             ForEach(HealthMetric.allCases) { metric in
                 LabeledContent(metric.title) {
-                    if let latest = manager.latest[metric] {
+                    if metric == .steps, let steps = manager.stepsToday {
+                        Text("\(Int(steps)) heute")
+                    } else if let latest = manager.latest[metric] {
                         VStack(alignment: .trailing) {
                             Text(format(latest.value, metric: metric))
                             Text(latest.date, style: .relative)

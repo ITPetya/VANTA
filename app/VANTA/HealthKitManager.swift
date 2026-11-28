@@ -86,6 +86,7 @@ final class HealthKitManager: ObservableObject {
                 }
                 Task { @MainActor in
                     await self.fetchNewSamples(for: metric)
+                    if metric == .steps { await self.refreshStepsToday() }
                     self.markDelivery()
                     completion()
                 }
@@ -111,6 +112,7 @@ final class HealthKitManager: ObservableObject {
         for metric in HealthMetric.allCases {
             await fetchNewSamples(for: metric)
         }
+        await refreshStepsToday()
     }
 
     private func markDelivery() {
@@ -151,11 +153,16 @@ final class HealthKitManager: ObservableObject {
 
         let type = sampleType(for: metric)
         var anchor = loadAnchor(metric)
-        let predicate: NSPredicate? = anchor == nil
-            ? HKQuery.predicateForSamples(
-                withStart: Calendar.current.date(byAdding: .day, value: -Self.initialImportDays, to: Date()),
-                end: nil)
-            : nil
+        // Always limit to the import window, also when an anchor exists. An anchor
+        // from an older app version may point to the very beginning of the history.
+        let predicate = HKQuery.predicateForSamples(
+            withStart: Calendar.current.date(byAdding: .day, value: -Self.initialImportDays, to: Date()),
+            end: nil)
+        importing.insert(metric)
+        defer {
+            importing.remove(metric)
+            updateSummary()
+        }
 
         while true {
             let currentAnchor = anchor
@@ -181,7 +188,6 @@ final class HealthKitManager: ObservableObject {
                 lastError = error.localizedDescription
                 return
             }
-            updateSummary()
             if samples.count < Self.batchSize { break }
             // Give the UI a chance to update between batches.
             await Task.yield()
@@ -219,6 +225,29 @@ final class HealthKitManager: ObservableObject {
     /// Computed with small queries so the view never loads the whole buffer.
     @Published var latest: [HealthMetric: (value: Double, date: Date)] = [:]
     @Published var pendingCount = 0
+    /// Metrics whose import is currently running. The summary is only refreshed
+    /// once an import is finished, so values do not flicker and scrolling stays smooth.
+    @Published var importing: Set<HealthMetric> = []
+    /// Steps of the current day, summed by HealthKit itself. HealthKit removes
+    /// overlaps between iPhone and Apple Watch, a sum over the raw samples would not.
+    @Published var stepsToday: Double?
+
+    func refreshStepsToday() async {
+        guard isAvailable, !needsAuthorization else { return }
+        let start = Calendar.current.startOfDay(for: Date())
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: nil)
+        let sum: Double? = await withCheckedContinuation { continuation in
+            let query = HKStatisticsQuery(
+                quantityType: HKQuantityType(.stepCount),
+                quantitySamplePredicate: predicate,
+                options: .cumulativeSum
+            ) { _, statistics, _ in
+                continuation.resume(returning: statistics?.sumQuantity()?.doubleValue(for: .count()))
+            }
+            store.execute(query)
+        }
+        stepsToday = sum ?? 0
+    }
 
     func updateSummary() {
         var result: [HealthMetric: (value: Double, date: Date)] = [:]
