@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     vanta_auth_tolerance_seconds: int = Field(default=60, ge=1, le=600)
     # Lifetime of a one-time registration code.
     vanta_registration_code_ttl_seconds: int = Field(default=600, ge=60, le=86400)
+    # Offers /internal/devices/register on the public (Tailscale) listener as well, so a new
+    # iPhone can register. Only switch on while registering a device, then off again.
+    # The endpoint stays protected by the one-time code.
+    vanta_allow_registration: bool = False
 
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None

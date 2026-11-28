@@ -5,6 +5,9 @@ There are two separate apps, served by two separate listeners (see docs/SERVER-S
 * ``internal_app`` only contains ``/internal/...`` and is bound to 127.0.0.1 on the host.
 * ``public_app`` only contains the signed ``/v1/...`` endpoints and is bound to the Tailscale
   address. Internal paths do not exist there at all, so they cannot be reached by mistake.
+  Single exception: while ``VANTA_ALLOW_REGISTRATION`` is true, the device registration
+  (protected by a one-time code) is offered there too, because the iPhone cannot reach the
+  internal listener on 127.0.0.1.
 """
 
 from fastapi import APIRouter, FastAPI
@@ -15,6 +18,7 @@ from server.api.health import router as health_router
 from server.api.public import router as public_router
 from server.api.status import router as status_router
 from server.api.uploads import router as uploads_router
+from server.config import get_settings
 
 INTERNAL_ROUTERS: tuple[APIRouter, ...] = (health_router, status_router, devices_router)
 PUBLIC_ROUTERS: tuple[APIRouter, ...] = (public_router, uploads_router, app_status_router)
@@ -33,9 +37,16 @@ def create_internal_app() -> FastAPI:
     return _build(INTERNAL_ROUTERS)
 
 
-def create_public_app() -> FastAPI:
-    """App with the signed public endpoints only."""
-    return _build(PUBLIC_ROUTERS)
+def create_public_app(*, allow_registration: bool | None = None) -> FastAPI:
+    """App with the signed public endpoints, plus registration only if explicitly allowed."""
+    if allow_registration is None:
+        try:
+            allow_registration = get_settings().vanta_allow_registration
+        except ValueError:
+            # Incomplete configuration (e.g. no database password): stay closed.
+            allow_registration = False
+    routers = PUBLIC_ROUTERS + ((devices_router,) if allow_registration else ())
+    return _build(routers)
 
 
 def create_app() -> FastAPI:

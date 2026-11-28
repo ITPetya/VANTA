@@ -47,9 +47,35 @@ Die App liest Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht und Schritte aus Heal
 
 ## Registrierung
 
-1. In den Einstellungen die Serveradresse eintragen (nur Schema, Host und Port, ohne Pfad). Für die Registrierung muss der interne Endpunkt erreichbar sein (Tailscale oder lokales Netz).
-2. Auf dem Server `python -m server.api.devices_cli create-code` ausführen.
-3. Code in den Einstellungen unter "Gerät registrieren" eingeben. Der Schlüssel entsteht in der Secure Enclave, nur der öffentliche Teil geht an den Server.
+Das iPhone erreicht nur den Tailscale-Listener (`api_public`), nicht die interne API auf `127.0.0.1`. Deshalb wird die Registrierung dort nur für die Dauer der Registrierung freigeschaltet. Geschützt ist sie durch den Einmalcode.
+
+Auf dem Server:
+
+```bash
+cd /srv/vanta
+# 1. Registrierung freischalten
+sed -i 's/^VANTA_ALLOW_REGISTRATION=.*/VANTA_ALLOW_REGISTRATION=true/' .env
+grep -q '^VANTA_ALLOW_REGISTRATION=' .env || echo 'VANTA_ALLOW_REGISTRATION=true' >> .env
+docker compose --env-file .env -f deploy/docker-compose.yml up -d api_public
+
+# 2. Einmalcode erzeugen (10 Minuten gültig)
+docker compose --env-file .env -f deploy/docker-compose.yml exec api python -m server.api.devices_cli create-code
+```
+
+In der App:
+
+3. In den Einstellungen die Serveradresse eintragen: `http://<tailscale-name>:8443` (nur Schema, Host und Port, ohne Pfad).
+4. Unter "Gerät registrieren" den Code eingeben. Der Schlüssel entsteht in der Secure Enclave, nur der öffentliche Teil geht an den Server.
+
+Danach auf dem Server die Registrierung wieder schließen:
+
+```bash
+sed -i 's/^VANTA_ALLOW_REGISTRATION=.*/VANTA_ALLOW_REGISTRATION=false/' .env
+docker compose --env-file .env -f deploy/docker-compose.yml up -d api_public
+docker compose --env-file .env -f deploy/docker-compose.yml exec api python -m server.api.devices_cli list
+```
+
+`list` zeigt das neue Gerät.
 
 Danach laufen alle Anfragen signiert über `/v1/...` (Format: docs/SIGNATUR.md). Die Secure Enclave gibt es nicht im Simulator.
 
