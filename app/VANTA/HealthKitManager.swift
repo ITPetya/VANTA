@@ -134,49 +134,108 @@ final class HealthKitManager: ObservableObject {
         }
     }
 
-    private func fetchNewSamples(for metric: HealthMetric) async {
-        let type = sampleType(for: metric)
-        let anchor = loadAnchor(metric)
-        let result: ([HKSample], HKQueryAnchor?)? = await withCheckedContinuation { continuation in
-            let query = HKAnchoredObjectQuery(type: type, predicate: nil, anchor: anchor, limit: HKObjectQueryNoLimit) {
-                _, added, _, newAnchor, error in
-                continuation.resume(returning: error == nil ? (added ?? [], newAnchor) : nil)
-            }
-            store.execute(query)
-        }
-        guard let (samples, newAnchor) = result else { return }
+    /// How far back the very first import reaches. Older history is not needed
+    /// for VANTA and would block the app for minutes (Apple Watch heart rate can
+    /// be hundreds of thousands of samples).
+    static let initialImportDays = 14
+    /// Samples per HealthKit query. Small batches keep the UI responsive.
+    static let batchSize = 500
 
-        for sample in samples {
-            insertIfNew(sample, metric: metric)
-        }
-        do {
-            try context.save()
-            // Anchor is advanced only after the samples are safely stored.
-            if let newAnchor { saveAnchor(newAnchor, for: metric) }
-        } catch {
-            lastError = error.localizedDescription
+    private var fetchesInFlight: Set<HealthMetric> = []
+
+    private func fetchNewSamples(for metric: HealthMetric) async {
+        // Observer callbacks and app activation can overlap; one fetch per metric at a time.
+        guard !fetchesInFlight.contains(metric) else { return }
+        fetchesInFlight.insert(metric)
+        defer { fetchesInFlight.remove(metric) }
+
+        let type = sampleType(for: metric)
+        var anchor = loadAnchor(metric)
+        let predicate: NSPredicate? = anchor == nil
+            ? HKQuery.predicateForSamples(
+                withStart: Calendar.current.date(byAdding: .day, value: -Self.initialImportDays, to: Date()),
+                end: nil)
+            : nil
+
+        while true {
+            let currentAnchor = anchor
+            let result: ([HKSample], HKQueryAnchor?)? = await withCheckedContinuation { continuation in
+                let query = HKAnchoredObjectQuery(
+                    type: type, predicate: predicate, anchor: currentAnchor, limit: Self.batchSize
+                ) { _, added, _, newAnchor, error in
+                    continuation.resume(returning: error == nil ? (added ?? [], newAnchor) : nil)
+                }
+                store.execute(query)
+            }
+            guard let (samples, newAnchor) = result else { return }
+
+            insertNew(samples, metric: metric)
+            do {
+                try context.save()
+                // Anchor is advanced only after the samples are safely stored.
+                if let newAnchor {
+                    saveAnchor(newAnchor, for: metric)
+                    anchor = newAnchor
+                }
+            } catch {
+                lastError = error.localizedDescription
+                return
+            }
+            updateSummary()
+            if samples.count < Self.batchSize { break }
+            // Give the UI a chance to update between batches.
+            await Task.yield()
         }
     }
 
-    private func insertIfNew(_ sample: HKSample, metric: HealthMetric) {
-        let uuid = sample.uuid.uuidString
-        var descriptor = FetchDescriptor<HealthSampleRecord>(predicate: #Predicate { $0.healthKitUUID == uuid })
-        descriptor.fetchLimit = 1
-        if let existing = try? context.fetch(descriptor), !existing.isEmpty { return }
+    /// Inserts samples that are not yet buffered. One lookup per batch instead of per sample.
+    private func insertNew(_ samples: [HKSample], metric: HealthMetric) {
+        guard !samples.isEmpty else { return }
+        let uuids = samples.map { $0.uuid.uuidString }
+        let descriptor = FetchDescriptor<HealthSampleRecord>(
+            predicate: #Predicate { uuids.contains($0.healthKitUUID) })
+        let existing = Set(((try? context.fetch(descriptor)) ?? []).map(\.healthKitUUID))
 
-        let value: Double
-        switch sample {
-        case let quantity as HKQuantitySample:
-            value = Self.value(of: quantity, metric: metric)
-        case let category as HKCategorySample:
-            value = Double(category.value)
-        default:
-            return
+        for sample in samples where !existing.contains(sample.uuid.uuidString) {
+            let value: Double
+            switch sample {
+            case let quantity as HKQuantitySample:
+                value = Self.value(of: quantity, metric: metric)
+            case let category as HKCategorySample:
+                value = Double(category.value)
+            default:
+                continue
+            }
+            context.insert(HealthSampleRecord(
+                healthKitUUID: sample.uuid.uuidString, metric: metric, value: value,
+                startDate: sample.startDate, endDate: sample.endDate
+            ))
         }
-        context.insert(HealthSampleRecord(
-            healthKitUUID: uuid, metric: metric, value: value,
-            startDate: sample.startDate, endDate: sample.endDate
-        ))
+    }
+
+    // MARK: Summary for the UI
+
+    /// Latest buffered sample per metric and number of samples not yet uploaded.
+    /// Computed with small queries so the view never loads the whole buffer.
+    @Published var latest: [HealthMetric: (value: Double, date: Date)] = [:]
+    @Published var pendingCount = 0
+
+    func updateSummary() {
+        var result: [HealthMetric: (value: Double, date: Date)] = [:]
+        for metric in HealthMetric.allCases {
+            let raw = metric.rawValue
+            var descriptor = FetchDescriptor<HealthSampleRecord>(
+                predicate: #Predicate { $0.metricRaw == raw },
+                sortBy: [SortDescriptor(\.endDate, order: .reverse)])
+            descriptor.fetchLimit = 1
+            if let sample = try? context.fetch(descriptor).first {
+                result[metric] = (sample.value, sample.endDate)
+            }
+        }
+        latest = result
+        let pending = UploadStatus.pending.rawValue
+        pendingCount = (try? context.fetchCount(
+            FetchDescriptor<HealthSampleRecord>(predicate: #Predicate { $0.statusRaw == pending }))) ?? 0
     }
 
     private static func value(of sample: HKQuantitySample, metric: HealthMetric) -> Double {

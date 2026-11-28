@@ -34,6 +34,7 @@ struct VANTAApp: App {
         WindowGroup {
             StatusView(health: health, notifications: notifications)
                 .task {
+                    health.updateSummary()
                     await health.refreshAuthorizationState()
                     await notifications.refreshAuthorization()
                     await notifications.recordDeliveredFromCenter()

@@ -1,11 +1,9 @@
-import SwiftData
 import SwiftUI
 
 /// Health section of the start screen: permission state, latest value per
 /// type, buffer size and time of the last background delivery.
 struct HealthSection: View {
     @ObservedObject var manager: HealthKitManager
-    @Query(sort: \HealthSampleRecord.startDate, order: .reverse) private var samples: [HealthSampleRecord]
 
     var body: some View {
         Section("Gesundheit") {
@@ -18,17 +16,17 @@ struct HealthSection: View {
                 Button("Zugriff anfragen") {
                     Task { await manager.requestAuthorizationAndStart() }
                 }
-            } else if samples.isEmpty {
+            } else if manager.latest.isEmpty {
                 Text("Noch keine Werte. Falls dauerhaft leer: Zugriff in Einstellungen > Gesundheit > Datenzugriff prüfen.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(HealthMetric.allCases) { metric in
                 LabeledContent(metric.title) {
-                    if let latest = samples.first(where: { $0.metricRaw == metric.rawValue }) {
+                    if let latest = manager.latest[metric] {
                         VStack(alignment: .trailing) {
-                            Text(format(latest, metric: metric))
-                            Text(latest.endDate, style: .relative)
+                            Text(format(latest.value, metric: metric))
+                            Text(latest.date, style: .relative)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -38,7 +36,7 @@ struct HealthSection: View {
                 }
             }
             LabeledContent("Im Zwischenspeicher") {
-                Text("\(samples.filter { $0.status == .pending }.count) nicht hochgeladen")
+                Text("\(manager.pendingCount) nicht hochgeladen")
             }
             LabeledContent("Letzte Hintergrundzustellung") {
                 if let last = manager.lastDelivery {
@@ -56,11 +54,11 @@ struct HealthSection: View {
         }
     }
 
-    private func format(_ sample: HealthSampleRecord, metric: HealthMetric) -> String {
+    private func format(_ value: Double, metric: HealthMetric) -> String {
         switch metric {
-        case .sleep: "Phase \(Int(sample.value))"
-        case .steps: "\(Int(sample.value)) \(metric.unitLabel)"
-        default: String(format: "%.1f %@", sample.value, metric.unitLabel)
+        case .sleep: "Phase \(Int(value))"
+        case .steps: "\(Int(value)) \(metric.unitLabel)"
+        default: String(format: "%.1f %@", value, metric.unitLabel)
         }
     }
 }
