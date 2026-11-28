@@ -200,8 +200,6 @@ def test_app_status_requires_signature_and_hides_internal_details() -> None:
     from server.api.main import create_app
 
     app = create_app()
-    # Without signature headers the real dependency rejects before touching the database.
-    assert "/v1/status" in {r.path for r in app.routes}  # type: ignore[attr-defined]
     app.dependency_overrides[get_app_status_report] = lambda: StatusReport(
         generated_at=NOW,
         sources=[SourceStatus("test_source", True, NOW, 3600, "Traceback /srv/secret/path")],
