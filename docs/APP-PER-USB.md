@@ -80,6 +80,6 @@ In Termius unter **Snippets** ein neues Snippet anlegen, Inhalt `vanta-app-updat
 
 | Meldung | Lösung |
 |---|---|
-| `Kein iPhone per USB gefunden` oder `Unable to Retrieve device List` | Datenkabel verwenden (viele Kabel laden nur), mit `lsusb | grep -i apple` prüfen, iPhone entsperren, Vertrauen bestätigen, `sudo systemctl restart usbmuxd` |
+| `Kein iPhone per USB gefunden` oder `Unable to Retrieve device List` | Datenkabel verwenden (viele Kabel laden nur), mit `lsusb \| grep -i apple` prüfen, iPhone entsperren, Vertrauen bestätigen, `sudo systemctl restart usbmuxd` |
 | Anmeldefehler bei Apple | `xtool auth` erneut ausführen |
 | Fehler zu Entitlements | Fehlermeldung im Issue festhalten, betrifft vermutlich HealthKit |
