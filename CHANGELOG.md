@@ -6,6 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- App: HealthKit-Abfragen starten erst nach der Berechtigung (vorher "Authorization not determined"), Werte werden beim Öffnen der App aktualisiert, fehlende Hintergrundzustellung als Hinweis statt Fehler
 - App-Build: Ad-hoc-Signatur mit eingebetteten Entitlements; ohne sie fehlte HealthKit nach dem Sideloading ("Missing com.apple.developer.healthkit entitlement")
 - App per USB über den Server installieren (deploy/vanta-app-update.sh, docs/APP-PER-USB.md) mit xtool und kostenlosem Apple-Account
 - Geräte-Authentifizierung (Server): Tabellen `devices`, `registration_codes`, `request_nonces` und `rejected_requests` (Migration 0004), Registrierung nur über den internen Endpunkt `/internal/devices/register` mit einmaligem Code (nur als Hash gespeichert, per `python -m server.api.devices_cli create-code` erzeugt, dort auch `list` und `revoke`), Prüfung signierter Anfragen (ECDSA P-256 über Methode, Pfad, Zeitstempel, Nonce und Hash des Inhalts) als Abhängigkeit `require_device`, Schutz vor Wiederholung durch Zeitfenster und gespeicherte Nonces, Protokoll abgelehnter Anfragen, Test-Endpunkt `GET /v1/ping`, Format in docs/SIGNATUR.md, neue Einstellungen in .env.example und Tests; Abweichung von der Projektstruktur: Dateien liegen in `server/api/`, weil keine eigene Schicht nötig ist

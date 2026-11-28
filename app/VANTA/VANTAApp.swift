@@ -21,8 +21,13 @@ struct VANTAApp: App {
         _health = StateObject(wrappedValue: manager)
         // The delegate must be set at every launch to receive feedback.
         _notifications = StateObject(wrappedValue: NotificationManager(container: container))
-        // Observers must be registered at every launch, also background launches.
-        Task { @MainActor in manager.startObserving() }
+        // Observers must be registered at every launch, also background launches,
+        // but only once HealthKit access was decided. Otherwise every query fails
+        // with "Authorization not determined".
+        Task { @MainActor in
+            await manager.refreshAuthorizationState()
+            if !manager.needsAuthorization { manager.startObserving() }
+        }
     }
 
     var body: some Scene {
@@ -39,6 +44,9 @@ struct VANTAApp: App {
                     Task {
                         await notifications.recordDeliveredFromCenter()
                         await notifications.reschedule()
+                        // Without background delivery (free account) values arrive
+                        // when the app comes to the foreground.
+                        await health.refreshAll()
                     }
                 }
         }
