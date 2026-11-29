@@ -46,6 +46,8 @@ _SOURCES = {
     "whoop": (3600, 3),
     # Lab reports (server/ingest/lab.py): about once a year, level 3.
     "lab": (400 * 24 * 3600, 3),
+    # Trend logic (server/processing/trends.py): scheduled hourly run, level 3.
+    "trends": (3600, 3),
 }
 
 HealthMetric = Literal[

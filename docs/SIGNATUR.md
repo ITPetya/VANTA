@@ -122,3 +122,29 @@ Ablauf auf dem Server: Eintrag verschlüsselt als Rohdatum speichern (Gesundheit
 ```
 
 Eine Quelle gilt als offline, wenn sie länger als erwartet still war oder nie gemeldet hat. Fehlertexte, Warteschlangenlängen, Intervalle, Pfade und Versionen sind bewusst nicht enthalten (der interne Status unter `/internal/status` bleibt über Tailscale erreichbar).
+
+## Erkenntnisse der Trendlogik
+
+Beide Endpunkte verlangen eine gültige Signatur und liefern oder ändern nur Daten des Nutzers, dem das Gerät gehört. Die Erkenntnisse entstehen auf dem Server (siehe docs/TRENDS.md), die Texte sind Stufe 3 und werden nur an das verifizierte Gerät ausgeliefert.
+
+`GET /v1/insights?status=new|seen&limit=1..100`
+
+Beide Parameter sind optional (ohne `status` alle, `limit` Standard 50, höchstens 100), neueste zuerst. Unbekannte Werte führen zu `422`.
+
+```json
+{"insights": [{"id": "<UUID>", "kind": "spike|streak|trend", "metric": "<max. 50 Zeichen>", "origin": "<max. 100 Zeichen>", "period_start": "JJJJ-MM-TT", "period_end": "JJJJ-MM-TT", "severity": 1, "text": "<deutsche Begründung, max. 500 Zeichen>", "created_at": "<ISO 8601>", "status": "new|seen"}]}
+```
+
+`severity` ist 1 (Hinweis), 2 (deutlich) oder 3 (stark).
+
+`POST /v1/insights/seen`
+
+```json
+{"ids": ["<UUID>", "..."]}
+```
+
+Höchstens 100 IDs (mindestens eine), unbekannte Felder werden mit `422` abgelehnt. Die Antwort enthält die IDs, die dem Nutzer gehören (jetzt oder schon vorher quittiert); fremde oder unbekannte IDs werden ignoriert und nicht bestätigt. Wiederholen ändert nichts.
+
+```json
+{"seen_ids": ["<UUID>", "..."]}
+```

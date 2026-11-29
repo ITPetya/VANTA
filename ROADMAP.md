@@ -277,7 +277,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] WHOOP-Connector auf dem Server: OAuth, verschlüsselte Tokens, stündlicher Abruf, Rohdaten, Warteschlange, Messwerte (siehe docs/WHOOP.md; Test mit echter WHOOP-API steht aus)
 - [x] Einmaliger Import der Health-Historie als Tageswerte (Server und App; Test auf dem Gerät steht aus)
 - [x] Blutbild hochladen, lokal auslesen (PDF-Textebene, Tesseract) und in der App bestätigen, Laborwerte über die Jahre (Server und App, siehe docs/LABOR.md; Test auf dem Gerät und mit echtem Tesseract auf dem Server steht aus)
-- [ ] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress
+- [x] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress (Server, siehe docs/TRENDS.md; Anzeige und Benachrichtigung in der App folgen im eigenen Issue)
 - [ ] Sensor-Überwachung für Gesundheitsdaten
 
 **Fertig, wenn:** Eine echte Abweichung im Schlaf oder Stress automatisch als Benachrichtigung ankommt und fehlende Gesundheitsdaten gemeldet werden.

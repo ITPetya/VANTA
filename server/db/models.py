@@ -372,3 +372,40 @@ class LabResult(Base):
     reference_high: Mapped[float | None] = mapped_column(Float)
     collected_on: Mapped[date] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+INSIGHT_KINDS = ("spike", "streak", "trend")
+INSIGHT_STATUSES = ("new", "seen")
+
+
+class Insight(Base):
+    """Finding of the trend logic (level 3), picked up by the app.
+
+    ``content`` is the encrypted JSON with the German explanation and the numbers. The unique
+    key makes a repeated run harmless: the same finding for the same period exists only once.
+    """
+
+    __tablename__ = "insights"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "metric", "origin", "period_start", "period_end"),
+        CheckConstraint("kind IN ('spike', 'streak', 'trend')", name="kind_known"),
+        CheckConstraint("status IN ('new', 'seen')", name="status_known"),
+        CheckConstraint("severity BETWEEN 1 AND 3", name="severity_range"),
+        CheckConstraint("period_start <= period_end", name="period_ordered"),
+        Index("ix_insights_created", "user_id", "created_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    # Series key of server/processing/trends.py, e.g. "resting_heart_rate".
+    metric: Mapped[str] = mapped_column(String(50))
+    origin: Mapped[str] = mapped_column(String(100))
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    # 1 = note, 2 = clear, 3 = strong.
+    severity: Mapped[int] = mapped_column(SmallInteger)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    status: Mapped[str] = mapped_column(String(16), server_default="new")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

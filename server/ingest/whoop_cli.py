@@ -18,6 +18,7 @@ from server.db.models import User
 from server.db.session import get_session_factory
 from server.ingest import whoop
 from server.processing.handlers import process_pending
+from server.processing.trends import analyse_after_processing
 
 logger = logging.getLogger("vanta.whoop")
 
@@ -56,7 +57,8 @@ async def sync_once(settings: Settings) -> whoop.SyncResult:
         result = await whoop.sync(
             factory, encryptor, settings, client, user_id=settings.vanta_user_id
         )
-    await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
+    done = await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
+    await analyse_after_processing(factory, user_id=settings.vanta_user_id, processed=done)
     return result
 
 

@@ -19,6 +19,7 @@ from server.ingest.uploads import (
     store_upload,
 )
 from server.processing.handlers import process_pending
+from server.processing.trends import analyse_after_processing
 
 router = APIRouter(prefix="/v1", tags=["public"])
 
@@ -29,7 +30,9 @@ async def get_processor() -> Processor:
     """Runs pending jobs after the response. Replaceable in tests."""
 
     async def run(user_id: int) -> None:
-        await process_pending(get_session_factory(), get_encryptor(), user_id=user_id)
+        factory = get_session_factory()
+        done = await process_pending(factory, get_encryptor(), user_id=user_id)
+        await analyse_after_processing(factory, user_id=user_id, processed=done)
 
     return run
 
