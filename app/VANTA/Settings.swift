@@ -11,6 +11,11 @@ enum SettingsKey {
     static let quietStartMinutes = "quietStartMinutes"
     static let quietEndMinutes = "quietEndMinutes"
     static let notificationsEnabled = "notificationsEnabled"
+    /// Lowest severity (1 to 3) that triggers a local notification; 4 = off.
+    static let insightMinSeverity = "insightMinSeverity"
+    /// IDs of insights already announced by a notification (no duplicates).
+    static let notifiedInsightIDs = "notifiedInsightIDs"
+    static let lastInsightFetch = "lastInsightFetch"
     /// Device ID returned by the server at registration (not a secret).
     static let deviceID = "deviceID"
 }
@@ -23,6 +28,7 @@ enum SettingsDefault {
     static let eveningMinutes = 21 * 60
     static let quietStartMinutes = 22 * 60
     static let quietEndMinutes = 6 * 60 + 30
+    static let insightMinSeverity = 2
 }
 
 /// Quiet hours as a daily window that may wrap around midnight.

@@ -279,6 +279,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Blutbild hochladen, lokal auslesen (PDF-Textebene, Tesseract) und in der App bestätigen, Laborwerte über die Jahre (Server und App, siehe docs/LABOR.md; Test auf dem Gerät und mit echtem Tesseract auf dem Server steht aus)
 - [x] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress (Server, siehe docs/TRENDS.md; Anzeige und Benachrichtigung in der App folgen im eigenen Issue)
 - [x] Sensor-Überwachung für Gesundheitsdaten (Server, pro Messart und Herkunft, siehe docs/SENSOREN.md; Anzeige in der App folgt im eigenen Issue)
+- [x] Erkenntnisse in der App und lokale Benachrichtigung (Abruf beim Öffnen und per App Refresh, neutraler Text, Feedback; Build und Test auf dem Gerät stehen aus)
 
 **Fertig, wenn:** Eine echte Abweichung im Schlaf oder Stress automatisch als Benachrichtigung ankommt und fehlende Gesundheitsdaten gemeldet werden.
 

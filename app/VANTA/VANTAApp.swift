@@ -7,6 +7,7 @@ struct VANTAApp: App {
     @StateObject private var health: HealthKitManager
     @StateObject private var notifications: NotificationManager
     @StateObject private var uploader: UploadManager
+    @StateObject private var insights: InsightsManager
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -26,6 +27,10 @@ struct VANTAApp: App {
         let notificationManager = NotificationManager(container: container)
         notificationManager.onNewFeedback = { [weak upload] in await upload?.sync() }
         _notifications = StateObject(wrappedValue: notificationManager)
+        let insightsManager = InsightsManager(notifications: notificationManager)
+        _insights = StateObject(wrappedValue: insightsManager)
+        // BGTaskScheduler handlers must be registered before launch finishes.
+        InsightsManager.registerBackgroundTask(manager: insightsManager, uploader: upload)
         // Observers must be registered at every launch, also background launches,
         // but only once HealthKit access was decided. Otherwise every query fails
         // with "Authorization not determined".
@@ -37,7 +42,7 @@ struct VANTAApp: App {
 
     var body: some Scene {
         WindowGroup {
-            StatusView(health: health, notifications: notifications, uploader: uploader)
+            StatusView(health: health, notifications: notifications, uploader: uploader, insights: insights)
                 .task {
                     await health.refreshAuthorizationState()
                     await notifications.refreshAuthorization()
@@ -45,8 +50,10 @@ struct VANTAApp: App {
                     await health.refreshDisplay()
                     await uploader.sync()
                     await notifications.reschedule()
+                    await insights.refresh()
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { InsightsManager.scheduleRefresh() }
                     guard phase == .active else { return }
                     Task {
                         await notifications.recordDeliveredFromCenter()
@@ -55,6 +62,7 @@ struct VANTAApp: App {
                         // uploaded when the app comes to the foreground.
                         await health.refreshDisplay()
                         await uploader.sync()
+                        await insights.refresh()
                     }
                 }
         }

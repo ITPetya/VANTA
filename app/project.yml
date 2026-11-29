@@ -14,6 +14,16 @@ targets:
     platform: iOS
     sources:
       - VANTA
+    # Array keys cannot be set via INFOPLIST_KEY_*, so XcodeGen writes them to a
+    # generated plist that Xcode merges with the generated Info.plist.
+    info:
+      path: Config/Info.generated.plist
+      properties:
+        # App refresh needs no paid account. iOS decides when it runs.
+        BGTaskSchedulerPermittedIdentifiers:
+          - vanta.insights.refresh
+        UIBackgroundModes:
+          - fetch
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

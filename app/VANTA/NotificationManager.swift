@@ -9,6 +9,7 @@ import UserNotifications
 final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let categoryID = "vanta.briefing"
     private static let idPrefix = "briefing"
+    private static let insightPrefix = "insight"
     /// iOS keeps at most 64 pending requests; 3 slots x 7 days = 21.
     private static let daysAhead = 7
 
@@ -110,6 +111,34 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         "Dies ist ein Testbriefing."
     }
 
+    /// Neutral text only: details stay in the app. One notification per fetch;
+    /// the ID of the newest insight makes a repeat for the same insight replace
+    /// the earlier one. Returns false if nothing was posted (will be retried).
+    func postInsightNotification(newestID: UUID, count: Int, now: Date = Date()) async -> Bool {
+        await refreshAuthorization()
+        guard authorization == .authorized || authorization == .provisional else { return false }
+        let minutes = Calendar.current.component(.hour, from: now) * 60
+            + Calendar.current.component(.minute, from: now)
+        let quiet = QuietHours(
+            startMinutes: Self.minutes(SettingsKey.quietStartMinutes, SettingsDefault.quietStartMinutes),
+            endMinutes: Self.minutes(SettingsKey.quietEndMinutes, SettingsDefault.quietEndMinutes)
+        )
+        guard !quiet.contains(minutes: minutes) else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "VANTA"
+        content.body = count == 1 ? "Neue Erkenntnis in VANTA" : "Neue Erkenntnisse in VANTA"
+        content.sound = .default
+        content.categoryIdentifier = Self.categoryID
+        let id = "\(Self.insightPrefix)-\(newestID.uuidString.lowercased())"
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
     // MARK: Feedback
 
     /// Stores one event unless it was already recorded (idempotent).
@@ -133,7 +162,8 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
     /// afterwards; pick them up from the notification center at launch.
     func recordDeliveredFromCenter() async {
         for note in await center.deliveredNotifications()
-        where note.request.identifier.hasPrefix(Self.idPrefix) {
+        where note.request.identifier.hasPrefix(Self.idPrefix)
+            || note.request.identifier.hasPrefix(Self.insightPrefix) {
             record(.delivered, id: note.request.identifier, date: note.date)
         }
     }
