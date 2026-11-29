@@ -180,7 +180,7 @@ async def collect_sensor_status(
             )
             .group_by(Measurement.origin)
         )
-        newest = {origin: time for origin, time in rows.tuples()}
+        newest = {row[0]: row[1] for row in rows}
         result.extend(evaluate(expectation, newest, now, give_up_days))
     return result
 
