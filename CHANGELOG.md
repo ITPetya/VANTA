@@ -6,6 +6,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Geändert
+- GitHub: Pull Requests von Claude werden mit dem optionalen Secret `PR_TOKEN` im Namen des Inhabers erstellt, die Prüfungen laufen dann ohne Freigabe (docs/GITHUB.md)
+
+### Geändert
 - ROADMAP: Entscheidungen für M2 und M3 (KI über das Claude-Abo, Mail per IMAP, Kalender über die App, Untis als neue Quelle, Nachrichten per RSS mit FAZ)
 
 ### Behoben
