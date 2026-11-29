@@ -38,6 +38,8 @@ class _Recovery(_Loose):
 
 class _Cycle(_Loose):
     start: datetime
+    # Missing or null while the cycle is still running (today's cycle).
+    end: datetime | None = None
     score_state: str
     score: dict[str, Any] | None = None
 
@@ -113,7 +115,9 @@ def rows_for(kind: str, record: dict[str, Any], fetched_at: datetime) -> tuple[d
     if kind == "cycle":
         cyc = _Cycle.model_validate(record)
         score = _scored(cyc.score_state, cyc.score)
-        if score is None:
+        # A running cycle has a partial strain that would distort the daily series. The raw
+        # record stays stored; the finished version (with ``end``) overwrites the same rows.
+        if score is None or cyc.end is None:
             return cyc.start, []
         return cyc.start, _rows(
             [

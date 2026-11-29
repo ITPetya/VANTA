@@ -34,6 +34,8 @@ logger = logging.getLogger("vanta.trends")
 SOURCE_KEY = "trends"
 HEALTH_LEVEL = 3
 WHOOP_ORIGIN = "whoop"
+# Origin of values that arrived without a source (older app versions).
+UNKNOWN_ORIGIN = "unknown"
 # Factor between the standard deviation and the MAD for normally distributed values.
 MAD_SCALE = 1.4826
 # Sleep samples start in the evening: shifted by this much they belong to the day of waking up.
@@ -64,6 +66,13 @@ class Series:
     # Unit as used after "bei" and "Normalwert von" (dative); defaults to ``unit``.
     base_unit: str = ""
     decimals: int = 0
+    # Per series overrides of the global settings (None: use the setting), e.g. for values
+    # that are not measured every day.
+    max_age_days: int | None = None
+    min_days: int | None = None
+    window_days: int | None = None
+    # Not empty: the series is not evaluated, the text is the reason shown by ``explain``.
+    skip_reason: str = ""
 
     @property
     def at_unit(self) -> str:
@@ -124,6 +133,10 @@ SERIES: tuple[Series, ...] = (
         0.5,
         unit="kg",
         decimals=1,
+        # Weighed irregularly: longer window, older latest value allowed, fewer days needed.
+        max_age_days=10,
+        min_days=6,
+        window_days=60,
     ),
     # WHOOP (origin "whoop"; HRV is RMSSD here).
     Series(
@@ -187,9 +200,35 @@ SERIES: tuple[Series, ...] = (
         decimals=1,
     ),
     Series(
-        "body_mass", "Gewicht", (("body_mass",),), "mean", "both", True, 0.5, unit="kg", decimals=1
+        "body_mass",
+        "Gewicht",
+        (("body_mass",),),
+        "mean",
+        "both",
+        True,
+        0.5,
+        unit="kg",
+        decimals=1,
+        skip_reason="Profilangabe aus dem WHOOP-Konto, keine Messung",
     ),
 )
+
+
+@dataclass(frozen=True)
+class Params:
+    """Effective window, minimum days and maximum age of one series."""
+
+    window_days: int
+    min_days: int
+    max_age_days: int
+
+
+def params_for(series: Series, settings: Settings) -> Params:
+    return Params(
+        window_days=series.window_days or settings.trend_window_days,
+        min_days=series.min_days or settings.trend_min_days,
+        max_age_days=series.max_age_days or settings.trend_max_age_days,
+    )
 
 
 @dataclass(frozen=True)
@@ -282,17 +321,16 @@ def detect(
     settings: Settings,
 ) -> list[Finding]:
     """Findings for one series and origin. Too little or too old data yields no statement."""
-    if not values:
+    if not values or series.skip_reason:
         return []
+    params = params_for(series, settings)
     as_of = max(values)
-    if (today - as_of).days > settings.trend_max_age_days or as_of > today:
+    if (today - as_of).days > params.max_age_days or as_of > today:
         return []
     baseline_days = [
-        v
-        for d, v in values.items()
-        if as_of - timedelta(days=settings.trend_window_days) <= d < as_of
+        v for d, v in values.items() if as_of - timedelta(days=params.window_days) <= d < as_of
     ]
-    if len(baseline_days) < settings.trend_min_days:
+    if len(baseline_days) < params.min_days:
         return []
     median = statistics.median(baseline_days)
     mad = statistics.median(abs(v - median) for v in baseline_days)
@@ -385,6 +423,59 @@ async def _load_rows(
 
 
 @dataclass(frozen=True)
+class Plan:
+    """One series of one origin with its daily values and, if not evaluated, the reason."""
+
+    series: Series
+    origin: str
+    values: dict[date, float]
+    skip: str = ""
+
+
+def make_plans(
+    rows: dict[tuple[str, bool], list[tuple[str, datetime, float]]],
+    tz: ZoneInfo,
+    settings: Settings,
+) -> list[Plan]:
+    """Daily values per series and origin, with the series that must not be evaluated marked.
+
+    Raw data stays untouched; only the evaluation skips duplicates of the same measurement:
+    - the Apple Health origin of the WHOOP app for types the WHOOP API delivers itself,
+    - origin ``unknown`` as soon as the type has another origin,
+    - series flagged in ``SERIES`` (e.g. WHOOP profile weight).
+    """
+    built: dict[tuple[int, str], dict[date, float]] = {}
+    for (origin, is_whoop), origin_rows in rows.items():
+        for index, series in enumerate(SERIES):
+            if series.whoop == is_whoop:
+                values = build_daily(series, origin_rows, tz)
+                if values:
+                    built[(index, origin)] = values
+    api_keys = {s.key for s in SERIES if s.whoop and not s.skip_reason}
+    healthkit_origin = settings.trend_whoop_healthkit_origin.casefold()
+    plans: list[Plan] = []
+    for (index, origin), values in sorted(built.items(), key=lambda item: (item[0][1], item[0][0])):
+        series = SERIES[index]
+        skip = series.skip_reason
+        if not skip and not series.whoop:
+            if origin.casefold() == healthkit_origin and series.key in api_keys:
+                skip = "kommt auch über die WHOOP-API"
+            elif origin == UNKNOWN_ORIGIN and any(
+                i == index and o != UNKNOWN_ORIGIN for i, o in built
+            ):
+                skip = "Herkunft unknown, andere Herkunft vorhanden"
+        plans.append(Plan(series, origin, values, skip))
+    return plans
+
+
+def _history_days(settings: Settings) -> int:
+    """Days of history to load: the longest window of any series, plus a little extra."""
+    longest = max(params_for(series, settings).window_days for series in SERIES)
+    # A little extra at the start: day assignment can shift values by a day.
+    return longest + 3
+
+
+@dataclass(frozen=True)
 class TrendResult:
     checked: int
     created: int
@@ -402,21 +493,16 @@ async def analyse(
     now = now or datetime.now(UTC)
     tz = ZoneInfo(settings.vanta_timezone)
     today = now.astimezone(tz).date()
-    # A little extra at the start: day assignment can shift values by a day.
-    since = now - timedelta(days=settings.trend_window_days + 3)
+    since = now - timedelta(days=_history_days(settings))
     rows = await _load_rows(session, user_id=user_id, since=since, until=now + timedelta(days=1))
     checked = created = 0
-    for (origin, is_whoop), origin_rows in sorted(rows.items()):
-        for series in SERIES:
-            if series.whoop != is_whoop:
-                continue
-            values = build_daily(series, origin_rows, tz)
-            if not values:
-                continue
-            checked += 1
-            for finding in detect(series, origin, values, today, settings):
-                if await _store(session, encryptor, settings, user_id, finding):
-                    created += 1
+    for plan in make_plans(rows, tz, settings):
+        if plan.skip:
+            continue
+        checked += 1
+        for finding in detect(plan.series, plan.origin, plan.values, today, settings):
+            if await _store(session, encryptor, settings, user_id, finding):
+                created += 1
     return TrendResult(checked=checked, created=created)
 
 
@@ -442,46 +528,42 @@ async def summarise(
     now = now or datetime.now(UTC)
     tz = ZoneInfo(settings.vanta_timezone)
     today = now.astimezone(tz).date()
-    since = now - timedelta(days=settings.trend_window_days + 3)
+    since = now - timedelta(days=_history_days(settings))
     rows = await _load_rows(session, user_id=user_id, since=since, until=now + timedelta(days=1))
     result: list[SeriesSummary] = []
-    for (origin, is_whoop), origin_rows in sorted(rows.items()):
-        for series in SERIES:
-            if series.whoop != is_whoop:
-                continue
-            values = build_daily(series, origin_rows, tz)
-            if not values:
-                continue
-            as_of = max(values)
-            window = [
-                v
-                for d, v in values.items()
-                if as_of - timedelta(days=settings.trend_window_days) <= d < as_of
-            ]
-            median = badness = None
-            if (today - as_of).days > settings.trend_max_age_days:
-                reason = "letzter Wert zu alt"
-            elif len(window) < settings.trend_min_days:
-                reason = f"zu wenig Tage (mindestens {settings.trend_min_days})"
-            else:
-                median = statistics.median(window)
-                mad = statistics.median(abs(v - median) for v in window)
-                scale = max(MAD_SCALE * mad, series.min_scale)
-                badness = _badness(series, (values[as_of] - median) / scale)
-                reason = "ausgewertet"
-            result.append(
-                SeriesSummary(
-                    label=series.label,
-                    origin=origin,
-                    days=len(values),
-                    baseline_days=len(window),
-                    median=None if median is None else median * series.factor,
-                    latest_day=as_of,
-                    latest=values[as_of] * series.factor,
-                    badness=badness,
-                    reason=reason,
-                )
+    for plan in make_plans(rows, tz, settings):
+        series, values = plan.series, plan.values
+        params = params_for(series, settings)
+        as_of = max(values)
+        window = [
+            v for d, v in values.items() if as_of - timedelta(days=params.window_days) <= d < as_of
+        ]
+        median = badness = None
+        if plan.skip:
+            reason = f"übersprungen: {plan.skip}"
+        elif (today - as_of).days > params.max_age_days:
+            reason = f"letzter Wert zu alt (höchstens {params.max_age_days} Tage)"
+        elif len(window) < params.min_days:
+            reason = f"zu wenig Tage (mindestens {params.min_days})"
+        else:
+            median = statistics.median(window)
+            mad = statistics.median(abs(v - median) for v in window)
+            scale = max(MAD_SCALE * mad, series.min_scale)
+            badness = _badness(series, (values[as_of] - median) / scale)
+            reason = "ausgewertet"
+        result.append(
+            SeriesSummary(
+                label=series.label,
+                origin=plan.origin,
+                days=len(values),
+                baseline_days=len(window),
+                median=None if median is None else median * series.factor,
+                latest_day=as_of,
+                latest=values[as_of] * series.factor,
+                badness=badness,
+                reason=reason,
             )
+        )
     return result
 
 
