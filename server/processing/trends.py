@@ -420,6 +420,71 @@ async def analyse(
     return TrendResult(checked=checked, created=created)
 
 
+@dataclass(frozen=True)
+class SeriesSummary:
+    """What the trend logic sees for one series (for the explain command, no storage)."""
+
+    label: str
+    origin: str
+    days: int
+    baseline_days: int
+    median: float | None
+    latest_day: date | None
+    latest: float | None
+    badness: float | None
+    reason: str
+
+
+async def summarise(
+    session: AsyncSession, settings: Settings, *, user_id: int, now: datetime | None = None
+) -> list[SeriesSummary]:
+    """Per series: available days, normal value, latest value and its deviation."""
+    now = now or datetime.now(UTC)
+    tz = ZoneInfo(settings.vanta_timezone)
+    today = now.astimezone(tz).date()
+    since = now - timedelta(days=settings.trend_window_days + 3)
+    rows = await _load_rows(session, user_id=user_id, since=since, until=now + timedelta(days=1))
+    result: list[SeriesSummary] = []
+    for (origin, is_whoop), origin_rows in sorted(rows.items()):
+        for series in SERIES:
+            if series.whoop != is_whoop:
+                continue
+            values = build_daily(series, origin_rows, tz)
+            if not values:
+                continue
+            as_of = max(values)
+            window = [
+                v
+                for d, v in values.items()
+                if as_of - timedelta(days=settings.trend_window_days) <= d < as_of
+            ]
+            median = badness = None
+            if (today - as_of).days > settings.trend_max_age_days:
+                reason = "letzter Wert zu alt"
+            elif len(window) < settings.trend_min_days:
+                reason = f"zu wenig Tage (mindestens {settings.trend_min_days})"
+            else:
+                median = statistics.median(window)
+                mad = statistics.median(abs(v - median) for v in window)
+                scale = max(MAD_SCALE * mad, series.min_scale)
+                badness = _badness(series, (values[as_of] - median) / scale)
+                reason = "ausgewertet"
+            result.append(
+                SeriesSummary(
+                    label=series.label,
+                    origin=origin,
+                    days=len(values),
+                    baseline_days=len(window),
+                    median=None if median is None else median * series.factor,
+                    latest_day=as_of,
+                    latest=values[as_of] * series.factor,
+                    badness=badness,
+                    reason=reason,
+                )
+            )
+    return result
+
+
 async def _store(
     session: AsyncSession,
     encryptor: Encryptor,

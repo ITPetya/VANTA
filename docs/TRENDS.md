@@ -59,7 +59,7 @@ Höhere Schwellen bedeuten weniger Meldungen. Ein sehr starker, anhaltender Anst
 ## Ablauf
 
 1. **Nach neuen Werten:** Wurden bei einem Upload oder einem WHOOP-Abruf Messwerte verarbeitet, läuft die Erkennung direkt danach.
-2. **Zeitgesteuert:** Der Compose-Dienst `trends` (`python -m server.processing.trends_cli run`) läuft alle `TREND_INTERVAL_SECONDS`. Er hat keinen Port. Ein einzelner Lauf von Hand: `python -m server.processing.trends_cli once`.
+2. **Zeitgesteuert:** Der Compose-Dienst `trends` (`python -m server.processing.trends_cli run`) läuft alle `TREND_INTERVAL_SECONDS`. Er hat keinen Port. Ein einzelner Lauf von Hand: `python -m server.processing.trends_cli once`. Was die Trendlogik pro Reihe sieht (Tage, Normalwert, letzter Wert, Abweichung, Grund, falls nicht ausgewertet): `python -m server.processing.trends_cli explain`. Die Ausgabe enthält Gesundheitswerte im Klartext und bleibt auf der Konsole des Servers.
 3. Neue Erkenntnisse landen in der Tabelle `insights`: Nutzer-ID, Art, Reihe, Herkunft, Zeitraum, Schweregrad, Status (`new`, `seen`) und der Inhalt mit der deutschen Begründung samt Zahlen, **verschlüsselt** wie andere Stufe-3-Daten. Art, Reihe und Herkunft stehen unverschlüsselt, damit gefiltert werden kann.
 4. **Idempotent:** Pro Nutzer, Art, Reihe, Herkunft und Zeitraum gibt es nur eine Zeile (eindeutiger Schlüssel). Dieselbe Art für dieselbe Reihe wird außerdem `TREND_REPEAT_DAYS` Tage lang nicht erneut angelegt, auch wenn sich der Zeitraum um einen Tag verschiebt. Ein wiederholter Lauf ändert nichts. Nachteil: eine Verschlimmerung innerhalb dieser Tage erzeugt keine zweite Meldung.
 5. Jeder Lauf meldet die Quelle `trends` an die Selbstüberwachung (stündlich erwartet), ein Fehler wird mit dem Fehlertyp vermerkt.

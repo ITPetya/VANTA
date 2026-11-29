@@ -286,3 +286,61 @@ def test_requests_need_signature_and_valid_input(env: Env) -> None:
     for query in ("limit=0", "limit=101", "status=other"):
         assert _get(env, device, f"/v1/insights?{query}").status_code == 422
     assert env.sql("SELECT count(*) FROM insights") == [(0,)]
+
+
+@db
+def test_summary_explains_each_series(env: Env) -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from server.config import get_settings
+    from server.processing.trends import summarise
+
+    _seed(env, 1, "daily_resting_heart_rate", _spike_values())
+    _seed(env, 1, "daily_hrv", {TODAY: 60.0})
+
+    async def go() -> list[Any]:
+        engine = create_async_engine(
+            env.sync_url.replace("+psycopg", "+asyncpg"), poolclass=NullPool
+        )
+        try:
+            async with async_sessionmaker(engine)() as session:
+                return await summarise(
+                    session,
+                    get_settings(),
+                    user_id=1,
+                    now=datetime(2030, 3, 31, 12, 0, tzinfo=UTC),
+                )
+        finally:
+            await engine.dispose()
+
+    rows = {r.label: r for r in asyncio.run(go())}
+    assert len(rows) == 2
+    evaluated = [r for r in rows.values() if r.reason == "ausgewertet"]
+    assert len(evaluated) == 1
+    assert evaluated[0].median == 52
+    assert evaluated[0].badness is not None and evaluated[0].badness > 3
+    assert [r.reason for r in rows.values() if r is not evaluated[0]][0].startswith("zu wenig")
+    # Explaining stores nothing.
+    assert env.sql("SELECT count(*) FROM insights") == [(0,)]
+
+
+def test_once_uses_a_single_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: two asyncio.run calls broke the cached engine ("attached to a different loop").
+    from server.processing import trends_cli
+    from server.processing.trends import TrendResult
+
+    loops: list[object] = []
+
+    async def fake_trends(settings: object) -> Any:
+        loops.append(asyncio.get_running_loop())
+        return TrendResult(checked=0, created=0)
+
+    async def fake_sensors(settings: object) -> Any:
+        loops.append(asyncio.get_running_loop())
+        return type("R", (), {"checked": 0, "created": 0, "resolved": 0})()
+
+    monkeypatch.setattr(trends_cli, "run_once", fake_trends)
+    monkeypatch.setattr(trends_cli, "run_sensors", fake_sensors)
+    asyncio.run(trends_cli.once(object()))  # type: ignore[arg-type]
+    assert len(loops) == 2 and loops[0] is loops[1]
