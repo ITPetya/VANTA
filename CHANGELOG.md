@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Geändert
+- ROADMAP: Entscheidungen für M2 und M3 (KI über das Claude-Abo, Mail per IMAP, Kalender über die App, Untis als neue Quelle, Nachrichten per RSS mit FAZ)
+
 ### Behoben
 - `trends_cli once` brach nach dem Trendlauf mit "attached to a different loop" ab, die Sensorprüfung lief nicht (zwei Event-Loops mit derselben Datenbankverbindung). Der Dienst `trends` war nicht betroffen
 

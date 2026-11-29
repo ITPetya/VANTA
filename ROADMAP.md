@@ -129,8 +129,9 @@ flowchart LR
 | Reaktion auf eigene Meldungen | App | bei jeder Meldung | Stufe 2 |
 | Leseverhalten (Artikel, Lesedauer) | App als Nachrichtenleser, Teilen-Erweiterung | bei Nutzung | Stufe 2 |
 | Standortwechsel | App, signifikante Ortswechsel | bei Ortswechsel | Stufe 2 |
-| Mail | Server, IMAP oder Gmail-API | laufend | Stufe 2 |
-| Kalender | Server, CalDAV oder App über EventKit | laufend | Stufe 2 |
+| Mail | Server, IMAP nur lesend (IONOS, Gmail mit App-Passwort) | alle 5 Minuten | Stufe 2 |
+| Kalender | App über EventKit (alle Kalender auf dem iPhone, auch geteilte) | laufend | Stufe 2 |
+| Stundenplan und Vertretungen | Server, WebUntis | an Schultagen viertelstündlich | Stufe 2 |
 | Nachrichten, Trends | Server, RSS und Nachrichtenquellen | stündlich | Stufe 1 |
 
 ---
@@ -297,7 +298,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ### M3: Mail, Kalender und Morgenbriefing
 
 - [ ] Mail-Connector (IMAP oder Gmail-API)
-- [ ] Kalender-Connector
+- [ ] Kalender-Connector (App, EventKit)
+- [ ] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden)
 - [ ] Wichtig-Liste für Personen und Absender
 - [ ] Prioritätsklassen und Dringlichkeitsprüfung
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
@@ -368,9 +370,9 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ## 11. Offene Entscheidungen
 
 - [ ] Exaktes Modell des Mini-PCs (Favorit: gebrauchter ThinkCentre M720q mit i5-8400T)
-- [ ] Welcher LLM-Anbieter, welches Modell für Echtzeit und Batch
-- [ ] Gmail-API oder IMAP
-- [ ] Welche Nachrichtenquellen
+- [x] LLM: Claude über das Abo des Nutzers (Claude Code headless, `claude -p`), keine Abrechnung pro Token; Modell pro Aufgabe einstellbar
+- [x] Mail: IMAP nur lesend, auch für Gmail (App-Passwort)
+- [x] Nachrichten: RSS, Start mit FAZ (Volltext über das Abo des Nutzers im Browser, kein Abruf hinter der Bezahlschranke)
 - [ ] Halbwertszeiten pro Datenkategorie
 - [ ] Schwellwerte für Gesundheitswarnungen
 - [ ] Höhe des Push-Budgets und Ruhezeiten
