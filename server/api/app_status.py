@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from server.api.auth import AuthenticatedDevice, require_device
 from server.config import get_settings
 from server.db.session import get_session
+from server.monitoring.sensors import load_expectations
 from server.monitoring.status import StatusReport, collect_status
 
 router = APIRouter(prefix="/v1", tags=["public"])
@@ -28,6 +29,16 @@ class AppSourceStatus(BaseModel):
     last_sync: datetime | None
 
 
+class AppSensorStatus(BaseModel):
+    """Online/offline per measurement type and origin, no error texts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str = Field(max_length=50)
+    origin: str = Field(max_length=100)
+    online: bool
+
+
 class AppStatusResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -35,6 +46,7 @@ class AppStatusResponse(BaseModel):
     server: Literal["ok"]
     generated_at: datetime
     sources: list[AppSourceStatus] = Field(max_length=100)
+    sensors: list[AppSensorStatus] = Field(max_length=200)
     last_backup: datetime | None
 
 
@@ -43,10 +55,13 @@ async def get_app_status_report(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> StatusReport:
     # The user comes from the verified device, never from the request.
+    settings = get_settings()
     return await collect_status(
         session,
         user_id=device.user_id,
-        backup_marker_path=get_settings().vanta_backup_marker_path,
+        backup_marker_path=settings.vanta_backup_marker_path,
+        sensor_expectations=load_expectations(settings.vanta_sensor_config_path),
+        sensor_give_up_days=settings.sensor_give_up_days,
     )
 
 
@@ -54,13 +69,17 @@ async def get_app_status_report(
 async def app_status(
     report: Annotated[StatusReport, Depends(get_app_status_report)],
 ) -> AppStatusResponse:
-    """Reduced status for the app: sources online/offline, last sync, last backup."""
+    """Reduced status for the app: sources and sensors online/offline, last sync, last backup."""
     return AppStatusResponse(
         server="ok",
         generated_at=report.generated_at,
         sources=[
             AppSourceStatus(source_key=s.source_key, online=s.online, last_sync=s.last_sync)
             for s in report.sources
+        ],
+        sensors=[
+            AppSensorStatus(metric=x.metric, origin=x.origin, online=x.online)
+            for x in report.sensors
         ],
         last_backup=report.last_backup,
     )

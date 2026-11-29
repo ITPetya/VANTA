@@ -1,0 +1,75 @@
+{
+  "sensors": [
+    {
+      "key": "heart_rate",
+      "label": "Herzfrequenzwerte",
+      "types": [
+        "heart_rate"
+      ],
+      "whoop": false,
+      "expected_hours": 6,
+      "enabled": true,
+      "hint": "Uhr tragen und prüfen"
+    },
+    {
+      "key": "sleep",
+      "label": "Schlafdaten",
+      "types": [
+        "sleep_core",
+        "sleep_deep",
+        "sleep_rem",
+        "sleep_asleep_unspecified"
+      ],
+      "whoop": false,
+      "expected_hours": 36,
+      "enabled": true,
+      "hint": "Uhr nachts tragen"
+    },
+    {
+      "key": "blood_glucose",
+      "label": "Blutzuckerwerte",
+      "types": [
+        "blood_glucose"
+      ],
+      "whoop": false,
+      "expected_hours": 6,
+      "enabled": true,
+      "hint": "Sensor prüfen"
+    },
+    {
+      "key": "body_mass",
+      "label": "Gewichtswerte",
+      "types": [
+        "body_mass"
+      ],
+      "whoop": false,
+      "expected_hours": 168,
+      "enabled": true,
+      "hint": "Waage synchronisieren"
+    },
+    {
+      "key": "whoop_sleep",
+      "label": "WHOOP-Schlafdaten",
+      "types": [
+        "sleep_light",
+        "sleep_deep",
+        "sleep_rem"
+      ],
+      "whoop": true,
+      "expected_hours": 36,
+      "enabled": true,
+      "hint": "WHOOP-Band tragen und Verbindung prüfen"
+    },
+    {
+      "key": "whoop_recovery",
+      "label": "WHOOP-Recovery-Werte",
+      "types": [
+        "recovery_score"
+      ],
+      "whoop": true,
+      "expected_hours": 36,
+      "enabled": true,
+      "hint": "WHOOP-Band tragen und Verbindung prüfen"
+    }
+  ]
+}
