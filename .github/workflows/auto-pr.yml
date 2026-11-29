@@ -11,6 +11,13 @@ name: Pull Request automatisch erstellen
 #
 # Voraussetzung: Settings > Actions > General > Workflow permissions >
 # "Allow GitHub Actions to create and approve pull requests" ist aktiviert.
+#
+# Empfohlen: Secret PR_TOKEN (fein granulierter Token des Repo-Inhabers, nur dieses
+# Repository, Pull requests: Read and write, Contents: Read). Dann erstellt der
+# Inhaber den Pull Request, die Prüfungen laufen ohne Freigabe. Ohne PR_TOKEN
+# erstellt github-actions[bot] den Pull Request; GitHub verlangt für dessen
+# pull_request-Läufe eine Freigabe. Diese Läufe sind überflüssig, weil die
+# Prüfungen hier per workflow_dispatch gestartet werden (siehe docs/GITHUB.md).
 
 on:
   workflow_run:
@@ -36,6 +43,7 @@ jobs:
       - name: Pull Requests erstellen und Prüfungen starten
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TOKEN: ${{ secrets.PR_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -54,6 +62,11 @@ jobs:
             if [ "$COUNT" = "0" ]; then
               TITLE=$(gh issue view "$ISSUE" --repo "$REPO" --json title --jq '.title')
               BODY=$(printf 'Closes #%s\n\nAutomatisch erstellt für den Branch `%s`.\nDie Zusammenfassung von Claude steht im Issue #%s.\n\n**Erst mergen, wenn die Prüfungen grün sind.**\n' "$ISSUE" "$BRANCH" "$ISSUE")
+              if [ -n "$PR_TOKEN" ]; then
+                # Created by the owner: the pull_request event starts CI without approval.
+                GH_TOKEN="$PR_TOKEN" gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+                continue
+              fi
               gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
             fi
 
