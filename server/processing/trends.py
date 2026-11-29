@@ -1,0 +1,468 @@
+"""First trend logic: personal normal value and deviation (statistics only, no LLM).
+
+Health data is level 3 and never leaves the server, so everything here is plain statistics.
+
+Flow: daily values per series and origin (``build_daily``), normal value as median and MAD
+over a sliding window (``detect``), findings stored encrypted in ``insights`` (``run_trends``).
+Series of different origins are never mixed: Apple HRV (SDNN) and WHOOP HRV (RMSSD) are
+separate series. Rules and start values are described in docs/TRENDS.md.
+"""
+
+import json
+import logging
+import statistics
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal
+from uuid import uuid4
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from server.config import Settings, get_settings
+from server.crypto import Encryptor, get_encryptor
+from server.db.models import Insight, Measurement
+from server.ingest.uploads import ensure_source
+from server.monitoring.reporting import report_failure, report_success
+
+logger = logging.getLogger("vanta.trends")
+
+SOURCE_KEY = "trends"
+HEALTH_LEVEL = 3
+WHOOP_ORIGIN = "whoop"
+# Factor between the standard deviation and the MAD for normally distributed values.
+MAD_SCALE = 1.4826
+# Sleep samples start in the evening: shifted by this much they belong to the day of waking up.
+SLEEP_SHIFT = timedelta(hours=12)
+
+Kind = Literal["spike", "streak", "trend"]
+Bad = Literal["high", "low", "both"]
+
+
+@dataclass(frozen=True)
+class Series:
+    """One measurement series (per origin). ``alternatives`` are tried in order per day."""
+
+    key: str
+    label: str
+    # Measurement types per alternative; their values of one day are combined by ``agg``.
+    alternatives: tuple[tuple[str, ...], ...]
+    agg: Literal["mean", "sum"]
+    bad: Bad
+    # True: only WHOOP values, False: everything except WHOOP (Apple Health and the like).
+    whoop: bool
+    # Lower bound of the scale (same unit as the values), so a very stable series does not
+    # turn tiny changes into huge z values.
+    min_scale: float
+    # Display: value * factor, with unit text and decimals.
+    factor: float = 1.0
+    unit: str = ""
+    decimals: int = 0
+
+
+_SLEEP_STAGES = ("sleep_asleep_unspecified", "sleep_core", "sleep_deep", "sleep_rem")
+_WHOOP_SLEEP = ("sleep_light", "sleep_deep", "sleep_rem")
+
+SERIES: tuple[Series, ...] = (
+    # Apple Health (each origin its own series).
+    Series(
+        "sleep_total",
+        "Schlafdauer",
+        (("daily_sleep_duration",), _SLEEP_STAGES),
+        "sum",
+        "low",
+        False,
+        1800,
+        1 / 3600,
+        "Stunden",
+        1,
+    ),
+    Series("sleep_deep", "Tiefschlaf", (("sleep_deep",),), "sum", "low", False, 900, 1 / 60, "Minuten"),
+    Series(
+        "resting_heart_rate",
+        "Ruhepuls",
+        (("daily_resting_heart_rate",), ("resting_heart_rate",)),
+        "mean",
+        "high",
+        False,
+        1,
+        unit="Schläge",
+    ),
+    Series("hrv", "HRV (SDNN)", (("daily_hrv",), ("hrv",)), "mean", "low", False, 3, unit="ms"),
+    Series(
+        "respiratory_rate",
+        "Atemfrequenz",
+        (("daily_respiratory_rate",), ("respiratory_rate",)),
+        "mean",
+        "both",
+        False,
+        0.5,
+        unit="Atemzüge pro Minute",
+        decimals=1,
+    ),
+    Series(
+        "body_mass",
+        "Gewicht",
+        (("daily_body_mass",), ("body_mass",)),
+        "mean",
+        "both",
+        False,
+        0.5,
+        unit="kg",
+        decimals=1,
+    ),
+    # WHOOP (origin "whoop"; HRV is RMSSD here).
+    Series("sleep_total", "Schlafdauer", (_WHOOP_SLEEP,), "sum", "low", True, 1800, 1 / 3600, "Stunden", 1),
+    Series("sleep_deep", "Tiefschlaf", (("sleep_deep",),), "sum", "low", True, 900, 1 / 60, "Minuten"),
+    Series(
+        "resting_heart_rate",
+        "Ruhepuls",
+        (("resting_heart_rate",),),
+        "mean",
+        "high",
+        True,
+        1,
+        unit="Schläge",
+    ),
+    Series("hrv_rmssd", "HRV (RMSSD)", (("hrv_rmssd",),), "mean", "low", True, 3, unit="ms"),
+    Series("recovery_score", "Recovery", (("recovery_score",),), "mean", "low", True, 5, unit="Prozentpunkte"),
+    Series("day_strain", "Strain", (("day_strain",),), "mean", "high", True, 1, unit="Punkte", decimals=1),
+    Series(
+        "respiratory_rate",
+        "Atemfrequenz",
+        (("respiratory_rate",),),
+        "mean",
+        "both",
+        True,
+        0.5,
+        unit="Atemzüge pro Minute",
+        decimals=1,
+    ),
+    Series("body_mass", "Gewicht", (("body_mass",),), "mean", "both", True, 0.5, unit="kg", decimals=1),
+)
+
+
+@dataclass(frozen=True)
+class Finding:
+    kind: Kind
+    series: Series
+    origin: str
+    period_start: date
+    period_end: date
+    severity: int
+    text: str
+    value: float
+    baseline: float
+
+
+def _types(series: Series) -> set[str]:
+    return {t for alternative in series.alternatives for t in alternative}
+
+
+def _local_day(time: datetime, metric_type: str, tz: ZoneInfo) -> date:
+    if metric_type.startswith("daily_"):
+        # Daily values are stored as the day at 00:00 UTC (the device's calendar day).
+        return time.astimezone(UTC).date()
+    if metric_type.startswith("sleep_"):
+        time = time + SLEEP_SHIFT
+    return time.astimezone(tz).date()
+
+
+def build_daily(
+    series: Series, rows: Sequence[tuple[str, datetime, float]], tz: ZoneInfo
+) -> dict[date, float]:
+    """Daily values of one series and one origin from (metric type, time, value) rows.
+
+    Per day the first alternative that has values wins, so a day is never counted twice
+    (e.g. an imported daily sleep duration next to single sleep phases).
+    """
+    per_alternative: list[dict[date, list[float]]] = []
+    for alternative in series.alternatives:
+        days: dict[date, list[float]] = defaultdict(list)
+        for metric_type, time, value in rows:
+            if metric_type in alternative:
+                days[_local_day(time, metric_type, tz)].append(value)
+        per_alternative.append(days)
+    result: dict[date, float] = {}
+    for days in per_alternative:
+        for day, values in days.items():
+            if day not in result:
+                result[day] = statistics.fmean(values) if series.agg == "mean" else sum(values)
+    return result
+
+
+def theil_sen_slope(points: Sequence[tuple[int, float]]) -> float:
+    """Median of all pairwise slopes: robust against single outliers."""
+    slopes = [
+        (y2 - y1) / (x2 - x1)
+        for i, (x1, y1) in enumerate(points)
+        for x2, y2 in points[i + 1 :]
+        if x2 != x1
+    ]
+    return statistics.median(slopes) if slopes else 0.0
+
+
+def _num(series: Series, value: float) -> str:
+    """Value in display unit with German decimal comma."""
+    return f"{value * series.factor:.{series.decimals}f}".replace(".", ",")
+
+
+def _badness(series: Series, z: float) -> float:
+    """z value oriented so that positive means unfavourable."""
+    if series.bad == "high":
+        return z
+    if series.bad == "low":
+        return -z
+    return abs(z)
+
+
+def _side(z: float) -> int:
+    return 1 if z > 0 else -1
+
+
+def _date_text(day: date) -> str:
+    return f"{day.day}.{day.month}."
+
+
+def detect(
+    series: Series,
+    origin: str,
+    values: dict[date, float],
+    today: date,
+    settings: Settings,
+) -> list[Finding]:
+    """Findings for one series and origin. Too little or too old data yields no statement."""
+    if not values:
+        return []
+    as_of = max(values)
+    if (today - as_of).days > settings.trend_max_age_days or as_of > today:
+        return []
+    baseline_days = [
+        v
+        for d, v in values.items()
+        if as_of - timedelta(days=settings.trend_window_days) <= d < as_of
+    ]
+    if len(baseline_days) < settings.trend_min_days:
+        return []
+    median = statistics.median(baseline_days)
+    mad = statistics.median(abs(v - median) for v in baseline_days)
+    scale = max(MAD_SCALE * mad, series.min_scale)
+
+    def z(day: date) -> float:
+        return (values[day] - median) / scale
+
+    findings: list[Finding] = []
+
+    def make(
+        kind: Kind, start: date, severity: int, text: str, value: float
+    ) -> Finding:
+        return Finding(kind, series, origin, start, as_of, severity, text, value, median)
+
+    # Single strong deviation on the latest day.
+    z_last = z(as_of)
+    if _badness(series, z_last) >= settings.trend_spike_z:
+        diff = abs(values[as_of] - median)
+        word = "über" if z_last > 0 else "unter"
+        severity = 3 if _badness(series, z_last) >= 1.5 * settings.trend_spike_z else 2
+        text = (
+            f"{series.label} am {_date_text(as_of)} bei {_num(series, values[as_of])} "
+            f"{series.unit}, {_num(series, diff)} {series.unit} {word} deinem Normalwert "
+            f"von {_num(series, median)} {series.unit}."
+        )
+        findings.append(make("spike", as_of, severity, text, values[as_of]))
+
+    # Lasting deviation: consecutive days (no gaps) on the same, unfavourable side.
+    side = _side(z_last)
+    streak: list[date] = []
+    day = as_of
+    while (
+        day in values
+        and _side(z(day)) == side
+        and _badness(series, z(day)) >= settings.trend_streak_z
+    ):
+        streak.append(day)
+        day -= timedelta(days=1)
+    streak_found = len(streak) >= settings.trend_streak_days
+    if streak_found:
+        mean_value = statistics.fmean(values[d] for d in streak)
+        mean_z = statistics.fmean(_badness(series, z(d)) for d in streak)
+        word = "über" if side > 0 else "unter"
+        text = (
+            f"{series.label} seit {len(streak)} Tagen im Mittel "
+            f"{_num(series, abs(mean_value - median))} {series.unit} {word} deinem "
+            f"Normalwert von {_num(series, median)} {series.unit}."
+        )
+        findings.append(make("streak", min(streak), 2 if mean_z >= 2 else 1, text, mean_value))
+
+    # Trend over several days (the more specific streak finding wins if both apply).
+    if not streak_found:
+        first = as_of - timedelta(days=settings.trend_slope_days - 1)
+        points = [(d.toordinal(), v) for d, v in sorted(values.items()) if first <= d <= as_of]
+        if len(points) >= max(5, -(-settings.trend_slope_days * 7 // 10)):
+            slope = theil_sen_slope(points)
+            change = slope * (settings.trend_slope_days - 1)
+            change_z = _badness(series, change / scale)
+            if change_z >= settings.trend_slope_z:
+                rising = change > 0
+                severity = 2 if change_z >= 2 * settings.trend_slope_z else 1
+                text = (
+                    f"{series.label} {'steigt' if rising else 'sinkt'} seit "
+                    f"{settings.trend_slope_days} Tagen um etwa "
+                    f"{_num(series, abs(change))} {series.unit} "
+                    f"(Normalwert {_num(series, median)} {series.unit})."
+                )
+                findings.append(make("trend", first, severity, text, values[as_of]))
+    return findings
+
+
+async def _load_rows(
+    session: AsyncSession, *, user_id: int, since: datetime, until: datetime
+) -> dict[tuple[str, bool], list[tuple[str, datetime, float]]]:
+    """Measurement rows per origin (and whether it is WHOOP), only the types we need."""
+    types = sorted({t for series in SERIES for t in _types(series)})
+    result = await session.execute(
+        select(Measurement.origin, Measurement.metric_type, Measurement.time, Measurement.value)
+        .where(
+            Measurement.user_id == user_id,
+            Measurement.metric_type.in_(types),
+            Measurement.time >= since,
+            Measurement.time <= until,
+        )
+        .order_by(Measurement.time)
+    )
+    rows: dict[tuple[str, bool], list[tuple[str, datetime, float]]] = defaultdict(list)
+    for origin, metric_type, time, value in result:
+        rows[(origin, origin == WHOOP_ORIGIN)].append((metric_type, time, value))
+    return rows
+
+
+@dataclass(frozen=True)
+class TrendResult:
+    checked: int
+    created: int
+
+
+async def analyse(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    settings: Settings,
+    *,
+    user_id: int,
+    now: datetime | None = None,
+) -> TrendResult:
+    """Detect findings and store the new ones. Repeating the run changes nothing."""
+    now = now or datetime.now(UTC)
+    tz = ZoneInfo(settings.vanta_timezone)
+    today = now.astimezone(tz).date()
+    # A little extra at the start: day assignment can shift values by a day.
+    since = now - timedelta(days=settings.trend_window_days + 3)
+    rows = await _load_rows(session, user_id=user_id, since=since, until=now + timedelta(days=1))
+    checked = created = 0
+    for (origin, is_whoop), origin_rows in sorted(rows.items()):
+        for series in SERIES:
+            if series.whoop != is_whoop:
+                continue
+            values = build_daily(series, origin_rows, tz)
+            if not values:
+                continue
+            checked += 1
+            for finding in detect(series, origin, values, today, settings):
+                if await _store(session, encryptor, settings, user_id, finding):
+                    created += 1
+    return TrendResult(checked=checked, created=created)
+
+
+async def _store(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    settings: Settings,
+    user_id: int,
+    finding: Finding,
+) -> bool:
+    """Store a finding unless the same kind was already reported recently. True if new."""
+    recent = await session.scalar(
+        select(Insight.id)
+        .where(
+            Insight.user_id == user_id,
+            Insight.kind == finding.kind,
+            Insight.metric == finding.series.key,
+            Insight.origin == finding.origin,
+            Insight.period_end >= finding.period_end - timedelta(days=settings.trend_repeat_days),
+        )
+        .limit(1)
+    )
+    if recent is not None:
+        return False
+    content = json.dumps(
+        {
+            "text": finding.text,
+            "value": round(finding.value, 3),
+            "baseline": round(finding.baseline, 3),
+        },
+        ensure_ascii=False,
+    ).encode()
+    inserted = await session.scalar(
+        insert(Insight)
+        .values(
+            user_id=user_id,
+            id=uuid4(),
+            kind=finding.kind,
+            metric=finding.series.key,
+            origin=finding.origin,
+            period_start=finding.period_start,
+            period_end=finding.period_end,
+            severity=finding.severity,
+            content=encryptor.encrypt(user_id, HEALTH_LEVEL, content),
+        )
+        .on_conflict_do_nothing()
+        .returning(Insight.id)
+    )
+    return inserted is not None
+
+
+def read_text(encryptor: Encryptor, user_id: int, content: bytes) -> str:
+    """German explanation of a stored finding."""
+    data = json.loads(encryptor.decrypt(user_id, HEALTH_LEVEL, content))
+    return str(data["text"])
+
+
+async def run_trends(
+    factory: async_sessionmaker[AsyncSession],
+    encryptor: Encryptor,
+    settings: Settings,
+    *,
+    user_id: int,
+    now: datetime | None = None,
+) -> TrendResult:
+    """One run for one user. Success and failure are reported to the self monitoring."""
+    async with factory() as session:
+        try:
+            await ensure_source(session, user_id=user_id, source_key=SOURCE_KEY)
+            result = await analyse(session, encryptor, settings, user_id=user_id, now=now)
+            await report_success(session, user_id=user_id, source_key=SOURCE_KEY)
+            await session.commit()
+            return result
+        except Exception as exc:
+            await session.rollback()
+            await ensure_source(session, user_id=user_id, source_key=SOURCE_KEY)
+            await report_failure(
+                session, user_id=user_id, source_key=SOURCE_KEY, error=type(exc).__name__
+            )
+            await session.commit()
+            raise
+
+
+async def analyse_after_processing(
+    factory: async_sessionmaker[AsyncSession], *, user_id: int, processed: int
+) -> None:
+    """Hook after new values were processed. Never raises: the run is reported on failure."""
+    if processed <= 0:
+        return
+    try:
+        await run_trends(factory, get_encryptor(), get_settings(), user_id=user_id)
+    except Exception as exc:  # noqa: BLE001 - failure is already reported to monitoring
+        logger.error("trend run failed: %s", type(exc).__name__)

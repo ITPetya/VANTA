@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -53,6 +53,27 @@ class Settings(BaseSettings):
     # Local text recognition for lab reports (Tesseract language pack, see docs/LABOR.md).
     vanta_ocr_language: str = Field(default="deu", pattern=r"^[a-z_]{3,20}(\+[a-z_]{3,20})*$")
 
+    # Trend logic (see docs/TRENDS.md): personal normal value and deviation.
+    # Sliding window for the normal value (median and MAD), in days.
+    trend_window_days: int = Field(default=28, ge=14, le=90)
+    # Minimum number of days with values in the window, otherwise no statement.
+    trend_min_days: int = Field(default=14, ge=7, le=90)
+    # Single strong deviation: robust z value on the unfavourable side.
+    trend_spike_z: float = Field(default=3.0, ge=1.5, le=10)
+    # Lasting deviation: this many days in a row beyond ``trend_streak_z`` on the same side.
+    trend_streak_days: int = Field(default=3, ge=2, le=14)
+    trend_streak_z: float = Field(default=1.0, ge=0.5, le=5)
+    # Trend: slope over this many days; flagged if the change reaches ``trend_slope_z``.
+    trend_slope_days: int = Field(default=10, ge=7, le=14)
+    trend_slope_z: float = Field(default=1.5, ge=0.5, le=10)
+    # The same kind of finding for the same series is not repeated within this many days.
+    trend_repeat_days: int = Field(default=7, ge=1, le=30)
+    # Newest value may be at most this many days old, otherwise no statement.
+    trend_max_age_days: int = Field(default=2, ge=1, le=7)
+    # Seconds between two scheduled runs (at most one hour: the source "trends" is
+    # registered with monitoring as hourly).
+    trend_interval_seconds: int = Field(default=3600, ge=300, le=3600)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 
@@ -68,6 +89,12 @@ class Settings(BaseSettings):
     kuma_push_ingest_mail: SecretStr | None = None
     kuma_push_ingest_calendar: SecretStr | None = None
     kuma_push_ingest_news: SecretStr | None = None
+
+    @model_validator(mode="after")
+    def _check_trend_window(self) -> "Settings":
+        if self.trend_min_days > self.trend_window_days:
+            raise ValueError("TREND_MIN_DAYS must not exceed TREND_WINDOW_DAYS")
+        return self
 
     @property
     def kuma_push_urls(self) -> dict[str, str]:
