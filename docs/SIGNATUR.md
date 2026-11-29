@@ -51,7 +51,7 @@ VANTA-SIG-1
 
 - Pfad und Query-String stehen so, wie sie in der Anfrage gesendet werden (kein erneutes Kodieren).
 - Bei Anfragen ohne Inhalt wird der Hash der leeren Eingabe verwendet: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
-- Maximale Größe des Inhalts: 1 MiB.
+- Maximale Größe des Inhalts: 1 MiB. Einzige Ausnahme ist `POST /v1/lab/documents` (Laborbefunde, bis 12 MiB, siehe docs/LABOR.md).
 
 ### Signatur
 

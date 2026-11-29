@@ -79,6 +79,9 @@ struct StatusView: View {
                         if let last = uploader.lastUpload { Text(last, style: .relative) } else { Text("nie") }
                     }
                 }
+                Section("Labor") {
+                    NavigationLink("Laborwerte und Blutbild") { LabView() }
+                }
                 HealthSection(manager: health)
                 HistoryImportSection(uploader: uploader, importer: uploader.history)
                 FeedbackSection()
