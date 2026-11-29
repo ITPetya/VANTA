@@ -80,6 +80,7 @@ struct StatusView: View {
                     }
                 }
                 HealthSection(manager: health)
+                HistoryImportSection(uploader: uploader, importer: uploader.history)
                 FeedbackSection()
             }
             .navigationTitle("VANTA")

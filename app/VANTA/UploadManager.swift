@@ -13,6 +13,8 @@ final class UploadManager: ObservableObject {
     private let health: HealthKitManager
     private let context: ModelContext
     private let client = ServerClient()
+    /// One-time import of the history as daily values (runs after the normal uploads).
+    let history = HealthHistoryImporter()
 
     @Published var isRegistered: Bool
     @Published var isSyncing = false
@@ -109,6 +111,8 @@ final class UploadManager: ObservableObject {
                 try await uploadHealth(metric)
             }
             try await uploadFeedback()
+            // Last, so current values and feedback are never held back by the long import.
+            try await importHistory()
             lastError = nil
             serverUnreachable = false
             return true
@@ -117,6 +121,23 @@ final class UploadManager: ObservableObject {
             if case ServerError.unreachable = error { serverUnreachable = true }
             return false
         }
+    }
+
+    /// Runs the history import step by step in the rhythm of the upload. Only once
+    /// (until restarted manually) and only with HealthKit access.
+    private func importHistory() async throws {
+        guard !history.isFinished, !health.needsAuthorization, health.isAvailable else { return }
+        try await history.run { entries in
+            let accepted = try await self.client.upload(path: "/v1/health/daily", entries: entries)
+            self.markUploaded()
+            return accepted
+        }
+    }
+
+    /// Manual restart of the history import.
+    func restartHistoryImport() async {
+        history.restart()
+        await sync()
     }
 
     private func uploadHealth(_ metric: HealthMetric) async throws {

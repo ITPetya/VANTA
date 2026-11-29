@@ -79,7 +79,7 @@ Wiederholung einer Anfrage nach einem Verbindungsabbruch: neue Nonce und neuer Z
 
 ## Upload-Endpunkte
 
-Beide Endpunkte verlangen eine gültige Signatur und nehmen einen Stapel von höchstens 500 Einträgen. Unbekannte Felder, falsche Typen oder Werte außerhalb des Bereichs führen zu `422`, und es wird nichts gespeichert. Die Antwort enthält die IDs, die der Server hat (neu oder schon vorher); die App markiert genau diese als hochgeladen. Doppelt gesendete IDs bleiben folgenlos und werden trotzdem bestätigt.
+Alle Upload-Endpunkte verlangen eine gültige Signatur und nehmen einen Stapel von höchstens 500 Einträgen. Unbekannte Felder, falsche Typen oder Werte außerhalb des Bereichs führen zu `422`, und es wird nichts gespeichert. Die Antwort enthält die IDs, die der Server hat (neu oder schon vorher); die App markiert genau diese als hochgeladen. Doppelt gesendete IDs bleiben folgenlos und werden trotzdem bestätigt.
 
 `POST /v1/health/samples`
 
@@ -90,6 +90,16 @@ Beide Endpunkte verlangen eine gültige Signatur und nehmen einen Stapel von hö
 `source` ist die Quelle des Werts (HKSource, z. B. Gerät oder App) und wird pro Wert gespeichert (Spalte `origin` der Zeitreihe, Teil des Schlüssels: mehrere Quellen für denselben Typ und Zeitpunkt überschreiben sich nicht; fehlt sie, gilt `unknown`). Auswertungen wählen pro Typ eine Quelle, damit nichts doppelt gezählt wird. `energy_kcal` (0 bis 20000) ist nur bei `workout` erlaubt. `steps` und `activeEnergy` sendet die App als Tagessummen aus HealthKit (Überschneidungen zwischen Quellen bereinigt), ein Eintrag pro abgeschlossenem Tag mit stabiler ID.
 
 Werte pro `metric`: `heartRate` und `restingHeartRate` 20 bis 250 (Schläge/min), `hrv` 0,1 bis 500 (ms), `bodyMass` 20 bis 500 (kg), `steps` 0 bis 100000, `sleep` ganze Zahl 0 bis 5 (HealthKit-Schlafkategorie, Dauer aus `start` und `end`), `bloodGlucose` 10 bis 800 (mg/dl), `bodyFatPercentage` 1 bis 80 (%), `leanBodyMass` 10 bis 300 (kg), `bmi` 8 bis 100, `respiratoryRate` 1 bis 100 (Atemzüge/min), `oxygenSaturation` 30 bis 100 (%), `activeEnergy` 0 bis 20000 (kcal), `workout` ganze Zahl 0 bis 3000 (HKWorkoutActivityType, Dauer aus `start` und `end`, braucht eine Dauer). `end` liegt nicht vor `start`, höchstens 24 Stunden danach.
+
+`POST /v1/health/daily`
+
+Einmaliger Import der Health-Historie als Tageswerte (getrennt von Einzelwerten, Stufe 3):
+
+```json
+{"entries": [{"id": "<UUID>", "metric": "bodyMass", "stat": "avg", "day": "2026-01-31", "value": 70.5, "source": "<optional, max. 100 Zeichen>"}]}
+```
+
+Erlaubt sind `metric` und `stat` nur in diesen Kombinationen: `bodyMass`, `bodyFatPercentage`, `restingHeartRate`, `hrv`, `respiratoryRate`, `oxygenSaturation` mit `avg`; `steps`, `activeEnergy` und `sleepDuration` (Schlafdauer in Sekunden, Zeit im Schlaf, dem Tag des Aufwachens zugeordnet) mit `sum`; `bloodGlucose` mit `avg`, `min` und `max` (je ein Eintrag). Wertebereiche wie bei Einzelwerten, `sleepDuration` 0 bis 86400. `day` ist der Kalendertag des Geräts (`JJJJ-MM-TT`, nicht in der Zukunft). Gespeichert wird in der Zeitreihe als Typ `daily_...` (z. B. `daily_body_mass`, `daily_blood_glucose_mean`), Zeit ist der Tag um 00:00 UTC, `origin` ist `source`. Pro Tag, Typ und Quelle gibt es genau einen Wert, ein erneuter Import ändert nichts.
 
 `POST /v1/feedback`
 

@@ -12,6 +12,7 @@ from server.db.session import get_session, get_session_factory
 from server.ingest.uploads import (
     FEEDBACK_SOURCE,
     HEALTH_SOURCE,
+    DailyUpload,
     FeedbackUpload,
     HealthUpload,
     UploadResponse,
@@ -47,6 +48,24 @@ async def upload_health(
     background: BackgroundTasks,
 ) -> UploadResponse:
     """HealthKit samples (batch). Level 3: stored encrypted. Repeated IDs change nothing."""
+    ids = await store_upload(
+        session, encryptor, user_id=device.user_id, source_key=HEALTH_SOURCE, entries=body.entries
+    )
+    await session.commit()
+    background.add_task(processor, device.user_id)
+    return UploadResponse(accepted_ids=ids)
+
+
+@router.post("/health/daily", response_model=UploadResponse)
+async def upload_health_daily(
+    body: DailyUpload,
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    encryptor: Annotated[Encryptor, Depends(get_upload_encryptor)],
+    processor: Annotated[Processor, Depends(get_processor)],
+    background: BackgroundTasks,
+) -> UploadResponse:
+    """Daily values of the history import (batch). Level 3, apart from single values."""
     ids = await store_upload(
         session, encryptor, user_id=device.user_id, source_key=HEALTH_SOURCE, entries=body.entries
     )

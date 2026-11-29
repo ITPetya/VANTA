@@ -26,7 +26,7 @@ from server.api.uploads import get_processor, get_upload_encryptor
 from server.config import get_settings
 from server.crypto import Encryptor, FileKeyProvider, generate_key_line
 from server.db.session import get_session
-from server.ingest.uploads import HealthEntry
+from server.ingest.uploads import DailyEntry, HealthEntry
 from server.processing.handlers import process_pending
 from server.tests.db_reset import reset_public_schema
 from server.tests.test_device_auth import Env
@@ -122,6 +122,63 @@ def test_health_entry_rejects_end_before_start_and_future() -> None:
                 end=(now + timedelta(days=3, minutes=1)).isoformat(),
             )
         )
+
+
+def _daily(**changes: Any) -> dict[str, Any]:
+    entry = {
+        "id": str(uuid.uuid4()),
+        "metric": "bodyMass",
+        "stat": "avg",
+        "day": (datetime.now(UTC).date() - timedelta(days=30)).isoformat(),
+        "value": 70.5,
+    }
+    return {**entry, **changes}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"stat": "sum"},  # not allowed for body mass
+        {"metric": "steps", "stat": "avg", "value": 100},
+        {"metric": "sleepDuration", "stat": "avg", "value": 100},
+        {"metric": "bloodGlucose", "stat": "sum", "value": 90},
+        {"value": 19},
+        {"metric": "bloodGlucose", "stat": "min", "value": 5},
+        {"metric": "steps", "stat": "sum", "value": -1},
+        {"metric": "sleepDuration", "stat": "sum", "value": 24 * 3600 + 1},
+        {"metric": "workout"},  # no daily metric
+        {"metric": "heartRate"},
+        {"day": "2999-01-01"},
+        {"day": "1900-01-01"},
+        {"day": "not-a-date"},
+        {"source": ""},
+        {"source": "x" * 101},
+        {"value": float("nan")},
+        {"id": "not-a-uuid"},
+        {"extra": 1},
+    ],
+)
+def test_daily_entry_schema_rejects(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        DailyEntry.model_validate(_daily(**changes))
+
+
+def test_daily_entry_accepts_all_metrics() -> None:
+    for changes in (
+        {},
+        {"metric": "bodyFatPercentage", "value": 20},
+        {"metric": "restingHeartRate", "value": 55},
+        {"metric": "hrv", "value": 45},
+        {"metric": "respiratoryRate", "value": 14},
+        {"metric": "oxygenSaturation", "value": 97},
+        {"metric": "steps", "stat": "sum", "value": 8000},
+        {"metric": "activeEnergy", "stat": "sum", "value": 500},
+        {"metric": "sleepDuration", "stat": "sum", "value": 7 * 3600},
+        {"metric": "bloodGlucose", "value": 95, "source": "Test Sensor"},
+        {"metric": "bloodGlucose", "stat": "min", "value": 70},
+        {"metric": "bloodGlucose", "stat": "max", "value": 140},
+    ):
+        DailyEntry.model_validate(_daily(**changes))
 
 
 db = pytest.mark.skipif(TEST_URL is None, reason="VANTA_TEST_DATABASE_URL not set")
@@ -254,6 +311,42 @@ def test_sources_and_new_types_are_stored_per_value(env: Env) -> None:
 
 
 @db
+def test_daily_upload_is_stored_apart_and_idempotent(env: Env) -> None:
+    device = env.register()
+    day = (datetime.now(UTC).date() - timedelta(days=40)).isoformat()
+    entries = [
+        _daily(day=day, source="Source A"),
+        _daily(day=day, source="Source B", value=71),
+        _daily(day=day, metric="bloodGlucose", stat="avg", value=100),
+        _daily(day=day, metric="bloodGlucose", stat="min", value=70),
+        _daily(day=day, metric="bloodGlucose", stat="max", value=150),
+        _daily(day=day, metric="steps", stat="sum", value=9000),
+    ]
+    first = post(env, device, "/v1/health/daily", {"entries": entries})
+    assert first.status_code == 200, first.text
+    assert first.json()["accepted_ids"] == [e["id"] for e in entries]
+    again = post(env, device, "/v1/health/daily", {"entries": entries})
+    assert again.status_code == 200
+    # Same day, type and source with a new ID: the key keeps the first value.
+    other_id = post(
+        env, device, "/v1/health/daily", {"entries": [_daily(day=day, source="Source A", value=99)]}
+    )
+    assert other_id.status_code == 200
+    rows = env.sql("SELECT metric_type, origin, value, time FROM measurements ORDER BY 1, 2")
+    assert [r[:3] for r in rows] == [
+        ("daily_blood_glucose_max", "unknown", 150.0),
+        ("daily_blood_glucose_mean", "unknown", 100.0),
+        ("daily_blood_glucose_min", "unknown", 70.0),
+        ("daily_body_mass", "Source A", 70.5),
+        ("daily_body_mass", "Source B", 71.0),
+        ("daily_steps", "unknown", 9000.0),
+    ]
+    assert all(r[3].date().isoformat() == day and r[3].hour == 0 for r in rows)  # type: ignore[attr-defined]
+    raw = env.sql("SELECT sensitivity, payload FROM raw_items")
+    assert all(r[0] == 3 and b"bodyMass" not in bytes(r[1]) for r in raw)  # type: ignore[call-overload]
+
+
+@db
 def test_repeated_upload_is_harmless_and_reports_success(env: Env) -> None:
     device = env.register()
     entries = [_entry(), _entry(metric="steps", value=10)]
@@ -326,6 +419,9 @@ def test_feedback_upload_is_idempotent_and_processed(env: Env) -> None:
         ("/v1/feedback", {"entries": [_feedback(seconds_to_open=-1)]}),
         ("/v1/feedback", {"entries": [_feedback(extra=True)]}),
         ("/v1/feedback", {"entries": [_feedback(), {"id": "broken"}]}),
+        ("/v1/health/daily", {"entries": [_daily(stat="sum")]}),
+        ("/v1/health/daily", {"entries": [_daily(), _daily(extra=1)]}),
+        ("/v1/health/daily", {"entries": []}),
     ],
 )
 def test_invalid_uploads_are_rejected_and_store_nothing(
