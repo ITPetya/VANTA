@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # How far back the very first sync reaches, in days.
     whoop_initial_days: int = Field(default=30, ge=1, le=365)
 
+    # Local text recognition for lab reports (Tesseract language pack, see docs/LABOR.md).
+    vanta_ocr_language: str = Field(default="deu", pattern=r"^[a-z_]{3,20}(\+[a-z_]{3,20})*$")
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 
