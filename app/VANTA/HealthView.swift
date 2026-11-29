@@ -62,3 +62,36 @@ struct HealthSection: View {
         }
     }
 }
+
+/// One-time import of the Apple Health history as daily values: progress and manual restart.
+struct HistoryImportSection: View {
+    @ObservedObject var uploader: UploadManager
+    @ObservedObject var importer: HealthHistoryImporter
+
+    var body: some View {
+        Section("Health-Historie (Tageswerte)") {
+            switch importer.state {
+            case .finished:
+                Label("Import abgeschlossen", systemImage: "checkmark.circle")
+            case .notStarted:
+                Text("Startet beim nächsten Upload, sobald der Server verbunden ist.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            case .running:
+                ProgressView(value: importer.progress)
+                Text(importer.currentTitle.map { "Läuft: \($0)" } ?? "Läuft")
+                    .font(.footnote).foregroundStyle(.secondary)
+            case let .paused(reason):
+                ProgressView(value: importer.progress)
+                Text("Unterbrochen, wird beim nächsten Upload fortgesetzt. \(reason)")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if importer.state != .notStarted {
+                LabeledContent("Fortschritt") { Text("\(Int(importer.progress * 100)) %") }
+            }
+            Button("Import neu starten") {
+                Task { await uploader.restartHistoryImport() }
+            }
+            .disabled(importer.state == .running)
+        }
+    }
+}
