@@ -61,7 +61,13 @@ class Series:
     # Display: value * factor, with unit text and decimals.
     factor: float = 1.0
     unit: str = ""
+    # Unit as used after "bei" and "Normalwert von" (dative); defaults to ``unit``.
+    base_unit: str = ""
     decimals: int = 0
+
+    @property
+    def at_unit(self) -> str:
+        return self.base_unit or self.unit
 
 
 _SLEEP_STAGES = ("sleep_asleep_unspecified", "sleep_core", "sleep_deep", "sleep_rem")
@@ -77,11 +83,13 @@ SERIES: tuple[Series, ...] = (
         "low",
         False,
         1800,
-        1 / 3600,
-        "Stunden",
-        1,
+        factor=1 / 3600,
+        unit="Stunden",
+        decimals=1,
     ),
-    Series("sleep_deep", "Tiefschlaf", (("sleep_deep",),), "sum", "low", False, 900, 1 / 60, "Minuten"),
+    Series(
+        "sleep_deep", "Tiefschlaf", (("sleep_deep",),), "sum", "low", False, 900, 1 / 60, "Minuten"
+    ),
     Series(
         "resting_heart_rate",
         "Ruhepuls",
@@ -91,6 +99,7 @@ SERIES: tuple[Series, ...] = (
         False,
         1,
         unit="Schläge",
+        base_unit="Schlägen pro Minute",
     ),
     Series("hrv", "HRV (SDNN)", (("daily_hrv",), ("hrv",)), "mean", "low", False, 3, unit="ms"),
     Series(
@@ -102,6 +111,7 @@ SERIES: tuple[Series, ...] = (
         False,
         0.5,
         unit="Atemzüge pro Minute",
+        base_unit="Atemzügen pro Minute",
         decimals=1,
     ),
     Series(
@@ -116,8 +126,21 @@ SERIES: tuple[Series, ...] = (
         decimals=1,
     ),
     # WHOOP (origin "whoop"; HRV is RMSSD here).
-    Series("sleep_total", "Schlafdauer", (_WHOOP_SLEEP,), "sum", "low", True, 1800, 1 / 3600, "Stunden", 1),
-    Series("sleep_deep", "Tiefschlaf", (("sleep_deep",),), "sum", "low", True, 900, 1 / 60, "Minuten"),
+    Series(
+        "sleep_total",
+        "Schlafdauer",
+        (_WHOOP_SLEEP,),
+        "sum",
+        "low",
+        True,
+        1800,
+        factor=1 / 3600,
+        unit="Stunden",
+        decimals=1,
+    ),
+    Series(
+        "sleep_deep", "Tiefschlaf", (("sleep_deep",),), "sum", "low", True, 900, 1 / 60, "Minuten"
+    ),
     Series(
         "resting_heart_rate",
         "Ruhepuls",
@@ -127,10 +150,30 @@ SERIES: tuple[Series, ...] = (
         True,
         1,
         unit="Schläge",
+        base_unit="Schlägen pro Minute",
     ),
     Series("hrv_rmssd", "HRV (RMSSD)", (("hrv_rmssd",),), "mean", "low", True, 3, unit="ms"),
-    Series("recovery_score", "Recovery", (("recovery_score",),), "mean", "low", True, 5, unit="Prozentpunkte"),
-    Series("day_strain", "Strain", (("day_strain",),), "mean", "high", True, 1, unit="Punkte", decimals=1),
+    Series(
+        "recovery_score",
+        "Recovery",
+        (("recovery_score",),),
+        "mean",
+        "low",
+        True,
+        5,
+        unit="Prozentpunkte",
+    ),
+    Series(
+        "day_strain",
+        "Strain",
+        (("day_strain",),),
+        "mean",
+        "high",
+        True,
+        1,
+        unit="Punkte",
+        decimals=1,
+    ),
     Series(
         "respiratory_rate",
         "Atemfrequenz",
@@ -140,9 +183,12 @@ SERIES: tuple[Series, ...] = (
         True,
         0.5,
         unit="Atemzüge pro Minute",
+        base_unit="Atemzügen pro Minute",
         decimals=1,
     ),
-    Series("body_mass", "Gewicht", (("body_mass",),), "mean", "both", True, 0.5, unit="kg", decimals=1),
+    Series(
+        "body_mass", "Gewicht", (("body_mass",),), "mean", "both", True, 0.5, unit="kg", decimals=1
+    ),
 )
 
 
@@ -257,9 +303,7 @@ def detect(
 
     findings: list[Finding] = []
 
-    def make(
-        kind: Kind, start: date, severity: int, text: str, value: float
-    ) -> Finding:
+    def make(kind: Kind, start: date, severity: int, text: str, value: float) -> Finding:
         return Finding(kind, series, origin, start, as_of, severity, text, value, median)
 
     # Single strong deviation on the latest day.
@@ -270,8 +314,8 @@ def detect(
         severity = 3 if _badness(series, z_last) >= 1.5 * settings.trend_spike_z else 2
         text = (
             f"{series.label} am {_date_text(as_of)} bei {_num(series, values[as_of])} "
-            f"{series.unit}, {_num(series, diff)} {series.unit} {word} deinem Normalwert "
-            f"von {_num(series, median)} {series.unit}."
+            f"{series.at_unit}, {_num(series, diff)} {series.unit} {word} deinem Normalwert "
+            f"von {_num(series, median)} {series.at_unit}."
         )
         findings.append(make("spike", as_of, severity, text, values[as_of]))
 
@@ -294,7 +338,7 @@ def detect(
         text = (
             f"{series.label} seit {len(streak)} Tagen im Mittel "
             f"{_num(series, abs(mean_value - median))} {series.unit} {word} deinem "
-            f"Normalwert von {_num(series, median)} {series.unit}."
+            f"Normalwert von {_num(series, median)} {series.at_unit}."
         )
         findings.append(make("streak", min(streak), 2 if mean_z >= 2 else 1, text, mean_value))
 
@@ -313,7 +357,7 @@ def detect(
                     f"{series.label} {'steigt' if rising else 'sinkt'} seit "
                     f"{settings.trend_slope_days} Tagen um etwa "
                     f"{_num(series, abs(change))} {series.unit} "
-                    f"(Normalwert {_num(series, median)} {series.unit})."
+                    f"(Normalwert {_num(series, median)} {series.at_unit})."
                 )
                 findings.append(make("trend", first, severity, text, values[as_of]))
     return findings

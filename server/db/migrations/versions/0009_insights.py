@@ -33,7 +33,9 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.Column("seen_at", sa.DateTime(timezone=True), nullable=True),
-        sa.CheckConstraint("kind IN ('spike', 'streak', 'trend')", name=op.f("ck_insights_kind_known")),
+        sa.CheckConstraint(
+            "kind IN ('spike', 'streak', 'trend')", name=op.f("ck_insights_kind_known")
+        ),
         sa.CheckConstraint("status IN ('new', 'seen')", name=op.f("ck_insights_status_known")),
         sa.CheckConstraint("severity BETWEEN 1 AND 3", name=op.f("ck_insights_severity_range")),
         sa.CheckConstraint("period_start <= period_end", name=op.f("ck_insights_period_ordered")),

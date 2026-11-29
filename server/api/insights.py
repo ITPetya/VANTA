@@ -72,14 +72,12 @@ async def list_insights(
     query = select(Insight).where(Insight.user_id == device.user_id)
     if status is not None:
         query = query.where(Insight.status == status)
-    rows = await session.scalars(
-        query.order_by(Insight.created_at.desc(), Insight.id).limit(limit)
-    )
+    rows = await session.scalars(query.order_by(Insight.created_at.desc(), Insight.id).limit(limit))
     return InsightsResponse(
         insights=[
             InsightItem(
                 id=row.id,
-                kind=row.kind,  # type: ignore[arg-type]
+                kind=row.kind,
                 metric=row.metric,
                 origin=row.origin,
                 period_start=row.period_start,
@@ -87,7 +85,7 @@ async def list_insights(
                 severity=row.severity,
                 text=read_text(encryptor, device.user_id, row.content),
                 created_at=row.created_at,
-                status=row.status,  # type: ignore[arg-type]
+                status=row.status,
             )
             for row in rows
         ]
