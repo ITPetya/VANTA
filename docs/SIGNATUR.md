@@ -118,10 +118,10 @@ Ablauf auf dem Server: Eintrag verschlüsselt als Rohdatum speichern (Gesundheit
 `GET /v1/status` verlangt eine gültige Signatur und liefert nur Daten des Nutzers, dem das Gerät gehört.
 
 ```json
-{"server": "ok", "generated_at": "<ISO 8601>", "sources": [{"source_key": "<max. 100 Zeichen>", "online": true, "last_sync": "<ISO 8601 oder null>"}], "last_backup": "<ISO 8601 oder null>"}
+{"server": "ok", "generated_at": "<ISO 8601>", "sources": [{"source_key": "<max. 100 Zeichen>", "online": true, "last_sync": "<ISO 8601 oder null>"}], "sensors": [{"metric": "<max. 50 Zeichen>", "origin": "<max. 100 Zeichen>", "online": true}], "last_backup": "<ISO 8601 oder null>"}
 ```
 
-Eine Quelle gilt als offline, wenn sie länger als erwartet still war oder nie gemeldet hat. Fehlertexte, Warteschlangenlängen, Intervalle, Pfade und Versionen sind bewusst nicht enthalten (der interne Status unter `/internal/status` bleibt über Tailscale erreichbar).
+`sensors` zeigt pro Messart und Herkunft online/offline (nur Messarten, die schon einmal geliefert wurden, siehe docs/SENSOREN.md). Eine Quelle gilt als offline, wenn sie länger als erwartet still war oder nie gemeldet hat. Fehlertexte, Warteschlangenlängen, Intervalle, Pfade und Versionen sind bewusst nicht enthalten (der interne Status unter `/internal/status` bleibt über Tailscale erreichbar).
 
 ## Erkenntnisse der Trendlogik
 
@@ -132,7 +132,7 @@ Beide Endpunkte verlangen eine gültige Signatur und liefern oder ändern nur Da
 Beide Parameter sind optional (ohne `status` alle, `limit` Standard 50, höchstens 100), neueste zuerst. Unbekannte Werte führen zu `422`.
 
 ```json
-{"insights": [{"id": "<UUID>", "kind": "spike|streak|trend", "metric": "<max. 50 Zeichen>", "origin": "<max. 100 Zeichen>", "period_start": "JJJJ-MM-TT", "period_end": "JJJJ-MM-TT", "severity": 1, "text": "<deutsche Begründung, max. 500 Zeichen>", "created_at": "<ISO 8601>", "status": "new|seen"}]}
+{"insights": [{"id": "<UUID>", "kind": "spike|streak|trend|sensor_missing", "metric": "<max. 50 Zeichen>", "origin": "<max. 100 Zeichen>", "period_start": "JJJJ-MM-TT", "period_end": "JJJJ-MM-TT", "severity": 1, "text": "<deutsche Begründung, max. 500 Zeichen>", "created_at": "<ISO 8601>", "status": "new|seen", "resolved_at": "<ISO 8601 oder null>"}]}
 ```
 
 `severity` ist 1 (Hinweis), 2 (deutlich) oder 3 (stark).

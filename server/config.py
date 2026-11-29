@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     # registered with monitoring as hourly).
     trend_interval_seconds: int = Field(default=3600, ge=300, le=3600)
 
+    # Sensor monitoring per measurement type (see docs/SENSOREN.md). JSON file with the
+    # expected frequencies (template: config.example/sensors.json); empty means start values.
+    vanta_sensor_config_path: Path | None = None
+    # Origins silent for longer than this many days are no longer monitored (e.g. old watch).
+    sensor_give_up_days: int = Field(default=30, ge=1, le=365)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 

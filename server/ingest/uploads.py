@@ -48,6 +48,8 @@ _SOURCES = {
     "lab": (400 * 24 * 3600, 3),
     # Trend logic (server/processing/trends.py): scheduled hourly run, level 3.
     "trends": (3600, 3),
+    # Sensor monitoring (server/monitoring/sensors.py): runs together with the trend run.
+    "sensors": (3600, 3),
 }
 
 HealthMetric = Literal[

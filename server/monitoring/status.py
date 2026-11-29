@@ -4,7 +4,8 @@
 A source that never reported a success counts as offline: silence is an error.
 """
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.db.models import DataSource, QueueJob
+from server.monitoring.sensors import SensorExpectation, SensorStatus, collect_sensor_status
 
 # A source may be this much later than its expected interval before it counts as silent.
 TOLERANCE_FACTOR = 1.5
@@ -33,6 +35,8 @@ class StatusReport:
     queue_length: int
     error_queue_length: int
     last_backup: datetime | None
+    # Per measurement type and origin (docs/SENSOREN.md); only types delivered before.
+    sensors: list[SensorStatus] = field(default_factory=list)
 
 
 def evaluate_source(
@@ -72,6 +76,8 @@ async def collect_status(
     *,
     user_id: int,
     backup_marker_path: Path | None = None,
+    sensor_expectations: Sequence[SensorExpectation] = (),
+    sensor_give_up_days: int = 30,
     now: datetime | None = None,
 ) -> StatusReport:
     now = now or datetime.now(UTC)
@@ -106,4 +112,11 @@ async def collect_status(
         queue_length=counts.get("pending", 0) + counts.get("running", 0),
         error_queue_length=counts.get("dead", 0),
         last_backup=read_last_backup(backup_marker_path),
+        sensors=await collect_sensor_status(
+            session,
+            sensor_expectations,
+            user_id=user_id,
+            give_up_days=sensor_give_up_days,
+            now=now,
+        ),
     )

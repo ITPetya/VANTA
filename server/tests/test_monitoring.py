@@ -87,6 +87,7 @@ def test_status_endpoint_returns_report() -> None:
     assert set(body) == {
         "generated_at",
         "sources",
+        "sensors",
         "queue_length",
         "error_queue_length",
         "last_backup",
@@ -210,7 +211,7 @@ def test_app_status_requires_signature_and_hides_internal_details() -> None:
     response = TestClient(app).get("/v1/status")
     body = response.json()
     assert response.status_code == 200
-    assert set(body) == {"server", "generated_at", "sources", "last_backup"}
+    assert set(body) == {"server", "generated_at", "sources", "sensors", "last_backup"}
     assert set(body["sources"][0]) == {"source_key", "online", "last_sync"}
     assert "secret" not in response.text and "Traceback" not in response.text
     assert TestClient(app).post("/v1/status").status_code == 405

@@ -30,7 +30,7 @@ class InsightItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
-    kind: Literal["spike", "streak", "trend"]
+    kind: Literal["spike", "streak", "trend", "sensor_missing"]
     metric: str = Field(max_length=50)
     origin: str = Field(max_length=100)
     period_start: date
@@ -39,6 +39,8 @@ class InsightItem(BaseModel):
     text: str = Field(max_length=500)
     created_at: datetime
     status: Literal["new", "seen"]
+    # Only sensor findings: set when values arrived again.
+    resolved_at: datetime | None
 
 
 class InsightsResponse(BaseModel):
@@ -86,6 +88,7 @@ async def list_insights(
                 text=read_text(encryptor, device.user_id, row.content),
                 created_at=row.created_at,
                 status=row.status,
+                resolved_at=row.resolved_at,
             )
             for row in rows
         ]

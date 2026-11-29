@@ -388,7 +388,9 @@ class Insight(Base):
     __tablename__ = "insights"
     __table_args__ = (
         UniqueConstraint("user_id", "kind", "metric", "origin", "period_start", "period_end"),
-        CheckConstraint("kind IN ('spike', 'streak', 'trend')", name="kind_known"),
+        CheckConstraint(
+            "kind IN ('spike', 'streak', 'trend', 'sensor_missing')", name="kind_known"
+        ),
         CheckConstraint("status IN ('new', 'seen')", name="status_known"),
         CheckConstraint("severity BETWEEN 1 AND 3", name="severity_range"),
         CheckConstraint("period_start <= period_end", name="period_ordered"),
@@ -409,3 +411,5 @@ class Insight(Base):
     status: Mapped[str] = mapped_column(String(16), server_default="new")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Sensor findings: set when values arrive again (the finding is done).
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
