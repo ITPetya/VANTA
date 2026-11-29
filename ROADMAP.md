@@ -124,6 +124,7 @@ flowchart LR
 | Quelle | Weg | Erwartete Frequenz | Sensibilität |
 |---|---|---|---|
 | Schlaf, Puls, HRV, Stress, Gewicht, Schritte, Blutzucker, Körperzusammensetzung, Atmung, Blutsauerstoff, Energie, Workouts | HealthKit über die App, Hintergrundzustellung | je nach Wert minütlich bis täglich | Stufe 3 |
+| Laborwerte (jährliches Blutbild) | PDF oder Foto über die App, lokal ausgelesen, Bestätigung in der App | etwa einmal im Jahr | Stufe 3 |
 | Bildschirmzeit nach Kategorie | DeviceActivityMonitor-Schwellwerte, App Group, App, Server | alle paar Minuten bei Nutzung | Stufe 2 |
 | Reaktion auf eigene Meldungen | App | bei jeder Meldung | Stufe 2 |
 | Leseverhalten (Artikel, Lesedauer) | App als Nachrichtenleser, Teilen-Erweiterung | bei Nutzung | Stufe 2 |
@@ -275,6 +276,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Feedback-Erfassung für eigene Meldungen (zugestellt, geöffnet, weggewischt, Reaktionszeit; Test auf dem Gerät steht aus)
 - [x] WHOOP-Connector auf dem Server: OAuth, verschlüsselte Tokens, stündlicher Abruf, Rohdaten, Warteschlange, Messwerte (siehe docs/WHOOP.md; Test mit echter WHOOP-API steht aus)
 - [x] Einmaliger Import der Health-Historie als Tageswerte (Server und App; Test auf dem Gerät steht aus)
+- [x] Blutbild hochladen, lokal auslesen (PDF-Textebene, Tesseract) und in der App bestätigen, Laborwerte über die Jahre (Server und App, siehe docs/LABOR.md; Test auf dem Gerät und mit echtem Tesseract auf dem Server steht aus)
 - [ ] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress
 - [ ] Sensor-Überwachung für Gesundheitsdaten
 
