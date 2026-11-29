@@ -8,7 +8,7 @@ assigned, so a repeated upload changes nothing.
 
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import IntEnum
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -32,7 +32,9 @@ HEALTH_SOURCE = "healthkit"
 FEEDBACK_SOURCE = "app_feedback"
 HEALTH_JOB = "health.sample"
 FEEDBACK_JOB = "feedback.entry"
+DAILY_JOB = "health.daily"
 HEALTH_CONTENT_TYPE = "application/vnd.vanta.health-sample+json"
+DAILY_CONTENT_TYPE = "application/vnd.vanta.health-daily+json"
 FEEDBACK_CONTENT_TYPE = "application/vnd.vanta.feedback-entry+json"
 
 # (expected interval in seconds, sensitivity). Health data is level 3 (SECURITY.md); the
@@ -142,6 +144,74 @@ class HealthUpload(BaseModel):
     entries: list[HealthEntry] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
 
 
+DailyMetric = Literal[
+    "bodyMass",
+    "bodyFatPercentage",
+    "restingHeartRate",
+    "hrv",
+    "respiratoryRate",
+    "oxygenSaturation",
+    "steps",
+    "activeEnergy",
+    "sleepDuration",
+    "bloodGlucose",
+]
+DailyStat = Literal["avg", "min", "max", "sum"]
+
+# Allowed statistics per daily metric. Sums for totals, average for most vitals; blood
+# glucose has mean, minimum and maximum (one entry each, so each has its own stable ID).
+DAILY_STATS: dict[str, tuple[str, ...]] = {
+    "bodyMass": ("avg",),
+    "bodyFatPercentage": ("avg",),
+    "restingHeartRate": ("avg",),
+    "hrv": ("avg",),
+    "respiratoryRate": ("avg",),
+    "oxygenSaturation": ("avg",),
+    "steps": ("sum",),
+    "activeEnergy": ("sum",),
+    "sleepDuration": ("sum",),
+    "bloodGlucose": ("avg", "min", "max"),
+}
+
+# Same ranges as for single values; sleep duration is the time asleep in seconds.
+DAILY_RANGES: dict[str, tuple[float, float]] = {
+    **{k: v for k, v in VALUE_RANGES.items() if k in DAILY_STATS},
+    "sleepDuration": (0, 24 * 3600),
+}
+
+
+class DailyEntry(BaseModel):
+    """One daily value (day, metric, statistic, source). Kept apart from single values."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    metric: DailyMetric
+    stat: DailyStat
+    # Calendar day in the time zone of the device; stored as that date at 00:00 UTC.
+    day: date
+    value: float = Field(allow_inf_nan=False)
+    source: Annotated[str, StringConstraints(min_length=1, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.stat not in DAILY_STATS[self.metric]:
+            raise ValueError(f"statistic {self.stat} not allowed for {self.metric}")
+        low, high = DAILY_RANGES[self.metric]
+        if not low <= self.value <= high:
+            raise ValueError(f"value out of range for {self.metric}")
+        today = datetime.now(UTC).date()
+        if self.day > today + MAX_FUTURE or self.day < today - MAX_ENTRY_AGE:
+            raise ValueError("day out of range")
+        return self
+
+
+class DailyUpload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[DailyEntry] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
+
+
 FeedbackEvent = Literal["delivered", "opened", "dismissed"]
 
 
@@ -186,6 +256,12 @@ def _payload(entry: BaseModel) -> bytes:
     return json.dumps(entry.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
 
 
+def _occurred_at(entry: HealthEntry | FeedbackEntry | DailyEntry) -> datetime:
+    if isinstance(entry, DailyEntry):
+        return datetime(entry.day.year, entry.day.month, entry.day.day, tzinfo=UTC)
+    return entry.start if isinstance(entry, HealthEntry) else entry.event_date
+
+
 async def ensure_source(session: AsyncSession, *, user_id: int, source_key: str) -> int:
     """Id of the user's data source; created on first use (idempotent)."""
     interval, sensitivity = _SOURCES[source_key]
@@ -214,12 +290,13 @@ async def store_upload(
     *,
     user_id: int,
     source_key: str,
-    entries: list[HealthEntry] | list[FeedbackEntry],
+    entries: list[HealthEntry] | list[FeedbackEntry] | list[DailyEntry],
 ) -> list[UUID]:
     """Store raw entries encrypted, enqueue jobs, report the source. Caller commits.
 
     Returns the IDs of all entries, including those that were stored before.
     """
+    daily = bool(entries) and isinstance(entries[0], DailyEntry)
     is_health = source_key == HEALTH_SOURCE
     sensitivity = _SOURCES[source_key][1]
     source_id = await ensure_source(session, user_id=user_id, source_key=source_key)
@@ -229,12 +306,18 @@ async def store_upload(
             session,
             user_id=user_id,
             source_id=source_id,
-            content_type=HEALTH_CONTENT_TYPE if is_health else FEEDBACK_CONTENT_TYPE,
+            content_type=(
+                DAILY_CONTENT_TYPE
+                if daily
+                else HEALTH_CONTENT_TYPE
+                if is_health
+                else FEEDBACK_CONTENT_TYPE
+            ),
             payload=encryptor.encrypt(user_id, sensitivity, _payload(entry)),
             sensitivity=sensitivity,
-            job_type=HEALTH_JOB if is_health else FEEDBACK_JOB,
-            occurred_at=entry.start if isinstance(entry, HealthEntry) else entry.event_date,
-            content_hash=entry_hash(source_key, entry.id),
+            job_type=DAILY_JOB if daily else HEALTH_JOB if is_health else FEEDBACK_JOB,
+            occurred_at=_occurred_at(entry),
+            content_hash=entry_hash("healthkit-daily" if daily else source_key, entry.id),
         )
         accepted.append(entry.id)
     await report_success(session, user_id=user_id, source_key=source_key)

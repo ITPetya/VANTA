@@ -7,6 +7,7 @@ queue logic of ``queue.py``.
 
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -15,8 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from server.crypto import Encryptor
 from server.db.models import Feedback, Measurement, RawItem
 from server.ingest.uploads import (
+    DAILY_JOB,
     FEEDBACK_JOB,
     HEALTH_JOB,
+    DailyEntry,
     FeedbackEntry,
     HealthEntry,
     SleepStage,
@@ -40,6 +43,23 @@ _UNITS = {
     "respiratoryRate": ("respiratory_rate", "1/min"),
     "oxygenSaturation": ("oxygen_saturation", "%"),
     "activeEnergy": ("active_energy", "kcal"),
+}
+
+# Daily values: (metric, statistic) -> (metric type, unit). The prefix ``daily_`` keeps them
+# apart from single values (a daily mean never mixes with minute values of the same type).
+_DAILY_TYPES = {
+    ("bodyMass", "avg"): ("daily_body_mass", "kg"),
+    ("bodyFatPercentage", "avg"): ("daily_body_fat_percentage", "%"),
+    ("restingHeartRate", "avg"): ("daily_resting_heart_rate", "bpm"),
+    ("hrv", "avg"): ("daily_hrv", "ms"),
+    ("respiratoryRate", "avg"): ("daily_respiratory_rate", "1/min"),
+    ("oxygenSaturation", "avg"): ("daily_oxygen_saturation", "%"),
+    ("steps", "sum"): ("daily_steps", "count"),
+    ("activeEnergy", "sum"): ("daily_active_energy", "kcal"),
+    ("sleepDuration", "sum"): ("daily_sleep_duration", "s"),
+    ("bloodGlucose", "avg"): ("daily_blood_glucose_mean", "mg/dL"),
+    ("bloodGlucose", "min"): ("daily_blood_glucose_min", "mg/dL"),
+    ("bloodGlucose", "max"): ("daily_blood_glucose_max", "mg/dL"),
 }
 
 # Stored when the app sent no source (older app versions).
@@ -95,6 +115,30 @@ async def handle_health(
         )
 
 
+async def handle_daily(
+    session: AsyncSession, encryptor: Encryptor, *, user_id: int, raw_item_id: int
+) -> None:
+    raw, plain = await _load(session, encryptor, user_id, raw_item_id)
+    entry = DailyEntry.model_validate_json(plain)
+    metric_type, unit = _DAILY_TYPES[(entry.metric, entry.stat)]
+    # One value per day, type and source: the primary key makes a repeated import harmless.
+    await session.execute(
+        insert(Measurement)
+        .values(
+            user_id=user_id,
+            source_id=raw.source_id,
+            metric_type=metric_type,
+            origin=entry.source or UNKNOWN_ORIGIN,
+            time=datetime(entry.day.year, entry.day.month, entry.day.day, tzinfo=UTC),
+            value=entry.value,
+            unit=unit,
+            sensitivity=raw.sensitivity,
+            raw_item_id=raw.id,
+        )
+        .on_conflict_do_nothing()
+    )
+
+
 async def handle_feedback(
     session: AsyncSession, encryptor: Encryptor, *, user_id: int, raw_item_id: int
 ) -> None:
@@ -116,6 +160,7 @@ async def handle_feedback(
 Handler = Callable[..., object]
 HANDLERS = {
     HEALTH_JOB: handle_health,
+    DAILY_JOB: handle_daily,
     FEEDBACK_JOB: handle_feedback,
     WHOOP_JOB: handle_whoop,
 }
