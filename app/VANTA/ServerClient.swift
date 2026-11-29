@@ -134,8 +134,8 @@ struct ServerClient {
         return Set(ids.compactMap { UUID(uuidString: $0) })
     }
 
-    func fetchStatus() async throws -> AppStatus {
-        let data = try await signedRequest(method: "GET", path: "/v1/status")
+    /// Snake case keys and the server's ISO 8601 timestamps.
+    static func makeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         decoder.dateDecodingStrategy = .custom { decoder in
@@ -149,6 +149,28 @@ struct ServerClient {
             throw DecodingError.dataCorrupted(
                 .init(codingPath: decoder.codingPath, debugDescription: "bad date"))
         }
+        return decoder
+    }
+
+    /// Newest first. `url(path:)` carries no query string, so the server default (50) applies.
+    func fetchInsights() async throws -> [Insight] {
+        let data = try await signedRequest(method: "GET", path: "/v1/insights")
+        return try Self.makeDecoder().decode(InsightsResponse.self, from: data).insights
+    }
+
+    /// Acknowledges insights; returns the IDs the server knows.
+    func markInsightsSeen(_ ids: [UUID]) async throws -> Set<UUID> {
+        let body = try JSONSerialization.data(withJSONObject: ["ids": ids.prefix(100).map { $0.uuidString.lowercased() }])
+        let data = try await signedRequest(method: "POST", path: "/v1/insights/seen", body: body)
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let seen = object["seen_ids"] as? [String]
+        else { throw ServerError.badResponse }
+        return Set(seen.compactMap { UUID(uuidString: $0) })
+    }
+
+    func fetchStatus() async throws -> AppStatus {
+        let data = try await signedRequest(method: "GET", path: "/v1/status")
+        let decoder = Self.makeDecoder()
         return try decoder.decode(AppStatus.self, from: data)
     }
 }

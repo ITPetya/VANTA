@@ -4,12 +4,28 @@ struct StatusView: View {
     @ObservedObject var health: HealthKitManager
     @ObservedObject var notifications: NotificationManager
     @ObservedObject var uploader: UploadManager
+    @ObservedObject var insights: InsightsManager
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
     @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    NavigationLink {
+                        InsightsView(insights: insights)
+                    } label: {
+                        HStack {
+                            Text("Erkenntnisse")
+                            Spacer()
+                            if insights.newCount > 0 {
+                                Text("\(insights.newCount) neu")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(.blue)
+                            }
+                        }
+                    }
+                }
                 Section("Server") {
                     HStack {
                         switch uploader.serverState {

@@ -98,3 +98,26 @@ Nutzungstext: `NSHealthShareUsageDescription` (in `project.yml`). Es ist keine H
 Ob HealthKit und besonders die Hintergrundzustellung mit der SideStore-Signatur funktionieren, ist der Zweck dieses Schritts und wurde noch nicht auf einem Gerät geprüft (Build nur über GitHub Actions). Falls die Installation wegen des Eintrags `healthkit.background-delivery` scheitert, diesen Eintrag aus der Entitlements-Datei entfernen. Die App läuft dann weiter, Werte kommen aber nur bei geöffneter App an (die Statusanzeige zeigt dann einen Fehler bei der Hintergrundzustellung).
 
 Hinweis: iOS verrät nicht, ob ein Lesezugriff abgelehnt wurde. Die App erkennt nur "noch nicht angefragt". Bei dauerhaft leeren Werten Zugriff unter Einstellungen > Gesundheit > Datenzugriff prüfen.
+
+## Erkenntnisse und Benachrichtigung
+
+Die App zeigt die Erkenntnisse des Servers (`GET /v1/insights`) unter "Erkenntnisse" ganz oben in der Statusliste: neueste zuerst, mit Schweregrad (Hinweis, deutlich, stark) und dem Begründungstext vom Server. Sensor-Meldungen (fehlende Gesundheitsdaten) stehen getrennt von Trends. Antippen markiert eine Erkenntnis als gesehen (`POST /v1/insights/seen`). Schlägt das fehl, erscheint sie beim nächsten Abruf wieder als neu, nichts geht verloren.
+
+### Wann die App abruft
+
+- beim Öffnen der App und beim Zurückkehren in den Vordergrund,
+- per `BGAppRefreshTask` (Kennung `vanta.insights.refresh`). Dafür stehen `BGTaskSchedulerPermittedIdentifiers` und der Hintergrundmodus `fetch` in der Info.plist. XcodeGen erzeugt sie aus `app/project.yml` (`Config/Info.generated.plist`, nicht eingecheckt). Beides braucht kein bezahltes Konto und kein neues Entitlement.
+
+Der Hintergrundlauf holt nur Erkenntnisse und lädt, falls das Gerät entsperrt ist, ausstehende Gesundheitswerte hoch (bei gesperrtem Gerät sind HealthKit-Daten nicht lesbar, der Abruf vom Server geht trotzdem).
+
+**Ehrlicher Hinweis:** Es gibt keinen Apple Push. Meldungen kommen nur, wenn iOS die App im Hintergrund aufweckt oder du sie öffnest. Wann und wie oft das passiert, bestimmt iOS (je nach Nutzung, Akku, Energiesparmodus), der Zeitpunkt in der App ist nur der früheste. Der Hinweis steht auch in der App.
+
+### Lokale Benachrichtigung
+
+- Nur für neue Erkenntnisse ab dem eingestellten Schweregrad (Standard: deutlich, einstellbar bis "nie").
+- Inhalt neutral: "Neue Erkenntnis in VANTA". Details erst in der App.
+- Pro Abruf höchstens eine Meldung. Jede Erkenntnis wird nur einmal gemeldet (gemerkte IDs), ältere als 7 Tage werden nicht mehr gemeldet.
+- Bei geöffneter App gibt es keine Meldung (die Liste ist sichtbar). In der Ruhezeit oder ohne Berechtigung wird beim nächsten Lauf erneut versucht.
+- Feedback (zugestellt, geöffnet, weggewischt) läuft über den vorhandenen Mechanismus, die Benachrichtigungs-ID beginnt mit `insight-`.
+
+Prüfung im CI-Build: Die Entitlements bleiben unverändert (nur HealthKit). Die Prüfung in `app-build.yml` auf neue, bezahlpflichtige Entitlements konnte nicht ergänzt werden (Änderungen an Workflows sind für den Bot nicht erlaubt). Ungetestet: Build und Lauf auf dem Gerät.
