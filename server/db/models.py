@@ -6,13 +6,15 @@ Rules that apply to every table:
   point at data of another user.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -26,6 +28,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     func,
     text,
 )
@@ -311,3 +314,61 @@ class OAuthToken(Base):
     # Start of the next incremental sync (end of the last successful one).
     synced_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
+
+
+class LabDocument(Base):
+    """A lab report (uploaded document or manual entry). Level 3.
+
+    The original lives encrypted in ``raw_items``. ``proposal`` is the encrypted result of
+    the local text recognition that the user still has to confirm. The ID comes from the app,
+    so a repeated upload or confirmation changes nothing.
+    """
+
+    __tablename__ = "lab_documents"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        UniqueConstraint("user_id", "raw_item_id"),
+        CheckConstraint(
+            "status IN ('pending', 'parsed', 'unreadable', 'confirmed')", name="status_known"
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    # Empty for manual entries without a document.
+    raw_item_id: Mapped[int | None] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    # Encrypted JSON with the recognised values (level 3); removed after confirmation.
+    proposal: Mapped[bytes | None] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LabResult(Base):
+    """A confirmed lab value. The same value also goes to ``measurements`` (source "lab")."""
+
+    __tablename__ = "lab_results"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "document_id"], ["lab_documents.user_id", "lab_documents.id"]
+        ),
+        CheckConstraint(
+            "reference_low IS NULL OR reference_high IS NULL OR reference_low <= reference_high",
+            name="reference_ordered",
+        ),
+        Index("ix_lab_results_parameter", "user_id", "parameter", "collected_on"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    # Unified parameter name (server/processing/lab_parser.py), e.g. "hemoglobin".
+    parameter: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[float] = mapped_column(Float)
+    unit: Mapped[str] = mapped_column(String(32))
+    reference_low: Mapped[float | None] = mapped_column(Float)
+    reference_high: Mapped[float | None] = mapped_column(Float)
+    collected_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())

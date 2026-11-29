@@ -44,6 +44,8 @@ _SOURCES = {
     FEEDBACK_SOURCE: (7 * 24 * 3600, 2),
     # WHOOP connector (server/ingest/whoop.py): scheduled hourly sync.
     "whoop": (3600, 3),
+    # Lab reports (server/ingest/lab.py): about once a year, level 3.
+    "lab": (400 * 24 * 3600, 3),
 }
 
 HealthMetric = Literal[

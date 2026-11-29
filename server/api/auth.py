@@ -25,6 +25,8 @@ from server.db.session import get_session
 logger = logging.getLogger("vanta.auth")
 
 MAX_BODY_BYTES = 1_048_576
+# Only for document uploads (lab reports): base64 of up to 8 MiB plus JSON framing.
+MAX_LARGE_BODY_BYTES = 12_582_912
 MAX_LOGGED_PATH = 200
 
 
@@ -118,7 +120,20 @@ def _unauthorized() -> HTTPException:
 async def require_device(
     request: Request, session: Annotated[AsyncSession, Depends(get_session)]
 ) -> AuthenticatedDevice:
-    """Verify the signature, timestamp and nonce of a request."""
+    """Verify the signature, timestamp and nonce of a request (body up to 1 MiB)."""
+    return await _verify_request(request, session, MAX_BODY_BYTES)
+
+
+async def require_device_large_body(
+    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
+) -> AuthenticatedDevice:
+    """Like ``require_device`` but allows document sized bodies. Only for document uploads."""
+    return await _verify_request(request, session, MAX_LARGE_BODY_BYTES)
+
+
+async def _verify_request(
+    request: Request, session: AsyncSession, max_body_bytes: int
+) -> AuthenticatedDevice:
     settings = get_settings()
     headers = request.headers
     device_header = headers.get("x-vanta-device", "")
@@ -141,10 +156,10 @@ async def require_device(
         raise await reject("missing_signature", device_id)
 
     declared = request.headers.get("content-length")
-    if declared is not None and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+    if declared is not None and declared.isdigit() and int(declared) > max_body_bytes:
         raise await reject("body_too_large", device_id)
     body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
+    if len(body) > max_body_bytes:
         raise await reject("body_too_large", device_id)
 
     device = await session.scalar(select(Device).where(Device.id == device_id))

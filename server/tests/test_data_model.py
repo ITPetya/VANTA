@@ -53,6 +53,8 @@ def test_expected_tables_exist() -> None:
         "request_nonces",
         "rejected_requests",
         "oauth_tokens",
+        "lab_documents",
+        "lab_results",
     }
 
 
