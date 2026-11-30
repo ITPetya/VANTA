@@ -2,7 +2,7 @@
 
 Solange SideStore nicht funktioniert, kann der VANTA-Server die App direkt aufs iPhone bringen: iPhone per Kabel an den Server, ein Befehl (oder ein Tipp auf ein Termius-Snippet), fertig. Kein Windows-PC nötig.
 
-Signiert wird mit einem kostenlosen Apple-Account über [xtool](https://github.com/xtool-org/xtool). Die Signatur gilt wie immer 7 Tage, danach einfach erneut ausführen.
+Signiert wird mit einem kostenlosen Apple-Account über [xtool](https://github.com/xtool-org/xtool). Die Signatur gilt wie immer 7 Tage, danach einfach erneut ausführen. Automatisch über WLAN geht es mit docs/APP-PER-WLAN.md.
 
 **Status:** noch nicht getestet. Ob die HealthKit-Berechtigung beim Signieren mit xtool erhalten bleibt, zeigt erst der erste Versuch.
 

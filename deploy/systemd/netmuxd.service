@@ -1,0 +1,22 @@
+# usbmuxd replacement that also finds iPhones in the home network (mDNS) and serves the
+# usbmuxd protocol on 127.0.0.1:27015. The system usbmuxd stays in charge of USB.
+[Unit]
+Description=netmuxd (iPhone über WLAN für xtool)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/netmuxd --disable-unix --disable-usb --host 127.0.0.1 --port 27015
+Environment=RUST_LOG=warn
+Restart=always
+RestartSec=10
+# Reads the pairing records in /var/lib/lockdown (root only) and may add SystemConfiguration.plist there.
+User=root
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/lockdown
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
