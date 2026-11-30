@@ -546,3 +546,74 @@ class MailFolderState(Base):
     uid_validity: Mapped[int] = mapped_column(BigInteger)
     last_uid: Mapped[int] = mapped_column(BigInteger)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+CALENDAR_CHANGE_KINDS = ("new", "changed", "deleted")
+
+
+class CalendarEvent(Base):
+    """Calendar event of the user (level 2), state after the latest snapshot.
+
+    Start, end and all-day flag are readable for queries; everything personal (title, location,
+    notes, calendar name, status, attendees) is in ``details``, encrypted. ``event_key`` is the
+    hash of the app ID. ``deleted_at`` is set when the event is missing from a snapshot whose
+    window covers it (deleted rows stay as the basis for the change log).
+    """
+
+    __tablename__ = "calendar_events"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        UniqueConstraint("user_id", "event_key"),
+        CheckConstraint("starts_at <= ends_at", name="span_ordered"),
+        Index("ix_calendar_events_start", "user_id", "starts_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    event_key: Mapped[bytes] = mapped_column(LargeBinary)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    all_day: Mapped[bool] = mapped_column(Boolean)
+    details: Mapped[bytes] = mapped_column(LargeBinary)
+    # Raw item of the snapshot that last changed this row.
+    raw_item_id: Mapped[int] = mapped_column(BigInteger)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CalendarChange(Base):
+    """Change log of the comparison of snapshots (technical fields only, no content).
+
+    ``urgent``: the event starts within 24 hours (or is running) at the time of the snapshot,
+    so the change needs a prompt notice for the briefing.
+    """
+
+    __tablename__ = "calendar_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "event_id"], ["calendar_events.user_id", "calendar_events.id"]
+        ),
+        CheckConstraint("kind IN ('new', 'changed', 'deleted')", name="kind_known"),
+        Index("ix_calendar_changes_detected", "user_id", "detected_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    event_id: Mapped[UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(16))
+    urgent: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CalendarState(Base):
+    """Newest snapshot applied per user. An older snapshot (late retry) is ignored, so it
+    cannot undo newer changes."""
+
+    __tablename__ = "calendar_state"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
