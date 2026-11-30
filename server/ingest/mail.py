@@ -95,6 +95,14 @@ class MailAccount(BaseModel):
         default_factory=lambda: ["INBOX"], min_length=1, max_length=20
     )
     enabled: bool = True
+    # Sorting out advertising (server/ingest/mail_sort.py, docs/MAIL-SORTIEREN.md). Off by
+    # default: only then does the server move mails between the inbox and ``sort_folder``.
+    sort_enabled: bool = False
+    sort_folder: Annotated[str, StringConstraints(pattern=r"^[ -!#-\[\]-~]{1,100}$")] = (
+        "VANTA/Aussortiert"
+    )
+    sort_trial_days: int = Field(default=7, ge=0, le=60)
+    sort_daily_limit: int = Field(default=50, ge=1, le=500)
 
     @model_validator(mode="after")
     def _check_folders(self) -> "MailAccount":
@@ -418,6 +426,14 @@ class MailRecord(BaseModel):
     # Mass mail: List-Unsubscribe header or "Precedence: bulk/list/junk". Lets the rule based
     # pre-filter classify newsletters without the LLM.
     bulk: bool = False
+    # Single header features for the sorting (docs/MAIL-SORTIEREN.md). Mails stored before
+    # these fields existed keep the neutral defaults.
+    unsubscribe: bool = False
+    list_id: bool = False
+    precedence_bulk: bool = False
+    # Links and images of the body (counted in the HTML part if there is one).
+    link_count: int = Field(default=0, ge=0, le=100000)
+    image_count: int = Field(default=0, ge=0, le=100000)
     fetched_at: datetime
 
 
@@ -429,9 +445,29 @@ def _header(msg: EmailMessage, name: str) -> str | None:
     return _clean(str(value)).strip() or None if value is not None else None
 
 
+def _precedence_bulk(msg: EmailMessage) -> bool:
+    return (_header(msg, "Precedence") or "").lower() in {"bulk", "list", "junk"}
+
+
 def _is_bulk(msg: EmailMessage) -> bool:
-    precedence = (_header(msg, "Precedence") or "").lower()
-    return _header(msg, "List-Unsubscribe") is not None or precedence in {"bulk", "list", "junk"}
+    return _header(msg, "List-Unsubscribe") is not None or _precedence_bulk(msg)
+
+
+_HTML_LINK = re.compile(r"<a\s[^>]*href\s*=", re.I)
+_HTML_IMAGE = re.compile(r"<img[\s/>]", re.I)
+_TEXT_LINK = re.compile(r"https?://", re.I)
+
+
+def _count_links_and_images(msg: EmailMessage, body: MIMEPart | None) -> tuple[int, int]:
+    """Links and images of the mail, counted in the HTML part if there is one (a plain text
+    body counts only its web addresses)."""
+    with contextlib.suppress(Exception):  # counting must never lose the mail
+        html = msg.get_body(preferencelist=("html",))
+        if html is not None:
+            source = _part_text(html)
+            return len(_HTML_LINK.findall(source)), len(_HTML_IMAGE.findall(source))
+    text = _part_text(body) if body is not None else ""
+    return len(_TEXT_LINK.findall(text)), 0
 
 
 def _addresses(msg: EmailMessage, name: str) -> list[str]:
@@ -522,6 +558,7 @@ def parse_message(
             if body.get_content_subtype() == "html":
                 text = html_to_text(text)
         text = normalize_text(text)
+        link_count, image_count = _count_links_and_images(msg, body)
         references = [
             value
             for value in (
@@ -544,6 +581,11 @@ def parse_message(
             truncated=cut or len(text) > max_chars,
             attachments=_attachments(msg, body),
             bulk=_is_bulk(msg),
+            unsubscribe=_header(msg, "List-Unsubscribe") is not None,
+            list_id=_header(msg, "List-Id") is not None,
+            precedence_bulk=_precedence_bulk(msg),
+            link_count=min(link_count, 100000),
+            image_count=min(image_count, 100000),
         )
     except Exception:  # noqa: BLE001 - see docstring
         return MailRecord(**base, unreadable=True)

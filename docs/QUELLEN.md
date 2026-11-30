@@ -34,7 +34,7 @@ Alle Schemas sind streng (Pydantic, `extra="forbid"`): feste Typen, Längen und 
 
 | Art (`kind`) | Einstellungen | Geheimnis | Einmalig pro Nutzer |
 |---|---|---|---|
-| `mail_imap` | `host`, `port` (nur 993), `user`, `folders` (1 bis 20, Standard `["INBOX"]`) | Passwort | nein, ein Eintrag pro Postfach |
+| `mail_imap` | `host`, `port` (nur 993), `user`, `folders` (1 bis 20, Standard `["INBOX"]`), optional `sort_enabled`, `sort_folder`, `sort_trial_days`, `sort_daily_limit` (docs/MAIL-SORTIEREN.md) | Passwort | nein, ein Eintrag pro Postfach |
 | `untis` | `server` (nur `*.webuntis.com`), `school`, `user` | Passwort | ja |
 | `rss` | `feeds` (höchstens 50): `key`, `name`, `section`, `url`, `enabled`, `paywall_markers` | keines | ja |
 | `whoop` | keine, Anmeldung per OAuth | keines (Tokens separat) | ja |

@@ -17,6 +17,8 @@ from server.ingest.mail import MailAccount
 from server.ingest.news import FeedConfig
 from server.ingest.source_store import active_sources, load_secret
 
+SORT_KEYS = ("sort_enabled", "sort_folder", "sort_trial_days", "sort_daily_limit")
+
 
 async def mail_accounts(
     session: AsyncSession, encryptor: Encryptor, *, user_id: int
@@ -39,6 +41,8 @@ async def mail_accounts(
                 user=data["user"],
                 folders=data["folders"],
                 password=SecretStr(secret) if secret else None,
+                # Sources saved before the sorting existed lack these keys: defaults (off).
+                **{k: data[k] for k in SORT_KEYS if k in data},
             )
         )
     return accounts

@@ -9,6 +9,7 @@ Jeder Teil erscheint nur, wenn seine Quelle etwas liefert. Fehlt eine Quelle ode
 | Teil | Inhalt | Quelle |
 |---|---|---|
 | Heute | Termine des Tages (geänderte markiert), Stundenplan als eine Zeile (Unterricht von bis, Anzahl Stunden) plus ein Eintrag je Ausfall und Vertretung, Fristen aus Mails (bis 7 Tage voraus, heute und morgen als dringend) | Kalender, Untis, Einordnung der Mails |
+| Aussortieren? | Mails, bei denen das Modell zum Aussortieren unsicher ist (höchstens 10), mit Sicherheit, plus "Heute aussortiert: n" (docs/MAIL-SORTIEREN.md). Geht nicht an das Modell für die Kurzfassung | Mail, Aussortier-Modell |
 | Wichtige Mails | Mails der letzten Tage, die eine Handlung verlangen oder dringend sind (höchstens 8, dringende zuerst), alle anderen neuen Mails nur als Anzahl. Werbung und gesendete Mails zählen nicht | Mail, Einordnung |
 | Nachrichten | Die relevantesten Artikel der letzten 36 Stunden (Standard 5) nach Interessenprofil, jeder mit kurzem Grund ("Warum sehe ich das?"). Geöffnete und ausgeblendete Artikel fehlen, Artikel ohne Einordnung oder ohne Bezug zum Profil auch | Nachrichten, Einordnung, Interessenprofil |
 | Gesundheit | Erkenntnisse der Trendlogik der letzten 2 Tage und Sensor-Meldungen, solange der Sensor still ist | Trendlogik, Selbstüberwachung |

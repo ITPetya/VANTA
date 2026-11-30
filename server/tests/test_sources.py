@@ -764,7 +764,15 @@ def test_connection_test_uses_stored_values_and_is_rate_limited(rig: Rig) -> Non
         "ok": False,
         "message": "Anmeldung abgelehnt: Benutzer oder Passwort prüfen.",
     }
-    assert rig.stand.calls[0] == ("mail_imap", {**MAIL, "port": 993}, PASSWORD)
+    stored = {
+        **MAIL,
+        "port": 993,
+        "sort_folder": "VANTA/Aussortiert",
+        "sort_enabled": False,
+        "sort_trial_days": 7,
+        "sort_daily_limit": 50,
+    }
+    assert rig.stand.calls[0] == ("mail_imap", stored, PASSWORD)
     for _ in range(sources_api.TEST_LIMIT - 1):
         assert rig.call("a", "POST", "/v1/sources/konto_a/test").status_code == 200
     assert rig.call("a", "POST", "/v1/sources/konto_a/test").status_code == 429

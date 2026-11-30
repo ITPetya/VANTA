@@ -375,6 +375,8 @@ async def refresh_monitoring(session: AsyncSession, *, user_id: int) -> None:
         wanted.add(monitor_key(config.kind, config.source_key))
         if config.kind == "mail_imap":
             wanted.add("mail")
+            if config.settings.get("sort_enabled"):
+                wanted.add(f"mail_sort.{config.source_key}")
         elif config.kind == "rss":
             wanted.update(
                 f"news.{feed['key']}"
@@ -388,7 +390,7 @@ async def refresh_monitoring(session: AsyncSession, *, user_id: int) -> None:
             "news",
             "untis",
             "whoop",
-        ) or data.source_key.startswith(("mail.", "news."))
+        ) or data.source_key.startswith(("mail.", "mail_sort.", "news."))
         if family:
             should = data.source_key in wanted
             if data.monitored != should:
