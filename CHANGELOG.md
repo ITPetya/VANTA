@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Fehler melden: Issue-Vorlage, Diagnose-Skript `vanta-diagnose` (mit Schwärzung), Regeln für Fehler-Issues in CLAUDE.md, docs/FEHLER.md
+
 ### Behoben
 - docs/MAIL.md: Passwortdateien müssen dem Container-Konto (uid 10001) gehören, sonst kann der Dienst sie nicht lesen
 
