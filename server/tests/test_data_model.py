@@ -57,6 +57,7 @@ def test_expected_tables_exist() -> None:
         "item_analyses",
         "interest_profiles",
         "interest_choices",
+        "briefings",
         "lab_documents",
         "lab_results",
         "llm_usage",

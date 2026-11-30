@@ -99,13 +99,16 @@ final class InsightsManager: ObservableObject {
 
     /// Must be called before the app finishes launching (App init).
     static func registerBackgroundTask(
-        manager: InsightsManager, uploader: UploadManager, calendar: CalendarManager
+        manager: InsightsManager, uploader: UploadManager, calendar: CalendarManager,
+        briefing: BriefingManager
     ) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskID, using: nil) { task in
             guard let task = task as? BGAppRefreshTask else { return }
             let work = Task { @MainActor in
                 scheduleRefresh()
                 await manager.refresh()
+                // The briefing is composed on the server before the morning window.
+                await briefing.refresh()
                 // HealthKit data is unreadable while the device is locked; the
                 // server fetch above works either way.
                 if UIApplication.shared.isProtectedDataAvailable {

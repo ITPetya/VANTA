@@ -179,6 +179,12 @@ struct ServerClient {
         return Set(seen.compactMap { UUID(uuidString: $0) })
     }
 
+    /// Newest briefing, or nil as long as the server has none.
+    func fetchBriefing() async throws -> Briefing? {
+        let data = try await signedRequest(method: "GET", path: "/v1/briefings/latest")
+        return try Self.makeDecoder().decode(BriefingResponse.self, from: data).briefing
+    }
+
     /// Newest first, dismissed articles left out. Server default limit (50) applies.
     func fetchNews() async throws -> [NewsItem] {
         let data = try await signedRequest(method: "GET", path: "/v1/news")

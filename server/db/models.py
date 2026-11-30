@@ -409,6 +409,38 @@ class InterestChoice(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class Briefing(Base):
+    """Briefing of one day (server/processing/briefing.py), one row per user, kind and day.
+
+    ``content`` (level 2) holds overview, appointments, mails and news. The health part is
+    kept apart in ``health`` (level 3, own purpose): it is put together without the model and
+    never takes part in anything that leaves the server. The unique key makes a repeated
+    composition harmless.
+    """
+
+    __tablename__ = "briefings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "briefing_date"),
+        CheckConstraint("kind IN ('morning')", name="kind_known"),
+        CheckConstraint("composed_with IN ('ai', 'list')", name="composed_with_known"),
+        Index("ix_briefings_date", "user_id", "briefing_date"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    # Local day the briefing is made for.
+    briefing_date: Mapped[date] = mapped_column(Date)
+    # ``ai``: with a short overview text of the model, ``list``: structured list only.
+    composed_with: Mapped[str] = mapped_column(String(4))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    health: Mapped[bytes | None] = mapped_column(LargeBinary)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    # Last change by the freshness check, and the time of the last check.
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
 
 

@@ -376,7 +376,7 @@ def is_sent_folder(folder: str, words: Sequence[str]) -> bool:
     return any(word in name for word in words)
 
 
-async def _analyses(
+async def load_analyses(
     session: AsyncSession,
     encryptor: Encryptor,
     *,
@@ -426,7 +426,7 @@ async def _news_signals(
     per_article: dict[uuid.UUID, dict[str, datetime]] = {}
     for article_id, event, at in rows:
         per_article.setdefault(article_id, {})[event] = at
-    analyses = await _analyses(
+    analyses = await load_analyses(
         session, encryptor, user_id=user_id, item_type="news", ids=list(per_article)
     )
     signals: list[Signal] = []
@@ -463,7 +463,7 @@ async def _mail_signals(
             .order_by(moment, MailMessage.id)
         )
     ).all()
-    analyses = await _analyses(
+    analyses = await load_analyses(
         session, encryptor, user_id=user_id, item_type="mail", ids=[r[0] for r in rows]
     )
     words = sent_folder_words(settings)
@@ -526,7 +526,7 @@ async def _feedback_signals(
         wanted[item_type].append(item_id)
         parsed.append((item_type, item_id, reaction, at))
     analyses = {
-        item_type: await _analyses(
+        item_type: await load_analyses(
             session, encryptor, user_id=user_id, item_type=item_type, ids=ids
         )
         for item_type, ids in wanted.items()

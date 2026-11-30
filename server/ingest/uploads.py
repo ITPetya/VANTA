@@ -76,6 +76,10 @@ _SOURCES = {
     # and for the readable summary (the summary may wait for the model, so it has its own key).
     "interests": (24 * 3600, 2),
     "interests_summary": (36 * 3600, 2),
+    # Morning briefing (server/processing/briefing.py), level 2: one per day. The model text
+    # may wait for the model, so it has its own key.
+    "briefing": (24 * 3600, 2),
+    "briefing_ai": (36 * 3600, 2),
 }
 
 HealthMetric = Literal[
@@ -244,7 +248,9 @@ class DailyUpload(BaseModel):
     entries: list[DailyEntry] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
 
 
-FeedbackEvent = Literal["delivered", "opened", "dismissed"]
+# ``useful`` and ``not_useful`` rate one item of the briefing (``notification_id`` is the item
+# id of the briefing, e.g. ``news:<id>``, see docs/BRIEFING.md).
+FeedbackEvent = Literal["delivered", "opened", "dismissed", "useful", "not_useful"]
 
 
 class FeedbackEntry(BaseModel):

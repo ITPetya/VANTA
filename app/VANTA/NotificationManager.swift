@@ -86,8 +86,14 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 parts.minute = minutes % 60
                 guard let fire = calendar.date(from: parts), fire > now else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = "Testbriefing"
-                content.body = body
+                if name == "morning" {
+                    // Neutral on the lock screen: the details stay in the app.
+                    content.title = "VANTA"
+                    content.body = "Dein Briefing ist bereit"
+                } else {
+                    content.title = "Testbriefing"
+                    content.body = body
+                }
                 content.sound = .default
                 content.categoryIdentifier = Self.categoryID
                 let id = "\(Self.idPrefix)-\(name)-\(idFormat.string(from: fire))"
@@ -140,6 +146,11 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
     }
 
     // MARK: Feedback
+
+    /// Rating of a briefing item; `id` is the item ID of the briefing.
+    func recordFeedback(_ event: FeedbackEvent, id: String, date: Date = Date()) {
+        record(event, id: id, date: date)
+    }
 
     /// Stores one event unless it was already recorded (idempotent).
     private func record(_ event: FeedbackEvent, id: String, date: Date, secondsToOpen: Double? = nil) {

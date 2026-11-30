@@ -6,12 +6,17 @@ enum FeedbackEvent: String, Codable {
     case delivered
     case opened
     case dismissed
+    /// Rating of one briefing item (the notification ID is the item ID).
+    case useful
+    case notUseful = "not_useful"
 
     var title: String {
         switch self {
         case .delivered: "zugestellt"
         case .opened: "geöffnet"
         case .dismissed: "weggewischt"
+        case .useful: "nützlich"
+        case .notUseful: "nicht nützlich"
         }
     }
 }

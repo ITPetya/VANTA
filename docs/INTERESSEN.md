@@ -23,7 +23,7 @@ Hinweise:
 - Von einem Artikel zählt nur, was der Nutzer zuletzt damit getan hat: geöffnet vor ausgeblendet vor ignoriert.
 - Werbung und Newsletter (Einordnung `promotional`) sagen nichts über Interessen und zählen nicht.
 - Ein Thema kommt nur ins Profil, wenn sein Gewicht positiv ist. Mehrere Signale zum selben Thema addieren sich.
-- Feedback wird über die `message_id` zugeordnet: `news:<Artikel-ID>` bzw. `mail:<Mail-ID>`. Das Briefing (M3) muss diese Form verwenden. Andere Kennungen werden ignoriert.
+- Feedback wird über die `message_id` zugeordnet: `news:<Artikel-ID>` bzw. `mail:<Mail-ID>`. Das Morgenbriefing (docs/BRIEFING.md) verwendet diese Form für Artikel und Mails. Andere Kennungen werden ignoriert.
 - "Beantwortet" als eigenes Signal gibt es noch nicht (der Mail-Connector liest keine IMAP-Markierungen); gesendete Mails sind das stärkere Signal.
 - Termine liefern ihren Titel und ihren Ort ungeändert als Thema (klein geschrieben, höchstens 60 Zeichen). Eine Themenerkennung für Termine gibt es nicht, das bleibt eine spätere Verbesserung.
 - Das Profil wird bei jedem Lauf aus den gespeicherten Signalen neu berechnet. Wiederholung ergibt dasselbe Profil (idempotent), und es geht nichts verloren, wenn ein Lauf ausfällt. Gelesen werden höchstens vier Halbwertszeiten (Obergrenze 365 Tage), ältere Signale wiegen weniger als ein Sechzehntel.
