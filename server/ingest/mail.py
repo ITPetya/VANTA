@@ -10,7 +10,8 @@ never deletes, moves, flags or sends anything.
 
 Stored per mail: sender, recipients, subject, date, Message-ID, thread references, text
 (HTML converted to text, length limited). Attachments only as name, type and size, never their
-content. Passwords are read from files, never logged and never part of an error text.
+content. Passwords come from the encrypted source secret, never logged and never part of an
+error text.
 
 Idempotence: a mail is identified by account plus Message-ID (without one: folder, UIDVALIDITY
 and UID), so a repeated retrieval and the same mail in two folders create one raw item.
@@ -20,7 +21,6 @@ import asyncio
 import contextlib
 import hashlib
 import imaplib
-import json
 import logging
 import re
 import ssl
@@ -33,13 +33,14 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Annotated, Any, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from server.config import Settings
 from server.crypto import Encryptor
 from server.db.models import MailFolderState
+from server.ingest.source_schemas import ensure_public_resolution_sync
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
 from server.processing.queue import ingest_raw_item
@@ -84,8 +85,11 @@ class MailAccount(BaseModel):
     # Only IMAP over TLS (port 993). Plain text connections are not offered.
     port: int = Field(default=993, ge=1, le=65535)
     user: Annotated[str, StringConstraints(pattern=r"^[ -~]{1,254}$")]
-    # File with the password (one line), e.g. /run/secrets/mail_ionos_privat. Never the password.
-    password_file: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    # Legacy: file with the password (one line). Only read by the one-time import
+    # (``python -m server.sources_cli import``); accounts of the database use ``password``.
+    password_file: Annotated[str, StringConstraints(min_length=1, max_length=500)] | None = None
+    # Password from the encrypted source secret. Never part of a dump or a repr.
+    password: SecretStr | None = Field(default=None, exclude=True, repr=False)
     # ASCII folder names without quote and backslash.
     folders: list[Annotated[str, StringConstraints(pattern=r"^[ -!#-\[\]-~]{1,100}$")]] = Field(
         default_factory=lambda: ["INBOX"], min_length=1, max_length=20
@@ -112,21 +116,14 @@ class MailConfig(BaseModel):
         return self
 
 
-def load_accounts(path: Path | None) -> list[MailAccount]:
-    """Enabled accounts from the JSON file. A missing or broken file raises: a connector that
-    silently has nothing to do would hide the mistake (silence is an error)."""
-    if path is None:
-        raise MailError("VANTA_MAIL_CONFIG_PATH is not set (template: config.example/mail.json)")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        config = MailConfig.model_validate(data)
-    except (OSError, ValueError) as exc:
-        raise MailError(f"mail configuration unusable: {type(exc).__name__}") from exc
-    return [account for account in config.accounts if account.enabled]
-
-
 def read_password(account: MailAccount) -> str:
-    """Password from its file (surrounding white space removed)."""
+    """Password of the account: the source secret, else (legacy import) its file."""
+    if account.password is not None and account.password.get_secret_value():
+        return account.password.get_secret_value()
+    if account.password_file is None:
+        raise MailError(
+            f"Für Konto {account.key} ist kein Passwort hinterlegt (in der App eintragen)"
+        )
     try:
         password = Path(account.password_file).read_text(encoding="utf-8").strip()
     except (OSError, UnicodeError) as exc:
@@ -164,6 +161,16 @@ def connect_tls(account: MailAccount, timeout: int = 30) -> ImapConnection:
     return imaplib.IMAP4_SSL(
         account.host, account.port, ssl_context=ssl.create_default_context(), timeout=timeout
     )
+
+
+def _connect_public(account: MailAccount, timeout: int) -> ImapConnection:
+    """Like ``connect_tls``, but only to public addresses: the server must not become a
+    stepping stone into the home network, whatever a host name points at."""
+    try:
+        ensure_public_resolution_sync(account.host, account.port)
+    except ValueError as exc:
+        raise MailError(f"Host von Konto {account.key} ist nicht öffentlich erreichbar") from exc
+    return connect_tls(account, timeout)
 
 
 _PEEK_ITEM = re.compile(r"^\(BODY\.PEEK\[\](<\d{1,9}\.\d{1,9}>)?\)$")
@@ -705,7 +712,7 @@ async def sync_account(
             )
             await session.commit()
         password = read_password(account)
-        connect = connector or (lambda acc: connect_tls(acc, settings.mail_timeout_seconds))
+        connect = connector or (lambda acc: _connect_public(acc, settings.mail_timeout_seconds))
         try:
             connection = await asyncio.to_thread(connect, account)
         except OSError as exc:

@@ -50,20 +50,14 @@ class Settings(BaseSettings):
     # How far back the very first sync reaches, in days.
     whoop_initial_days: int = Field(default=30, ge=1, le=365)
 
-    # News connector (see docs/NEWS.md). JSON file with the feed list (template:
-    # config.example/news.json); without it the connector has nothing to fetch.
-    vanta_news_config_path: Path | None = None
+    # News connector (see docs/NEWS.md). The feeds are set up per user in the app.
     # Seconds between two retrievals of all feeds (30 to 60 minutes).
     news_fetch_interval_seconds: int = Field(default=1800, ge=600, le=3600)
     # Articles without interaction (opened or dismissed) are deleted after this many days.
     news_retention_days: int = Field(default=30, ge=1, le=3650)
 
-    # Untis connector (see docs/UNTIS.md). Server (host name only, e.g. the school's WebUntis
-    # host), school name and user of the student account. The password lives in a file.
-    untis_server: str = ""
-    untis_school: str = ""
-    untis_user: str = ""
-    untis_password_file: Path | None = None
+    # Untis connector (see docs/UNTIS.md). Server, school, user and password are set up per
+    # user in the app.
     # Period: today up to this many days ahead.
     untis_days_ahead: int = Field(default=14, ge=1, le=60)
     # Seconds between two retrievals on school days between the start and end hour (local time)
@@ -133,9 +127,7 @@ class Settings(BaseSettings):
     vanta_backup_dir: Path | None = None
     vanta_backup_key_path: Path | None = None
     vanta_backup_keep: int = Field(default=14, ge=1)
-    # Mail connector (see docs/MAIL.md). JSON file with the accounts (template:
-    # config.example/mail.json); the passwords live in separate files under secrets/.
-    vanta_mail_config_path: Path | None = None
+    # Mail connector (see docs/MAIL.md). The accounts are set up per user in the app.
     # Seconds between two retrievals of all accounts.
     mail_fetch_interval_seconds: int = Field(default=300, ge=60, le=3600)
     # How far back the very first retrieval of a folder reaches, in days.

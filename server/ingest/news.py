@@ -23,9 +23,8 @@ import xml.etree.ElementTree as ET  # noqa: S405 - DOCTYPE and entities are refu
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 from typing import Annotated
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -36,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from server.config import Settings
 from server.crypto import Encryptor
 from server.db.models import NewsArticle, NewsEvent, NewsFeedState
+from server.ingest.source_schemas import validate_feed_url
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
 from server.processing.queue import ingest_raw_item
@@ -110,19 +110,6 @@ class NewsConfig(BaseModel):
         if len(set(keys)) != len(keys):
             raise ValueError("feed keys must be unique")
         return self
-
-
-def load_feeds(path: Path | None) -> list[FeedConfig]:
-    """Enabled feeds from the JSON file. A missing or broken file raises: a connector that
-    silently has nothing to do would hide the mistake (silence is an error)."""
-    if path is None:
-        raise NewsError("VANTA_NEWS_CONFIG_PATH is not set (template: config.example/news.json)")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        config = NewsConfig.model_validate(data)
-    except (OSError, ValueError) as exc:
-        raise NewsError(f"news configuration unusable: {type(exc).__name__}") from exc
-    return [feed for feed in config.feeds if feed.enabled]
 
 
 # --- Parsing -----------------------------------------------------------------------------
@@ -315,6 +302,10 @@ class _Fetched:
     last_modified: str | None
 
 
+REDIRECT_STATUS = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECTS = 5
+
+
 async def _fetch(client: httpx.AsyncClient, url: str, state: NewsFeedState | None) -> _Fetched:
     headers = {
         "User-Agent": USER_AGENT,
@@ -324,25 +315,40 @@ async def _fetch(client: httpx.AsyncClient, url: str, state: NewsFeedState | Non
         headers["If-None-Match"] = state.etag
     if state is not None and state.last_modified:
         headers["If-Modified-Since"] = state.last_modified
-    async with client.stream(
-        "GET", url, headers=headers, timeout=REQUEST_TIMEOUT, follow_redirects=True
-    ) as response:
-        if response.status_code == 304:
-            return _Fetched(None, None, None)
-        if response.status_code != 200:
-            raise FeedError(f"Feed antwortet mit Status {response.status_code}")
-        chunks: list[bytes] = []
-        size = 0
-        async for chunk in response.aiter_bytes():
-            size += len(chunk)
-            if size > MAX_FEED_BYTES:
-                raise FeedError("Feed ist größer als erlaubt")
-            chunks.append(chunk)
-        return _Fetched(
-            b"".join(chunks),
-            (response.headers.get("etag") or "")[:500] or None,
-            (response.headers.get("last-modified") or "")[:100] or None,
-        )
+    current = url
+    # Redirects are followed by hand: every target must pass the same address rules as a
+    # configured feed (https, public host name), or a feed could lead the server into the
+    # home network.
+    for _ in range(MAX_REDIRECTS + 1):
+        async with client.stream(
+            "GET", current, headers=headers, timeout=REQUEST_TIMEOUT, follow_redirects=False
+        ) as response:
+            # Not response.is_redirect: depending on the httpx version that also covers
+            # 304 Not Modified, which is the normal answer to a conditional request.
+            if response.status_code in REDIRECT_STATUS:
+                location = response.headers.get("location", "")
+                try:
+                    current = validate_feed_url(urljoin(current, location))
+                except ValueError:
+                    raise FeedError("Feed leitet auf eine nicht erlaubte Adresse weiter") from None
+                continue
+            if response.status_code == 304:
+                return _Fetched(None, None, None)
+            if response.status_code != 200:
+                raise FeedError(f"Feed antwortet mit Status {response.status_code}")
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in response.aiter_bytes():
+                size += len(chunk)
+                if size > MAX_FEED_BYTES:
+                    raise FeedError("Feed ist größer als erlaubt")
+                chunks.append(chunk)
+            return _Fetched(
+                b"".join(chunks),
+                (response.headers.get("etag") or "")[:500] or None,
+                (response.headers.get("last-modified") or "")[:100] or None,
+            )
+    raise FeedError("Feed leitet zu oft weiter")
 
 
 def _payload(feed: FeedConfig, entry: RawEntry, fetched_at: datetime) -> bytes:

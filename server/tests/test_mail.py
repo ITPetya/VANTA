@@ -7,7 +7,6 @@ server that records every command and keeps the \\Seen flag like a real one.
 
 import asyncio
 import imaplib
-import json
 import re
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
@@ -365,14 +364,6 @@ def test_imap_date_does_not_depend_on_the_locale() -> None:
 # --- Configuration (no database) ---------------------------------------------------------
 
 
-def test_template_is_valid_and_has_no_real_data() -> None:
-    template = Path(__file__).parents[2] / "config.example" / "mail.json"
-    config = mail.MailConfig.model_validate_json(template.read_text(encoding="utf-8"))
-    assert [a.key for a in config.accounts] == ["ionos_a", "ionos_b", "gmail"]
-    assert all(a.user.endswith("@example.invalid") for a in config.accounts)
-    assert all(a.password_file.startswith("/run/secrets/") for a in config.accounts)
-
-
 def _config(**changes: Any) -> dict[str, Any]:
     values: dict[str, Any] = {
         "key": "test_a",
@@ -397,7 +388,6 @@ def _config(**changes: Any) -> dict[str, Any]:
         {"folders": ['IN"BOX']},
         {"user": "u\r\nA1 DELETE"},
         {"password_file": ""},
-        {"password": "klartext"},
     ],
 )
 def test_account_schema_rejects(changes: dict[str, Any]) -> None:
@@ -410,30 +400,13 @@ def test_duplicate_account_keys_are_rejected() -> None:
         mail.MailConfig.model_validate({"accounts": [_config(), _config()]})
 
 
-def test_load_accounts_errors_are_explicit(tmp_path: Path) -> None:
-    with pytest.raises(mail.MailError, match="VANTA_MAIL_CONFIG_PATH"):
-        mail.load_accounts(None)
-    with pytest.raises(mail.MailError, match="unusable"):
-        mail.load_accounts(tmp_path / "missing.json")
-    broken = tmp_path / "mail.json"
-    broken.write_text("{kaputt", encoding="utf-8")
-    with pytest.raises(mail.MailError, match="unusable"):
-        mail.load_accounts(broken)
-    ok = tmp_path / "ok.json"
-    ok.write_text(
-        json.dumps({"accounts": [_config(), _config(key="test_b", enabled=False)]}),
-        encoding="utf-8",
-    )
-    assert [a.key for a in mail.load_accounts(ok)] == ["test_a"]
-
-
 def test_password_file_errors_do_not_reveal_anything(tmp_path: Path) -> None:
     account = _account(tmp_path)
     assert mail.read_password(account) == PASSWORD
-    Path(account.password_file).write_text("\n", encoding="utf-8")
+    Path(str(account.password_file)).write_text("\n", encoding="utf-8")
     with pytest.raises(mail.MailError, match="leer"):
         mail.read_password(account)
-    Path(account.password_file).unlink()
+    Path(str(account.password_file)).unlink()
     with pytest.raises(mail.MailError, match="nicht lesbar"):
         mail.read_password(account)
 
@@ -448,7 +421,6 @@ def test_settings_defaults_match_the_issue() -> None:
 def test_env_template_lists_all_mail_settings() -> None:
     template = (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8")
     for name in (
-        "VANTA_MAIL_CONFIG_PATH",
         "MAIL_FETCH_INTERVAL_SECONDS",
         "MAIL_INITIAL_DAYS",
         "MAIL_MAX_BODY_CHARS",
@@ -746,7 +718,7 @@ def test_no_accounts_is_an_error(rig: Rig) -> None:
 @db
 def test_missing_password_file_is_reported_and_recovers(rig: Rig) -> None:
     account = rig.account()
-    Path(account.password_file).unlink()
+    Path(str(account.password_file)).unlink()
     result = rig.run([account])
     assert not result.accounts[0].ok and "Passwortdatei" in str(result.accounts[0].error)
     rig.servers["test_a"].inbox().add(make_mail(1))

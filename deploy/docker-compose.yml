@@ -112,8 +112,8 @@ services:
       - internal
 
   # News connector: fetches the RSS feeds every 30 to 60 minutes (docs/NEWS.md). Has no
-  # published port. The feed list is read from config/news.json (template:
-  # config.example/news.json); without it every run reports the missing list.
+  # published port. The feeds come from the sources the users set up in the app
+  # (docs/QUELLEN.md); the run covers all users.
   news:
     build:
       context: ..
@@ -123,11 +123,9 @@ services:
     env_file: ../.env
     environment:
       POSTGRES_HOST: db
-      VANTA_NEWS_CONFIG_PATH: /run/config/news.json
     command: ["python", "-m", "server.ingest.news_cli", "run"]
     volumes:
       - ../secrets:/run/secrets:ro
-      - ../config:/run/config:ro
     depends_on:
       db:
         condition: service_healthy
@@ -137,8 +135,8 @@ services:
       - internal
 
   # Mail connector: reads the IMAP mailboxes (read-only) every 5 minutes (docs/MAIL.md). Has no
-  # published port. The accounts are read from config/mail.json (template:
-  # config.example/mail.json), the passwords from the files in secrets/.
+  # published port. The accounts and passwords come from the sources the users set up in the
+  # app (docs/QUELLEN.md); the run covers all users.
   mail:
     build:
       context: ..
@@ -148,11 +146,9 @@ services:
     env_file: ../.env
     environment:
       POSTGRES_HOST: db
-      VANTA_MAIL_CONFIG_PATH: /run/config/mail.json
     command: ["python", "-m", "server.ingest.mail_cli", "run"]
     volumes:
       - ../secrets:/run/secrets:ro
-      - ../config:/run/config:ro
     depends_on:
       db:
         condition: service_healthy
@@ -162,8 +158,8 @@ services:
       - internal
 
   # Untis connector: fetches timetable and substitutions (docs/UNTIS.md), every 15 minutes on
-  # school days, else hourly. Has no published port. The password is read from the file named
-  # in UNTIS_PASSWORD_FILE (e.g. /run/secrets/untis_password).
+  # school days, else hourly. Has no published port. Server, school, user and password come
+  # from the sources the users set up in the app (docs/QUELLEN.md).
   untis:
     build:
       context: ..
@@ -176,6 +172,32 @@ services:
     command: ["python", "-m", "server.ingest.untis_cli", "run"]
     volumes:
       - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
+  # One-time takeover of the former file configuration (docs/QUELLEN.md). Not started with
+  # `up`; run it by hand:
+  #   docker compose --profile tools run --rm sources-import \
+  #     python -m server.sources_cli import --mail-config /run/config/mail.json \
+  #     --news-config /run/config/news.json --untis-password-file /run/secrets/untis_password
+  sources-import:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    profiles: ["tools"]
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+    command: ["python", "-m", "server.sources_cli", "--help"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+      - ../config:/run/config:ro
     depends_on:
       db:
         condition: service_healthy

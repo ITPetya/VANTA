@@ -1,7 +1,7 @@
 """Server commands for the mail connector (see docs/MAIL.md).
 
 python -m server.ingest.mail_cli sync   one retrieval run of all accounts, then process the mails
-python -m server.ingest.mail_cli run    scheduled retrieval (loop, interval from .env)
+python -m server.ingest.mail_cli run    scheduled retrieval (loop for all users, interval from .env)
 """
 
 import argparse
@@ -12,18 +12,30 @@ from server.config import Settings, get_settings
 from server.crypto import get_encryptor
 from server.db.session import get_session_factory
 from server.ingest import mail
+from server.ingest.source_store import active_user_ids
+from server.ingest.user_sources import for_each_user, mail_accounts
 from server.processing.handlers import process_pending
 
 logger = logging.getLogger("vanta.mail")
 
 
 async def sync_once(settings: Settings) -> mail.SyncResult:
-    accounts = mail.load_accounts(settings.vanta_mail_config_path)
+    """One run for all users with active mail accounts; the accounts of all users are
+    summed up. A failing user does not stop the others."""
     factory = get_session_factory()
     encryptor = get_encryptor()
-    result = await mail.sync(factory, encryptor, settings, accounts, user_id=settings.vanta_user_id)
-    await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
-    return result
+    async with factory() as session:
+        user_ids = await active_user_ids(session, kind="mail_imap")
+
+    async def one(user_id: int) -> mail.SyncResult:
+        async with factory() as session:
+            accounts = await mail_accounts(session, encryptor, user_id=user_id)
+        result = await mail.sync(factory, encryptor, settings, accounts, user_id=user_id)
+        await process_pending(factory, encryptor, user_id=user_id)
+        return result
+
+    results = await for_each_user(user_ids, one, logger, "Mail")
+    return mail.SyncResult(accounts=[a for r in results.values() for a in r.accounts])
 
 
 def _summary(result: mail.SyncResult) -> str:

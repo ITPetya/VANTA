@@ -56,7 +56,7 @@ class KeyProvider(Protocol):
 
     def current_version(self, user_id: int, level: int) -> int: ...
 
-    def get_key(self, user_id: int, level: int, version: int) -> bytes: ...
+    def get_key(self, user_id: int, level: int, version: int, purpose: str = "") -> bytes: ...
 
 
 def parse_key_file(text: str, *, source: str = "key file") -> dict[int, bytes]:
@@ -121,20 +121,28 @@ class FileKeyProvider:
     def current_version(self, user_id: int, level: int) -> int:
         return max(self._master_keys(level))
 
-    def get_key(self, user_id: int, level: int, version: int) -> bytes:
+    def get_key(self, user_id: int, level: int, version: int, purpose: str = "") -> bytes:
         master = self._master_keys(level).get(version)
         if master is None:
             raise KeyMissingError(f"Key version {version} for level {level} not in key file")
+        # A purpose gets its own derived key (e.g. "source-secret"), so a blob made for one
+        # purpose never decrypts as another. Without purpose the derivation is unchanged.
+        info = f"vanta-v1|level={level}|user={user_id}"
+        if purpose:
+            info += f"|purpose={purpose}"
         return HKDF(
             algorithm=hashes.SHA256(),
             length=KEY_SIZE,
             salt=None,
-            info=f"vanta-v1|level={level}|user={user_id}".encode(),
+            info=info.encode(),
         ).derive(master)
 
 
-def _aad(user_id: int, level: int, version: int) -> bytes:
-    return f"vanta-v1|user={user_id}|level={level}|key={version}".encode()
+def _aad(user_id: int, level: int, version: int, purpose: str = "") -> bytes:
+    text = f"vanta-v1|user={user_id}|level={level}|key={version}"
+    if purpose:
+        text += f"|purpose={purpose}"
+    return text.encode()
 
 
 def _check_level(level: int) -> None:
@@ -148,18 +156,22 @@ class Encryptor:
     def __init__(self, provider: KeyProvider) -> None:
         self._provider = provider
 
-    def encrypt(self, user_id: int, level: int, plaintext: bytes) -> bytes:
-        """Return the storable form. Level 1 is returned unchanged."""
+    def encrypt(self, user_id: int, level: int, plaintext: bytes, *, purpose: str = "") -> bytes:
+        """Return the storable form. Level 1 is returned unchanged.
+
+        ``purpose`` separates uses of the same level (own HKDF key and bound as associated
+        data). Level 1 is not encrypted, so a purpose makes no sense there.
+        """
         _check_level(level)
         if level == 1:
             return plaintext
         version = self._provider.current_version(user_id, level)
-        key = self._provider.get_key(user_id, level, version)
+        key = self._provider.get_key(user_id, level, version, purpose)
         nonce = os.urandom(NONCE_SIZE)
-        ciphertext = AESGCM(key).encrypt(nonce, plaintext, _aad(user_id, level, version))
+        ciphertext = AESGCM(key).encrypt(nonce, plaintext, _aad(user_id, level, version, purpose))
         return _VERSION_STRUCT.pack(version) + nonce + ciphertext
 
-    def decrypt(self, user_id: int, level: int, blob: bytes) -> bytes:
+    def decrypt(self, user_id: int, level: int, blob: bytes, *, purpose: str = "") -> bytes:
         """Return the plaintext of a stored value. Level 1 is returned unchanged."""
         _check_level(level)
         if level == 1:
@@ -169,9 +181,9 @@ class Encryptor:
             raise DecryptionError("Encrypted value is too short")
         (version,) = _VERSION_STRUCT.unpack_from(blob)
         nonce = blob[_VERSION_STRUCT.size : header]
-        key = self._provider.get_key(user_id, level, version)
+        key = self._provider.get_key(user_id, level, version, purpose)
         try:
-            return AESGCM(key).decrypt(nonce, blob[header:], _aad(user_id, level, version))
+            return AESGCM(key).decrypt(nonce, blob[header:], _aad(user_id, level, version, purpose))
         except InvalidTag as exc:
             raise DecryptionError(
                 "Decryption failed: data damaged, or wrong user, level or key"

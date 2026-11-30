@@ -54,17 +54,15 @@ def _lesson(
     return {**item, **changes}
 
 
+SOURCE: dict[str, Any] = {
+    "server": "untis.example.invalid",
+    "school": "test-schule",
+    "user": "test-schueler",
+}
+
+
 def _settings(tmp_path: Path, **changes: Any) -> Settings:
-    password_file = tmp_path / "untis_password"
-    password_file.write_text(PASSWORD + "\n", encoding="utf-8")
-    values: dict[str, Any] = {
-        "postgres_password": "unused-test-value",
-        "_env_file": None,
-        "untis_server": "untis.example.invalid",
-        "untis_school": "test-schule",
-        "untis_user": "test-schueler",
-        "untis_password_file": password_file,
-    }
+    values: dict[str, Any] = {"postgres_password": "unused-test-value", "_env_file": None}
     return Settings(**{**values, **changes})
 
 
@@ -138,12 +136,15 @@ def test_entry_without_date_is_rejected() -> None:
         parse_lesson(broken)
 
 
-def test_config_needs_setup_and_a_plain_host(tmp_path: Path) -> None:
-    with pytest.raises(untis.UntisError, match="nicht eingerichtet"):
-        untis.UntisConfig.from_settings(Settings(postgres_password="x", _env_file=None))
+def test_config_needs_a_password_and_a_plain_host(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    with pytest.raises(untis.UntisError, match="Passwort"):
+        untis.UntisConfig.from_source(SOURCE, None, settings)
     with pytest.raises(untis.UntisError, match="Hostname"):
-        untis.UntisConfig.from_settings(_settings(tmp_path, untis_server="https://evil/x?y"))
-    assert untis.UntisConfig.from_settings(_settings(tmp_path)).server == "untis.example.invalid"
+        untis.UntisConfig.from_source({**SOURCE, "server": "https://evil/x?y"}, PASSWORD, settings)
+    config = untis.UntisConfig.from_source(SOURCE, PASSWORD, settings)
+    assert config.server == "untis.example.invalid"
+    assert PASSWORD not in repr(config)
 
 
 def test_schedule_is_short_on_school_days_only(tmp_path: Path) -> None:
@@ -175,6 +176,7 @@ class Rig:
         )
         self.factory = async_sessionmaker(self.engine, expire_on_commit=False)
         self.settings = _settings(tmp_path)
+        self.password: str | None = PASSWORD
         self.fake = FakeUntis()
         self.env = database
         self.at = NOW
@@ -185,7 +187,14 @@ class Rig:
         async def go() -> untis.SyncResult:
             async with self.fake.client() as http:
                 result = await untis.sync(
-                    self.factory, self.encryptor, self.settings, http, user_id=1, now=self.at
+                    self.factory,
+                    self.encryptor,
+                    self.settings,
+                    http,
+                    user_id=1,
+                    source=SOURCE,
+                    password=self.password,
+                    now=self.at,
                 )
             await process_pending(self.factory, self.encryptor, user_id=1)
             return result
@@ -383,9 +392,8 @@ def test_logout_runs_when_the_timetable_call_fails(rig: Rig) -> None:
 
 
 @db
-def test_missing_password_file_is_an_error_not_silence(rig: Rig) -> None:
-    assert rig.settings.untis_password_file is not None
-    rig.settings.untis_password_file.unlink()
+def test_missing_password_is_an_error_not_silence(rig: Rig) -> None:
+    rig.password = None
     result = rig.run()
     assert not result.ok and "Passwort" in str(result.error)
     assert rig.fake.calls == []

@@ -8,17 +8,16 @@ the same transaction, compare with the last state later (``server/processing/unt
 An answer identical to the last stored one is not stored again (only the run is reported), so a
 repeated retrieval creates nothing new and no second notice.
 
-Secrets: the password is read from a file (``UNTIS_PASSWORD_FILE``), never logged and never part
-of an error text. Server answers are not put into error texts either.
+Secrets: the password comes from the encrypted source secret of the user (set in the app),
+never logged and never part of an error text. Server answers are not put into error texts either.
 """
 
 import hashlib
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -57,44 +56,35 @@ class UntisError(Exception):
 
 @dataclass(frozen=True)
 class UntisConfig:
+    """Connection data of one user. ``password`` comes from the encrypted source secret."""
+
     server: str
     school: str
     user: str
-    password_file: Path
+    password: str = field(repr=False)
     timezone: str
     days_ahead: int
     timeout: float
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> "UntisConfig":
-        server = settings.untis_server.strip()
-        if not server or not settings.untis_school.strip() or not settings.untis_user.strip():
-            raise UntisError(
-                "Untis ist nicht eingerichtet (UNTIS_SERVER, UNTIS_SCHOOL, UNTIS_USER)"
-            )
-        if settings.untis_password_file is None:
-            raise UntisError("Passwortdatei fehlt (UNTIS_PASSWORD_FILE)")
+    def from_source(
+        cls, source_settings: dict[str, Any], password: str | None, settings: Settings
+    ) -> "UntisConfig":
+        """Config from the stored settings of a source (see ``UntisSettings``)."""
+        if not password:
+            raise UntisError("Für Untis ist kein Passwort hinterlegt (in der App eintragen)")
+        server = str(source_settings.get("server", "")).strip()
         if not _HOST_RE.match(server):
-            raise UntisError("UNTIS_SERVER muss ein Hostname ohne Schema und Pfad sein")
+            raise UntisError("Der Untis-Server muss ein Hostname ohne Schema und Pfad sein")
         return cls(
             server=server,
-            school=settings.untis_school.strip(),
-            user=settings.untis_user.strip(),
-            password_file=settings.untis_password_file,
+            school=str(source_settings.get("school", "")).strip(),
+            user=str(source_settings.get("user", "")).strip(),
+            password=password,
             timezone=settings.vanta_timezone,
             days_ahead=settings.untis_days_ahead,
             timeout=float(settings.untis_timeout_seconds),
         )
-
-
-def read_password(config: UntisConfig) -> str:
-    try:
-        password = config.password_file.read_text(encoding="utf-8").strip()
-    except OSError:
-        raise UntisError("Passwortdatei nicht lesbar") from None
-    if not password:
-        raise UntisError("Passwortdatei ist leer")
-    return password
 
 
 def _date_int(day: date) -> int:
@@ -155,7 +145,7 @@ class UntisClient:
             "authenticate",
             {
                 "user": self._config.user,
-                "password": read_password(self._config),
+                "password": self._config.password,
                 "client": CLIENT_NAME,
             },
         )
@@ -226,15 +216,20 @@ async def sync(
     http: httpx.AsyncClient,
     *,
     user_id: int,
+    source: dict[str, Any],
+    password: str | None,
     now: datetime | None = None,
 ) -> SyncResult:
-    """One retrieval: log in, fetch, log out (always), store, report to the self monitoring."""
+    """One retrieval: log in, fetch, log out (always), store, report to the self monitoring.
+
+    ``source`` are the stored settings of the user's Untis source, ``password`` its secret.
+    """
     now = now or datetime.now(UTC)
     async with factory() as session:
         await ensure_source(session, user_id=user_id, source_key=SOURCE_KEY)
         await session.commit()
     try:
-        config = UntisConfig.from_settings(settings)
+        config = UntisConfig.from_source(source, password, settings)
         start, end = fetch_period(now, config.timezone, config.days_ahead)
         client = UntisClient(config, http)
         try:

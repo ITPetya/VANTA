@@ -68,6 +68,10 @@ def test_expected_tables_exist() -> None:
         "untis_lessons",
         "untis_changes",
         "untis_state",
+        "source_configs",
+        "source_secrets",
+        "source_audit",
+        "oauth_states",
     }
 
 

@@ -1,6 +1,6 @@
 """Server commands for the WHOOP connector (see docs/WHOOP.md).
 
-python -m server.ingest.whoop_cli login   one-time login (prints a URL, asks for the redirect)
+python -m server.ingest.whoop_cli login   login from the server console (normally the app does this)
 python -m server.ingest.whoop_cli sync    one retrieval run, then process the new records
 python -m server.ingest.whoop_cli run     scheduled retrieval (loop, interval from .env)
 """
@@ -17,6 +17,13 @@ from server.crypto import get_encryptor
 from server.db.models import User
 from server.db.session import get_session_factory
 from server.ingest import whoop
+from server.ingest.source_store import (
+    SourceExistsError,
+    active_user_ids,
+    audit,
+    create_source,
+)
+from server.ingest.user_sources import for_each_user
 from server.processing.handlers import process_pending
 from server.processing.trends import analyse_after_processing
 
@@ -46,20 +53,52 @@ async def login(
         await whoop.complete_login(
             factory, get_encryptor(), settings, client, user_id=settings.vanta_user_id, code=code
         )
+    async with factory() as session:
+        try:
+            await create_source(
+                session,
+                user_id=settings.vanta_user_id,
+                kind="whoop",
+                source_key="whoop",
+                display_name="WHOOP",
+                settings={},
+            )
+        except SourceExistsError:
+            pass
+        await audit(
+            session,
+            user_id=settings.vanta_user_id,
+            device_id=None,
+            action="oauth_connected",
+            kind="whoop",
+            source_key="whoop",
+        )
+        await session.commit()
     out("Angemeldet. Tokens sind verschlüsselt gespeichert. Weiter mit: whoop_cli sync")
     return 0
 
 
 async def sync_once(settings: Settings) -> whoop.SyncResult:
+    """One run for all users with an active WHOOP source; the counts are summed up. A user
+    whose login is missing or expired (reported to the self monitoring) does not stop the
+    others."""
     factory = get_session_factory()
     encryptor = get_encryptor()
+    async with factory() as session:
+        user_ids = await active_user_ids(session, kind="whoop")
     async with httpx.AsyncClient() as client:
-        result = await whoop.sync(
-            factory, encryptor, settings, client, user_id=settings.vanta_user_id
-        )
-    done = await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
-    await analyse_after_processing(factory, user_id=settings.vanta_user_id, processed=done)
-    return result
+
+        async def one(user_id: int) -> whoop.SyncResult:
+            result = await whoop.sync(factory, encryptor, settings, client, user_id=user_id)
+            done = await process_pending(factory, encryptor, user_id=user_id)
+            await analyse_after_processing(factory, user_id=user_id, processed=done)
+            return result
+
+        results = await for_each_user(user_ids, one, logger, "WHOOP")
+    return whoop.SyncResult(
+        stored=sum(r.stored for r in results.values()),
+        duplicates=sum(r.duplicates for r in results.values()),
+    )
 
 
 async def run_forever(settings: Settings) -> None:

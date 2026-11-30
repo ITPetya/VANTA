@@ -85,6 +85,9 @@ class DataSource(Base):
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    # False for sources the user switched off or removed: silence is expected then, so
+    # self monitoring skips them (the stored data stays).
+    monitored: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
@@ -694,3 +697,79 @@ class UntisState(Base):
     last_fetch_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
     last_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+SOURCE_KINDS = ("mail_imap", "untis", "rss", "whoop")
+
+
+class SourceConfig(Base):
+    """A data source of one user, set up in the app (see docs/QUELLEN.md).
+
+    ``settings`` is JSON in a fixed schema per ``kind`` (validated before it is stored).
+    It never contains secrets: those live in ``source_secrets``.
+    """
+
+    __tablename__ = "source_configs"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),  # target of composite foreign keys
+        UniqueConstraint("user_id", "source_key"),
+        CheckConstraint("kind IN ('mail_imap', 'untis', 'rss', 'whoop')", name="kind_known"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    # Stable technical name chosen once, e.g. "ionos_privat" (monitoring key ``mail.<key>``).
+    source_key: Mapped[str] = mapped_column(String(40))
+    display_name: Mapped[str] = mapped_column(String(100))
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class SourceSecret(Base):
+    """Secret of a source (e.g. a password), level 2, encrypted with the purpose
+    ``source-secret``. Write only: no endpoint returns it, not even in part."""
+
+    __tablename__ = "source_secrets"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "source_id"],
+            ["source_configs.user_id", "source_configs.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    source_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    secret_blob: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class SourceAudit(Base):
+    """Audit trail of changes to sources and secrets: time, device and kind of change,
+    never the content."""
+
+    __tablename__ = "source_audit"
+    __table_args__ = (Index("ix_source_audit_time", "user_id", "occurred_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    # Empty for actions without a device (server commands, the WHOOP callback).
+    device_id: Mapped[int | None] = mapped_column(BigInteger)
+    action: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str | None] = mapped_column(String(20))
+    source_key: Mapped[str | None] = mapped_column(String(40))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class OAuthState(Base):
+    """One-time value of a started OAuth login (only a hash is stored, see api/sources.py)."""
+
+    __tablename__ = "oauth_states"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
