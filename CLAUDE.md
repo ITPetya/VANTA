@@ -88,6 +88,16 @@ Abweichungen von dieser Struktur im Pull Request begründen.
 - In deutschen Texten keine Halbgeviertstriche (–), keine Emojis und keine Sonderzeichen, die im Deutschen nicht üblich sind.
 - Commit-Nachrichten: kurze Zusammenfassung in der ersten Zeile, bei Bedarf Details darunter.
 
+## Fehler-Issues aus dem Betrieb
+
+Issues mit dem Label `fehler` beschreiben ein Problem auf dem laufenden System. Du hast keinen Zugriff auf Server, Datenbank, Logs oder die App, nur auf das, was im Issue steht.
+
+1. **Zuerst die Ursache bestimmen**, aus Beschreibung, Diagnose-Ausgabe und Code. Im Kommentar kurz nennen: vermutete Ursache, wie sicher, woran erkennbar.
+2. **Liegt die Ursache in der Einrichtung** (Rechte, Passwort, fehlende Einstellung, Netz, Dienst nicht neu gestartet): keinen Code ändern, sondern eine Schritt-für-Schritt-Anleitung mit den genauen Befehlen für den Server (`/srv/vanta`, Docker Compose wie in docs/SERVER-SETUP.md) bzw. Schritten in der App geben.
+3. **Liegt sie im Code:** beheben, Test, der den Fehler nachstellt, und am Ende des Kommentars die Schritte nach dem Merge nennen (Server aktualisieren, `vanta-app-update`, Migration, Neustart einzelner Dienste).
+4. **Reichen die Angaben nicht:** gezielt nachfragen, welche Ausgabe gebraucht wird (konkreter Befehl), statt zu raten. Nichts "auf Verdacht" umbauen.
+5. Nie um Passwörter, Tokens oder echte Daten bitten. Das Repository ist öffentlich.
+
 ## Wenn du unsicher bist
 
 Lieber eine Rückfrage im Issue als eine falsche Annahme im Code. Der Nutzer liest die Kommentare und antwortet.
