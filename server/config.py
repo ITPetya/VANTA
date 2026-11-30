@@ -144,9 +144,7 @@ class Settings(BaseSettings):
     vanta_interest_run_time: str = Field(default="03:00", pattern=r"^\d{2}:\d{2}$")
     # Mail folders whose name contains one of these words (comma separated, any case) hold
     # mails the user wrote. Sent mails weigh more than received ones.
-    vanta_interest_sent_folders: str = Field(
-        default="sent,gesendet", min_length=1, max_length=200
-    )
+    vanta_interest_sent_folders: str = Field(default="sent,gesendet", min_length=1, max_length=200)
 
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None

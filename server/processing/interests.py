@@ -26,7 +26,6 @@ Rules:
 import hashlib
 import json
 import logging
-import re
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -53,8 +52,8 @@ from server.db.models import (
 from server.ingest.calendar import CalendarEntry
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
-from server.processing.classify import Analysis, ItemType, Urgency
 from server.processing.classify import PURPOSE as ANALYSIS_PURPOSE
+from server.processing.classify import Analysis, ItemType, Urgency
 from server.processing.llm import (
     LlmError,
     LlmItem,
@@ -403,14 +402,14 @@ async def _analyses(
         )
         for row in rows:
             if row.item_id not in found:
-                plain = encryptor.decrypt(user_id, row.sensitivity, row.payload, purpose=ANALYSIS_PURPOSE)
+                plain = encryptor.decrypt(
+                    user_id, row.sensitivity, row.payload, purpose=ANALYSIS_PURPOSE
+                )
                 found[row.item_id] = Analysis.model_validate_json(plain)
     return found
 
 
-def _topic_signals(
-    topics: Iterable[str], kind: str, at: datetime
-) -> list[Signal]:
+def _topic_signals(topics: Iterable[str], kind: str, at: datetime) -> list[Signal]:
     return [Signal(t, STRENGTH[kind], at, kind) for t in topics if normalize_topic(t)]
 
 
@@ -486,7 +485,9 @@ async def _event_signals(
         select(CalendarEvent).where(
             CalendarEvent.user_id == user_id,
             CalendarEvent.deleted_at.is_(None),
-            and_(CalendarEvent.starts_at >= since, CalendarEvent.starts_at <= now + CALENDAR_HORIZON),
+            and_(
+                CalendarEvent.starts_at >= since, CalendarEvent.starts_at <= now + CALENDAR_HORIZON
+            ),
         )
     )
     signals: list[Signal] = []
@@ -525,7 +526,9 @@ async def _feedback_signals(
         wanted[item_type].append(item_id)
         parsed.append((item_type, item_id, reaction, at))
     analyses = {
-        item_type: await _analyses(session, encryptor, user_id=user_id, item_type=item_type, ids=ids)
+        item_type: await _analyses(
+            session, encryptor, user_id=user_id, item_type=item_type, ids=ids
+        )
         for item_type, ids in wanted.items()
     }
     signals: list[Signal] = []
@@ -585,8 +588,7 @@ def _summary_input(profile: Profile) -> tuple[list[str], str]:
     used = [e for e in profile.entries if e.state != "muted"][:SUMMARY_TOPICS]
     names = [e.topic for e in used]
     body = [
-        {"topic": e.topic, "weight": round(e.weight, 2), "fixed": e.state == "pinned"}
-        for e in used
+        {"topic": e.topic, "weight": round(e.weight, 2), "fixed": e.state == "pinned"} for e in used
     ]
     return names, json.dumps(body, ensure_ascii=False)
 
@@ -724,7 +726,11 @@ async def update_summary(
                 error="interests: Text konnte nicht erstellt werden",
             )
             return result
-        new_summary, digest, result.summary = " ".join(answer.text.split()), summary_digest(names), "updated"
+        new_summary, digest, result.summary = (
+            " ".join(answer.text.split()),
+            summary_digest(names),
+            "updated",
+        )
     if (new_summary, digest) != (stored.summary, stored.summary_digest):
         stored = stored.model_copy(update={"summary": new_summary, "summary_digest": digest})
         async with factory() as session:
