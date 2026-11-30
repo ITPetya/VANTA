@@ -119,6 +119,24 @@ class Settings(BaseSettings):
     # Attempts per call when the output is not valid (each attempt counts against the limit).
     vanta_llm_max_attempts: int = Field(default=2, ge=1, le=5)
 
+    # Classification of mails and articles by the LLM (see docs/EINORDNUNG.md).
+    # Items per LLM call (every call uses quota, so batches).
+    vanta_classify_batch_size: int = Field(default=20, ge=1, le=50)
+    # Upper limit of LLM calls in one run of one user.
+    vanta_classify_max_calls: int = Field(default=10, ge=1, le=100)
+    # Local times (``VANTA_TIMEZONE``) of the batch runs, comma separated. They lie ahead of the
+    # cut-off of the time windows (ROADMAP section 6): morning at night, break about 10:30,
+    # evening about 18:00.
+    vanta_classify_batch_times: str = Field(
+        default="04:00,10:00,17:30", pattern=r"^\d{2}:\d{2}(,\d{2}:\d{2})*$", max_length=100
+    )
+    # Minutes between two urgency checks of new mails (headers and start of the text only).
+    vanta_classify_urgent_minutes: int = Field(default=15, ge=1, le=240)
+    # Characters of the mail text that the urgency check sees.
+    vanta_classify_urgent_chars: int = Field(default=600, ge=0, le=5000)
+    # Characters of the mail text that the full analysis sees.
+    vanta_classify_text_chars: int = Field(default=6000, ge=500, le=20000)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 

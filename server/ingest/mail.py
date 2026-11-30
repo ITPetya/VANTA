@@ -415,6 +415,9 @@ class MailRecord(BaseModel):
     attachments: list[AttachmentInfo] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     # The mail could not be read; only the position in the folder is known.
     unreadable: bool = False
+    # Mass mail: List-Unsubscribe header or "Precedence: bulk/list/junk". Lets the rule based
+    # pre-filter classify newsletters without the LLM.
+    bulk: bool = False
     fetched_at: datetime
 
 
@@ -424,6 +427,11 @@ def _header(msg: EmailMessage, name: str) -> str | None:
     except Exception:  # noqa: BLE001 - a malformed header must not lose the mail
         return None
     return _clean(str(value)).strip() or None if value is not None else None
+
+
+def _is_bulk(msg: EmailMessage) -> bool:
+    precedence = (_header(msg, "Precedence") or "").lower()
+    return _header(msg, "List-Unsubscribe") is not None or precedence in {"bulk", "list", "junk"}
 
 
 def _addresses(msg: EmailMessage, name: str) -> list[str]:
@@ -535,6 +543,7 @@ def parse_message(
             text=text[:max_chars],
             truncated=cut or len(text) > max_chars,
             attachments=_attachments(msg, body),
+            bulk=_is_bulk(msg),
         )
     except Exception:  # noqa: BLE001 - see docstring
         return MailRecord(**base, unreadable=True)
