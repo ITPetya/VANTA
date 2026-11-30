@@ -673,7 +673,8 @@ def test_details_of_other_users_are_not_found(env: Env, tmp_path: Path) -> None:
     mail = day.mail(action_required=True)
     article = day.article(["klima"])
     day.insight("Nur für Nutzer A.")
-    cards = {c["kind"]: c for c in _get(env, env.register()).json()["cards"]}
+    device = env.register()  # belongs to user 1
+    cards = {c["kind"]: c for c in _get(env, device).json()["cards"]}
     insight_id = cards["insight"]["id"]
     env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
     env.sql(
@@ -686,6 +687,5 @@ def test_details_of_other_users_are_not_found(env: Env, tmp_path: Path) -> None:
         "UPDATE item_analyses SET user_id = 2; "
         "END $$"
     )
-    device = env.register()  # belongs to user 1
     for card_id in (f"mail:{mail}", f"news:{article}", insight_id):
         assert _detail(env, device, card_id).status_code == 404

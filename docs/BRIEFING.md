@@ -38,6 +38,8 @@ Alle Zeiten sind Ortszeit (`VANTA_TIMEZONE`).
 | 06:55 (Fenster minus `VANTA_BRIEFING_CHECK_MINUTES`) | Aktualitätscheck: alle Teile werden neu gebaut und mit dem gespeicherten Briefing verglichen. Gleich: nichts ändert sich, nur `checked_at`. Anders: das Briefing wird ersetzt und die Übersicht neu erfragt. Ist die KI dann nicht erreichbar, entfällt die Übersicht (ein veralteter Text ist schlechter als keiner). |
 | 07:00 (`VANTA_BRIEFING_WINDOW`) | Zeitfenster. Die App benachrichtigt lokal und holt das Briefing. |
 
+**Vorschau:** `python -m server.processing.briefing_cli preview` zeigt auf der Konsole, wie das Morgenbriefing von morgen nach jetzigem Stand aussähe (Termine, Stundenplan, Mails, Nachrichten, Erkenntnisse, berechnet für die Zusammenstellungszeit). Es wird nichts gespeichert. `--day JJJJ-MM-TT` für einen anderen Tag, `--no-ai` ohne KI-Übersicht (spart Kontingent).
+
 Der Dienst prüft jede Minute, was fällig ist (`briefing_cli run`). Ohne KI (Limit, Anmeldung, Zeitüberschreitung) entsteht das Briefing als strukturierte Liste ohne Fließtext (`composed_with = list`) statt gar keines. Die Quelle `briefing_ai` in der Selbstüberwachung meldet dann den Fehler.
 
 **Idempotenz:** Pro Nutzer, Art und Tag gibt es genau ein Briefing (eindeutiger Schlüssel, feste ID). Wiederholtes Zusammenstellen ändert nichts und fragt die KI nicht noch einmal.
