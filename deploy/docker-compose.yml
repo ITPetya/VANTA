@@ -276,6 +276,30 @@ services:
     networks:
       - internal
 
+  # Interest profile (docs/INTERESSEN.md): nightly recomputation of the topic weights and the
+  # readable summary. No published port. Needs the LLM image and token like `classify`; without
+  # model access the weights are still updated and the old summary stays.
+  interests:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.llm
+    image: vanta-llm:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_LLM_TOKEN_PATH: /run/secrets/llm_token
+    command: ["python", "-m", "server.processing.interests_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
 networks:
   internal:
 

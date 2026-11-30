@@ -137,6 +137,17 @@ class Settings(BaseSettings):
     # Characters of the mail text that the full analysis sees.
     vanta_classify_text_chars: int = Field(default=6000, ge=500, le=20000)
 
+    # Interest profile (see docs/INTERESSEN.md).
+    # Half-life of the weight of a signal in days (start value 30); pinned topics never decay.
+    vanta_interest_half_life_days: int = Field(default=30, ge=1, le=365)
+    # Local time (``VANTA_TIMEZONE``) of the nightly run.
+    vanta_interest_run_time: str = Field(default="03:00", pattern=r"^\d{2}:\d{2}$")
+    # Mail folders whose name contains one of these words (comma separated, any case) hold
+    # mails the user wrote. Sent mails weigh more than received ones.
+    vanta_interest_sent_folders: str = Field(
+        default="sent,gesendet", min_length=1, max_length=200
+    )
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 

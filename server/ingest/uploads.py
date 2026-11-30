@@ -72,6 +72,10 @@ _SOURCES = {
     # longest gap between two batch times is about 10.5 hours).
     "classify": (900, 2),
     "classify_batch": (12 * 3600, 2),
+    # Interest profile (server/processing/interests.py), level 2: nightly run for the weights
+    # and for the readable summary (the summary may wait for the model, so it has its own key).
+    "interests": (24 * 3600, 2),
+    "interests_summary": (36 * 3600, 2),
 }
 
 HealthMetric = Literal[

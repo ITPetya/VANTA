@@ -371,6 +371,44 @@ class ItemAnalysis(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class InterestProfile(Base):
+    """Learned interest profile of a user (level 2), recomputed every night.
+
+    ``payload`` is the encrypted JSON of ``server/processing/interests.py`` (weights per topic,
+    readable summary). The profile is a pure function of the signals, so a repeated run only
+    replaces it by an equal one.
+    """
+
+    __tablename__ = "interest_profiles"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+INTEREST_STATES = ("pinned", "muted")
+
+
+class InterestChoice(Base):
+    """Topic set by the user: ``pinned`` (never decays) or ``muted`` (never used).
+
+    The topic itself is personal and encrypted (level 2) in ``payload``; there is deliberately
+    no hash of it, because short topics could be guessed from a hash.
+    """
+
+    __tablename__ = "interest_choices"
+    __table_args__ = (
+        CheckConstraint("state IN ('pinned', 'muted')", name="state_known"),
+        Index("ix_interest_choices_user", "user_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    state: Mapped[str] = mapped_column(String(10))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
 
 
