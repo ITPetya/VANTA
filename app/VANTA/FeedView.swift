@@ -4,6 +4,9 @@ import SwiftUI
 /// With `kind` set, only cards of that kind are shown (e.g. "mail").
 struct FeedView: View {
     @ObservedObject var feed: FeedManager
+    /// Questions of the mail sorting, shown as card on top of the newsfeed (not in the filtered
+    /// views).
+    var mailSort: MailSortManager?
     var kind: String?
     var title = "Newsfeed"
     /// Opens a card: the detail view, or the briefing for the briefing card.
@@ -20,6 +23,12 @@ struct FeedView: View {
                 Text("Nicht verfügbar: \(feed.unavailable.map(kindName).joined(separator: ", ")). Das heißt nicht, dass es nichts Neues gibt.")
                     .font(.footnote).foregroundStyle(.orange)
                     .listRowSeparator(.hidden)
+            }
+            if kind == nil, let mailSort {
+                SortQuestionsCard(manager: mailSort)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             }
             if cards.isEmpty {
                 placeholder
@@ -44,7 +53,10 @@ struct FeedView: View {
         }
         .listStyle(.plain)
         .navigationTitle(title)
-        .refreshable { await feed.refresh() }
+        .refreshable {
+            await feed.refresh()
+            await mailSort?.refreshQuestions()
+        }
     }
 
     @ViewBuilder

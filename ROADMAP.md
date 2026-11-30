@@ -304,7 +304,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ### M3: Mail, Kalender und Morgenbriefing
 
 - [x] Mail-Connector (IMAP nur lesend, IONOS und Gmail; Server, siehe docs/MAIL.md; Test mit echten Postfächern steht aus)
-- [x] Mail: Werbung aussortieren (Verschieben in den Ordner `VANTA/Aussortiert`, nie Löschen; eigenes lokales Modell pro Nutzer, Schutzregeln, Probemodus, Fragen im Briefing, Rückgängig; Server, docs/MAIL-SORTIEREN.md, #111; Test mit echten Postfächern steht aus, App-Ansicht offen)
+- [x] Mail: Werbung aussortieren (Verschieben in den Ordner `VANTA/Aussortiert`, nie Löschen; eigenes lokales Modell pro Nutzer, Schutzregeln, Probemodus, Fragen im Briefing, Rückgängig; Server, docs/MAIL-SORTIEREN.md, #111; Test mit echten Postfächern steht aus)
+- [x] Mail: Aussortieren in der App (Schalter mit Face ID, Fragen im Briefing und als Feed-Karte, Seite "Aussortiert" mit Zurückholen, Regeln; #112; nicht auf einem Mac gebaut)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
 - [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
 - [ ] Wichtig-Liste für Personen und Absender

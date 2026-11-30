@@ -4,6 +4,7 @@ import SwiftUI
 /// missing. The health part is only shown here, never in a notification.
 struct BriefingView: View {
     @ObservedObject var manager: BriefingManager
+    @ObservedObject var mailSort: MailSortManager
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -22,6 +23,9 @@ struct BriefingView: View {
                     Section { Text(overview) }
                 }
                 ForEach(briefing.sections) { section in
+                    if section.key == "sort" {
+                        sortSection(section)
+                    } else {
                     Section {
                         if let summary = section.summary {
                             Text(summary).font(.footnote).foregroundStyle(.secondary)
@@ -31,6 +35,7 @@ struct BriefingView: View {
                         }
                     } header: {
                         Text(section.title)
+                    }
                     }
                 }
                 if briefing.sections.isEmpty {
@@ -47,8 +52,42 @@ struct BriefingView: View {
             }
         }
         .navigationTitle("Briefing")
-        .refreshable { await manager.refresh() }
-        .task { await manager.refresh() }
+        .refreshable {
+            await manager.refresh()
+            await mailSort.refreshQuestions()
+        }
+        .task {
+            await manager.refresh()
+            await mailSort.refreshQuestions()
+        }
+    }
+
+    /// "Aussortieren?": the questions are the live ones from the server, so an answered one
+    /// leaves the list with an animation. Without open questions only the summary stays
+    /// (e.g. "Heute aussortiert: 3").
+    @ViewBuilder
+    private func sortSection(_ section: BriefingSection) -> some View {
+        Section {
+            if let summary = section.summary {
+                Text(summary).font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(mailSort.questions) { question in
+                SortQuestionView(question: question, isBusy: mailSort.busy.contains(question.id)) { answer in
+                    Task { await mailSort.answer(question, answer) }
+                }
+            }
+            if mailSort.questions.isEmpty && mailSort.hasLoadedQuestions {
+                Text("Keine offenen Fragen.").foregroundStyle(.secondary)
+            }
+            if let notice = mailSort.notice {
+                Text(notice).font(.footnote).foregroundStyle(.secondary)
+            }
+            if let error = mailSort.lastError {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text(section.title)
+        }
     }
 
     private func row(_ item: BriefingItem, in section: BriefingSection) -> some View {

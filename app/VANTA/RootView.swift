@@ -10,6 +10,7 @@ struct RootView: View {
     @ObservedObject var calendar: CalendarManager
     @ObservedObject var briefing: BriefingManager
     @ObservedObject var feed: FeedManager
+    @ObservedObject var mailSort: MailSortManager
     @State private var selection: MenuDestination = .newsfeed
     @State private var menuOpen = false
     /// Details opened from the feed are pushed, so they slide in and have a back button.
@@ -81,10 +82,11 @@ struct RootView: View {
     private func screen(for destination: MenuDestination) -> some View {
         switch destination {
         case .newsfeed:
-            FeedView(feed: feed, onOpenTarget: openTarget)
+            FeedView(feed: feed, mailSort: mailSort, onOpenTarget: openTarget)
         case .mails:
             FeedView(feed: feed, kind: "mail", title: "Mails mit Handlung", onOpenTarget: openTarget)
-        case .briefing: BriefingView(manager: briefing)
+        case .sorted: SortedView(manager: mailSort)
+        case .briefing: BriefingView(manager: briefing, mailSort: mailSort)
         case .health: HealthOverviewView(health: health)
         case .insights: InsightsView(insights: insights)
         case .lab: LabView()
