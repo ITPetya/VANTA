@@ -53,23 +53,26 @@ struct StatusRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
 
+    static let diameter: CGFloat = 28
     private let lineWidth: CGFloat = 3
 
     var body: some View {
         ZStack {
             switch summary.level {
             case .checking:
-                Circle().stroke(Color.gray.opacity(0.5), lineWidth: lineWidth)
+                Circle().strokeBorder(Color.gray.opacity(0.5), lineWidth: lineWidth)
             case .ok, .failed where summary.segments.isEmpty:
-                Circle().stroke(color, lineWidth: lineWidth)
+                Circle().strokeBorder(color, lineWidth: lineWidth)
             default:
                 segmentRing
             }
             Image(systemName: symbol)
-                .font(.system(size: 9, weight: .heavy))
+                .font(.system(size: 11, weight: .heavy))
                 .foregroundStyle(summary.level == .checking ? Color.gray : color)
         }
-        .frame(width: 22, height: 22)
+        // The stroke lies inside this frame, so nothing reaches beyond it and the capsule can
+        // place the ring with the same distance to its top, bottom and right edge.
+        .frame(width: Self.diameter, height: Self.diameter)
         .opacity(summary.level == .checking && pulse ? 0.35 : 1)
         .onAppear { startPulse() }
         .onChange(of: summary.level) { _, _ in startPulse() }
@@ -83,6 +86,7 @@ struct StatusRing: View {
         return ZStack {
             ForEach(Array(summary.segments.enumerated()), id: \.offset) { index, online in
                 Circle()
+                    .inset(by: lineWidth / 2)
                     .trim(from: Double(index) * step + gap / 2, to: Double(index + 1) * step - gap / 2)
                     .stroke(online ? Color.green : Color.orange, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
@@ -126,7 +130,7 @@ struct StatusCapsule: View {
         Button {
             showDetails.toggle()
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text("Status").font(.footnote.weight(.medium))
                 StatusRing(summary: summary)
             }
@@ -266,21 +270,26 @@ enum StatusNames {
 }
 
 
-/// From iOS 26 the toolbar puts every item on its own glass capsule. A second, own
-/// capsule would show as a double frame, so it is only drawn on older systems.
+/// Capsule around "Status" and the ring. The ring sits concentric in the rounded right end:
+/// same distance to the top, bottom and right edge. From iOS 26 the capsule is drawn as
+/// Liquid Glass; the toolbar's own glass background is switched off for this item (see
+/// RootView), otherwise there would be a second frame around it.
 private struct CapsuleBackground: ViewModifier {
+    static let height: CGFloat = 36
+
     func body(content: Content) -> some View {
+        let inset = (Self.height - StatusRing.diameter) / 2
+        let shaped = content
+            .padding(.leading, 14)
+            .padding(.trailing, inset)
+            .frame(height: Self.height)
+            .contentShape(Capsule())
         if #available(iOS 26.0, *) {
-            content
-                .padding(.leading, 6)
-                .padding(.trailing, 2)
+            shaped.glassEffect(.regular.interactive(), in: Capsule())
         } else {
-            content
-                .padding(.leading, 12)
-                .padding(.trailing, 7)
-                .padding(.vertical, 4)
+            shaped
                 .background(Capsule().fill(Color(.secondarySystemBackground)))
-                .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+                .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
         }
     }
 }
