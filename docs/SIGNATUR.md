@@ -170,3 +170,20 @@ Beide Endpunkte verlangen eine gültige Signatur. Die Artikel sind Stufe 1 (nur 
 ```
 
 Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, falsche Typen oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos und werden bestätigt. Ein Ereignis für einen Artikel, den der Server nicht (mehr) kennt, wird trotzdem gespeichert.
+
+## Kalender
+
+Der Endpunkt verlangt eine gültige Signatur. Die App liest alle Kalender des iPhones über EventKit (nur lesend) und sendet eine Momentaufnahme ihres Zeitfensters (Start: 7 Tage zurück bis 60 Tage voraus, in der App einstellbar). Der Server erkennt neue, geänderte und gelöschte Termine durch Vergleich der Momentaufnahmen. Alles Persönliche ist Stufe 2 und liegt verschlüsselt. Hintergrund: docs/KALENDER.md.
+
+`POST /v1/calendar/snapshot`
+
+```json
+{"snapshot_id": "<UUID, pro Upload von der App vergeben>", "generated_at": "<ISO 8601 mit Zeitzone>", "window_start": "<ISO 8601 mit Zeitzone>", "window_end": "<ISO 8601 mit Zeitzone>", "events": [{"id": "<1 bis 300 Zeichen>", "title": "<max. 200 Zeichen>", "start": "<ISO 8601 mit Zeitzone>", "end": "<ISO 8601 mit Zeitzone>", "all_day": false, "location": "<optional, max. 200 Zeichen>", "notes": "<optional, max. 300 Zeichen>", "calendar": "<max. 100 Zeichen>", "attendee_count": 2, "status": "none|confirmed|tentative|canceled", "last_modified": "<optional, ISO 8601 mit Zeitzone>"}]}
+```
+
+- `id` ist die stabile ID des Termins: Kalender-Termin-ID, bei Serien plus Beginn des Vorkommens (`<ID>|<Beginn>`). Für den Server ist sie undurchsichtig.
+- `events` enthält alle Termine, die das Fenster berühren, höchstens 800 (sonst `422`; die App sendet dann nichts und zeigt einen Hinweis, damit nie ein abgeschnittener Stand als Löschung gilt). Doppelte IDs, Termine außerhalb des Fensters, `end` vor `start` oder mehr als 366 Tage Dauer, unbekannte Felder und Zeiten ohne Zeitzone führen zu `422`, und es wird nichts gespeichert.
+- `generated_at` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück, das Fenster ist höchstens 800 Tage lang. Eine ältere Momentaufnahme (später erneut gesendet) ändert den Stand nicht mehr.
+- Antwort: `{"accepted_ids": ["<snapshot_id>"]}`. Die App merkt sich den Stand erst nach dieser Bestätigung. Dieselbe `snapshot_id` erneut zu senden bleibt folgenlos und wird bestätigt.
+
+Ablauf auf dem Server: Momentaufnahme verschlüsselt als Rohdatum speichern (Stufe 2), Job in die Warteschlange, dann Vergleich mit dem gespeicherten Stand des Fensters: neu (`new`), anders (`changed`) oder im Fenster nicht mehr enthalten (`deleted`). Änderungen an Terminen, die in den nächsten 24 Stunden beginnen oder laufen, sind `urgent`. Jeder erfolgreiche Upload meldet die Quelle `calendar` an die Selbstüberwachung (erwartet: täglich).

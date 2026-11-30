@@ -18,6 +18,10 @@ enum SettingsKey {
     static let lastInsightFetch = "lastInsightFetch"
     /// Device ID returned by the server at registration (not a secret).
     static let deviceID = "deviceID"
+    /// Calendar window in days and the time of the last confirmed snapshot.
+    static let calendarDaysBack = "calendarDaysBack"
+    static let calendarDaysAhead = "calendarDaysAhead"
+    static let lastCalendarUpload = "lastCalendarUpload"
 }
 
 /// Start values (see ROADMAP: 07:00, 12:30, 21:00). Quiet hours are a
@@ -29,6 +33,8 @@ enum SettingsDefault {
     static let quietStartMinutes = 22 * 60
     static let quietEndMinutes = 6 * 60 + 30
     static let insightMinSeverity = 2
+    static let calendarDaysBack = 7
+    static let calendarDaysAhead = 60
 }
 
 /// Quiet hours as a daily window that may wrap around midnight.

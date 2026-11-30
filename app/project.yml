@@ -36,5 +36,6 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_ENTITLEMENTS: VANTA/VANTA.entitlements
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "VANTA liest deine Termine aus allen Kalendern auf dem iPhone, um sie an deinen eigenen VANTA-Server zu übertragen. Es wird nichts geschrieben oder geändert."
         INFOPLIST_KEY_NSHealthShareUsageDescription: "VANTA liest Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht und Schritte, um sie an deinen eigenen VANTA-Server zu übertragen. Es wird nichts geschrieben."
         TARGETED_DEVICE_FAMILY: "1"

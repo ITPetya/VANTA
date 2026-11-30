@@ -98,7 +98,9 @@ final class InsightsManager: ObservableObject {
     // MARK: Background refresh
 
     /// Must be called before the app finishes launching (App init).
-    static func registerBackgroundTask(manager: InsightsManager, uploader: UploadManager) {
+    static func registerBackgroundTask(
+        manager: InsightsManager, uploader: UploadManager, calendar: CalendarManager
+    ) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskID, using: nil) { task in
             guard let task = task as? BGAppRefreshTask else { return }
             let work = Task { @MainActor in
@@ -109,6 +111,8 @@ final class InsightsManager: ObservableObject {
                 if UIApplication.shared.isProtectedDataAvailable {
                     await uploader.sync()
                 }
+                // EventKit works with a locked device, too.
+                await calendar.sync()
                 task.setTaskCompleted(success: manager.lastError == nil)
             }
             task.expirationHandler = {

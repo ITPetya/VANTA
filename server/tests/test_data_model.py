@@ -62,6 +62,9 @@ def test_expected_tables_exist() -> None:
         "news_feed_state",
         "mail_messages",
         "mail_folder_state",
+        "calendar_events",
+        "calendar_changes",
+        "calendar_state",
     }
 
 

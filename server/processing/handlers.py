@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from server.crypto import Encryptor
 from server.db.models import Feedback, Measurement, RawItem
+from server.ingest.calendar import CALENDAR_JOB
 from server.ingest.lab import LAB_JOB
 from server.ingest.mail import MAIL_JOB
 from server.ingest.news import NEWS_JOB
@@ -30,6 +31,7 @@ from server.ingest.uploads import (
 )
 from server.ingest.whoop import WHOOP_JOB
 from server.processing import queue
+from server.processing.calendar import handle_calendar
 from server.processing.lab import handle_lab
 from server.processing.mail import handle_mail
 from server.processing.news import handle_news, handle_news_event
@@ -174,6 +176,7 @@ HANDLERS = {
     MAIL_JOB: handle_mail,
     NEWS_JOB: handle_news,
     NEWS_EVENT_JOB: handle_news_event,
+    CALENDAR_JOB: handle_calendar,
 }
 
 

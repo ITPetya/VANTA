@@ -13,6 +13,7 @@ There are two separate apps, served by two separate listeners (see docs/SERVER-S
 from fastapi import APIRouter, FastAPI
 
 from server.api.app_status import router as app_status_router
+from server.api.calendar import router as calendar_router
 from server.api.devices import router as devices_router
 from server.api.health import router as health_router
 from server.api.insights import router as insights_router
@@ -31,6 +32,7 @@ PUBLIC_ROUTERS: tuple[APIRouter, ...] = (
     lab_router,
     insights_router,
     news_router,
+    calendar_router,
 )
 
 
