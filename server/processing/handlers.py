@@ -9,7 +9,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -155,17 +155,25 @@ async def handle_feedback(
 ) -> None:
     raw, plain = await _load(session, encryptor, user_id, raw_item_id)
     entry = FeedbackEntry.model_validate_json(plain)
-    await session.execute(
-        insert(Feedback)
-        .values(
-            user_id=user_id,
-            message_id=entry.notification_id,
-            reaction=entry.event,
-            seconds_to_open=entry.seconds_to_open,
-            given_at=entry.event_date,
-        )
-        .on_conflict_do_nothing(index_elements=["user_id", "message_id", "reaction"])
+    statement = insert(Feedback).values(
+        user_id=user_id,
+        message_id=entry.notification_id,
+        reaction=entry.event,
+        seconds_to_open=entry.seconds_to_open,
+        given_at=entry.event_date,
     )
+    if entry.event in ("useful", "not_useful"):
+        # A rating can change back and forth: the newest time wins, so "the latest rating"
+        # (feed) stays right. Repeating the same entry changes nothing (greatest is stable).
+        statement = statement.on_conflict_do_update(
+            index_elements=["user_id", "message_id", "reaction"],
+            set_={"given_at": func.greatest(Feedback.given_at, statement.excluded.given_at)},
+        )
+    else:
+        statement = statement.on_conflict_do_nothing(
+            index_elements=["user_id", "message_id", "reaction"]
+        )
+    await session.execute(statement)
 
 
 Handler = Callable[..., object]

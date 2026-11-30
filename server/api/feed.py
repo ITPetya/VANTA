@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,7 @@ from server.ingest.uploads import (
     _check_time,
     store_upload,
 )
+from server.processing.feed_detail import CardDetail, build_detail
 from server.processing.feed import (
     CARD_ID_PATTERN,
     MAX_CARDS,
@@ -103,6 +104,23 @@ async def get_feed(
     return FeedResponse(
         cards=page.cards, next_cursor=page.next_cursor, unavailable=page.unavailable
     )
+
+
+@router.get("/cards/{card_id}", response_model=CardDetail)
+async def get_card(
+    card_id: Annotated[str, Path(min_length=1, max_length=100, pattern=CARD_ID_PATTERN)],
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    encryptor: Annotated[Encryptor, Depends(get_upload_encryptor)],
+) -> CardDetail:
+    """Details of one card of the own feed. Other users' items and unknown ones give 404; a
+    malformed id is rejected (422) before anything is read."""
+    detail = await build_detail(
+        session, encryptor, get_settings(), user_id=device.user_id, card_id=card_id
+    )
+    if detail is None:
+        raise HTTPException(status_code=404, detail="not found")
+    return detail
 
 
 @router.post("/events", response_model=UploadResponse)
