@@ -61,8 +61,6 @@ struct NotificationSettingsSection: View {
         }
         .onChange(of: enabled) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: morning) { _, _ in Task { await manager.reschedule() } }
-        .onChange(of: pause) { _, _ in Task { await manager.reschedule() } }
-        .onChange(of: evening) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: quietStart) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: quietEnd) { _, _ in Task { await manager.reschedule() } }
     }
