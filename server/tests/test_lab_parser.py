@@ -24,6 +24,7 @@ from server.processing.lab_parser import (
 from server.tests.lab_samples import (
     EXPECTED_VALUES,
     REPORT_LINES,
+    ocr_data,
     scan_image,
     scan_pdf,
     scan_png,
@@ -128,22 +129,30 @@ def test_text_layer_pdf_is_read_directly(monkeypatch: pytest.MonkeyPatch) -> Non
     def fail(*_args: object, **_kwargs: object) -> str:
         raise AssertionError("text recognition must not run for a PDF with text layer")
 
-    monkeypatch.setattr(pytesseract, "image_to_string", fail)
+    monkeypatch.setattr(pytesseract, "image_to_data", fail)
     report = read_document(text_pdf(), "application/pdf")
     assert report.method == "text_layer"
     assert _values(report) == EXPECTED_VALUES
     assert report.collected_on == date(2026, 3, 14)
+    assert [(p.number, p.method, p.scan_app) for p in report.pages] == [(1, "text_layer", False)]
+
+
+def _fake_ocr(monkeypatch: pytest.MonkeyPatch, pages: list[list[str]]) -> list[tuple[str, str]]:
+    """Stand-in for Tesseract: the n-th call returns the n-th page (the last one repeats)."""
+    calls: list[tuple[str, str]] = []
+
+    def fake(image: Image.Image, lang: str, config: str, timeout: int, output_type: str) -> object:
+        assert image.mode == "L" and image.width >= 1600  # prepared before recognition
+        assert output_type == pytesseract.Output.DICT
+        calls.append((lang, config))
+        return ocr_data(pages[min(len(calls), len(pages)) - 1])
+
+    monkeypatch.setattr(pytesseract, "image_to_data", fake)
+    return calls
 
 
 def test_scanned_pdf_and_photo_use_text_recognition(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple[str, str]] = []
-
-    def fake_ocr(image: Image.Image, lang: str, config: str, timeout: int) -> str:
-        calls.append((lang, config))
-        assert image.mode == "L" and image.width >= 1600  # prepared before recognition
-        return "\n".join(REPORT_LINES)
-
-    monkeypatch.setattr(pytesseract, "image_to_string", fake_ocr)
+    calls = _fake_ocr(monkeypatch, [REPORT_LINES])
     for data, content_type in ((scan_pdf(), "application/pdf"), (scan_png(), "image/png")):
         report = read_document(data, content_type, "deu")
         assert report.method == "ocr"
@@ -155,7 +164,7 @@ def test_missing_tesseract_is_reported_as_unavailable(monkeypatch: pytest.Monkey
     def missing(*_args: object, **_kwargs: object) -> str:
         raise pytesseract.TesseractNotFoundError
 
-    monkeypatch.setattr(pytesseract, "image_to_string", missing)
+    monkeypatch.setattr(pytesseract, "image_to_data", missing)
     with pytest.raises(OcrUnavailableError):
         read_document(scan_png(), "image/png")
 

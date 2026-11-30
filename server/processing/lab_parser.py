@@ -44,7 +44,7 @@ MAX_PAGES = 30
 OCR_TIMEOUT_SECONDS = 90
 OCR_RESOLUTION_DPI = 300
 # A page with fewer characters in its text layer counts as "no text layer" (scan).
-MIN_TEXT_LAYER_CHARS = 40
+MIN_TEXT_LAYER_CHARS = 20
 # A picture covering this share of the page marks a scan (also with an invisible text layer).
 SCAN_IMAGE_SHARE = 0.8
 MAX_LABEL_LENGTH = 80

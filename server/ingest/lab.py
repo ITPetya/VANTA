@@ -1,10 +1,11 @@
 """Lab reports: upload, confirmation and lookup (level 3, everything stays on this server).
 
 Flow: the app uploads a document (PDF, or one or several photos of its pages). The original
-is stored encrypted first (raw item), a job reads it locally (``server/processing/lab.py``) and keeps the recognised
-values as a proposal. Only after the user confirmed (and possibly corrected) the values are
-stored as measurements with source "lab" and the date of the sample. Documents and
-confirmations are identified by an ID from the app, so repeating a request changes nothing.
+is stored encrypted first (raw item), a job reads it locally (``server/processing/lab.py``)
+and keeps the recognised values as a proposal. Only after the user confirmed (and possibly
+corrected) the values are stored as measurements with source "lab" and the date of the
+sample. Documents and confirmations are identified by an ID from the app, so repeating a
+request changes nothing.
 
 Nothing is evaluated here: a value outside the reference range is only marked, as the
 report itself does.

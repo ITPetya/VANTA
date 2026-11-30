@@ -80,3 +80,73 @@ def scan_pdf(lines: list[str] = REPORT_LINES) -> bytes:
     pdf.drawImage(ImageReader(scan_image(lines)), 20, 300, width=550, height=400)
     pdf.save()
     return buffer.getvalue()
+
+
+def ocr_data(lines: list[str]) -> dict[str, list[object]]:
+    """What ``pytesseract.image_to_data`` returns for a page that has these lines (one per row)."""
+    data: dict[str, list[object]] = {
+        k: [] for k in ("text", "left", "top", "width", "height", "conf")
+    }
+    for row, line in enumerate(lines):
+        x = 50
+        for word in line.split():
+            width = 18 * len(word)
+            data["text"].append(word)
+            data["left"].append(x)
+            data["top"].append(40 + 60 * row)
+            data["width"].append(width)
+            data["height"].append(30)
+            data["conf"].append(90)
+            x += width + 18
+    return data
+
+
+def text_pdf_pages(pages: list[list[str]]) -> bytes:
+    """PDF with one text-layer page per list of lines."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf.setFont("Helvetica", 11)
+    for lines in pages:
+        y = 800
+        for line in lines:
+            pdf.drawString(50, y, line)
+            y -= 18
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def two_column_pdf(rows: list[tuple[str, str]]) -> bytes:
+    """Two tables side by side: each row has a left and a right record."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf.setFont("Helvetica", 9)
+    y = 800
+    pdf.drawString(40, y, "Beispiellabor Testhausen - Befund (kuenstliches Testdokument)")
+    y -= 18
+    pdf.drawString(40, y, "Probenentnahme: 14.03.2026")
+    y -= 24
+    for left, right in rows:
+        pdf.drawString(40, y, left)
+        pdf.drawString(320, y, right)
+        y -= 16
+    pdf.save()
+    return buffer.getvalue()
+
+
+def scan_app_pdf(visible_lines: list[str], layer_lines: list[str]) -> bytes:
+    """Page picture (as a scan app makes it) with an invisible text layer on top.
+
+    The layer is drawn in the order of ``layer_lines`` (the caller may scramble or thin it).
+    """
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf.drawImage(ImageReader(scan_image(visible_lines)), 0, 0, width=595, height=842)
+    for index, line in enumerate(layer_lines):
+        text = pdf.beginText(50, 800 - 18 * index)
+        text.setTextRenderMode(3)  # invisible
+        text.setFont("Helvetica", 11)
+        text.textOut(line)
+        pdf.drawText(text)
+    pdf.save()
+    return buffer.getvalue()
