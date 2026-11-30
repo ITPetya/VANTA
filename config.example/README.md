@@ -10,4 +10,9 @@ In `config/` gehören zum Beispiel:
 - Zeitfenster, Push-Budget, Ruhezeiten
 - Registrierte Geräte
 
-Die Vorlagendateien folgen mit Meilenstein M0.
+Vorhandene Vorlagen:
+
+- `sensors.json`: erwartete Frequenz pro Messart (docs/SENSOREN.md)
+- `news.json`: Feed-Liste des News-Connectors (docs/NEWS.md)
+
+Weitere Vorlagen folgen mit den jeweiligen Meilensteinen.

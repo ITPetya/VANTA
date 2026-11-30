@@ -148,3 +148,25 @@ Höchstens 100 IDs (mindestens eine), unbekannte Felder werden mit `422` abgeleh
 ```json
 {"seen_ids": ["<UUID>", "..."]}
 ```
+
+## Nachrichten
+
+Beide Endpunkte verlangen eine gültige Signatur. Die Artikel sind Stufe 1 (nur Überschrift, Anreißer und Link aus dem Feed, nie Volltexte). Die Ereignisse sind Stufe 2 und liegen verschlüsselt. Hintergrund: docs/NEWS.md.
+
+`GET /v1/news?limit=1..100`
+
+`limit` ist optional (Standard 50, höchstens 100), neueste zuerst. Ausgeblendete Artikel fehlen. Unbekannte oder ungültige Werte führen zu `422`.
+
+```json
+{"news": [{"id": "<UUID>", "title": "<max. 500 Zeichen>", "summary": "<Anreißer, max. 2000 Zeichen, oder null>", "link": "<https- oder http-Adresse, max. 2000 Zeichen>", "published_at": "<ISO 8601>", "source": "<max. 100 Zeichen>", "section": "<Rubrik, max. 100 Zeichen, oder null>", "paywall": false, "opened": false}]}
+```
+
+`paywall` ist nur `true`, wenn der Feed den Artikel als Bezahlinhalt kennzeichnet. `opened` ist `true`, wenn der Nutzer den Artikel schon geöffnet hat.
+
+`POST /v1/news/events`
+
+```json
+{"entries": [{"id": "<UUID, von der App vergeben>", "article_id": "<UUID des Artikels>", "event": "shown|opened|dismissed", "event_date": "<ISO 8601 mit Zeitzone>"}]}
+```
+
+Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, falsche Typen oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos und werden bestätigt. Ein Ereignis für einen Artikel, den der Server nicht (mehr) kennt, wird trotzdem gespeichert.

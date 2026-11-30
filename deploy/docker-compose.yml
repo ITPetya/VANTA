@@ -111,6 +111,31 @@ services:
     networks:
       - internal
 
+  # News connector: fetches the RSS feeds every 30 to 60 minutes (docs/NEWS.md). Has no
+  # published port. The feed list is read from config/news.json (template:
+  # config.example/news.json); without it every run reports the missing list.
+  news:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_NEWS_CONFIG_PATH: /run/config/news.json
+    command: ["python", "-m", "server.ingest.news_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+      - ../config:/run/config:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
   # Trend logic: hourly run over the stored measurements (docs/TRENDS.md). Has no published
   # port; new values additionally trigger a run right after their processing.
   trends:

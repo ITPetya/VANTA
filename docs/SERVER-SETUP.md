@@ -277,6 +277,10 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 50 migra
 
 Eigene Entwickler-App anlegen, Zugangsdaten eintragen und einmalig anmelden: siehe [WHOOP.md](WHOOP.md). Der Dienst `whoop` startet mit dem übrigen Stack und holt die Daten stündlich.
 
+### 13c. Nachrichten (optional)
+
+Feed-Liste anlegen (`mkdir -p config && cp config.example/news.json config/news.json`), danach `docker compose ... up -d --build`. Der Dienst `news` holt die Feeds alle 30 Minuten. Details: [NEWS.md](NEWS.md).
+
 ### 13a. Zugang der App über Tailscale
 
 Die App erreicht den Server über Tailscale, nicht über einen öffentlichen Endpunkt. Dafür läuft neben der internen API ein zweiter Dienst `api_public`. Er enthält nur die signierten Endpunkte unter `/v1/...`. Pfade unter `/internal/...` gibt es dort nicht (Antwort 404). Der Dienst wird nur an `VANTA_PUBLIC_BIND_HOST:VANTA_PUBLIC_PORT` veröffentlicht, also an die Tailscale-Adresse aus der `.env`. Ohne diesen Wert startet er nicht.
