@@ -46,6 +46,7 @@ select = ["E", "F", "I", "B", "UP", "S"]
 "server/tests/test_mail.py" = ["S101", "S105", "S106", "S608", "F811"]
 "server/tests/test_calendar.py" = ["S101", "S105", "S106", "S608", "F811"]
 "server/tests/test_news.py" = ["S101", "S105", "S106", "S608", "F811"]
+"server/tests/test_sources.py" = ["S101", "S105", "S106", "S608", "F811", "SLF001", "E501"]
 "server/tests/test_sensors.py" = ["S101", "S105", "S106", "S608", "F811"]
 "server/db/migrations/*" = ["I001"]
 

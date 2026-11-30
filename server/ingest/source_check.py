@@ -12,6 +12,7 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 import httpx
+from pydantic import SecretStr
 
 from server.config import Settings
 from server.ingest import mail, news, untis
@@ -41,10 +42,10 @@ async def _check_mail(config: Settings, source: dict[str, Any], secret: str | No
         key="check",
         name="check",
         host=source["host"],
-        port=source["port"],
+        port=source.get("port", 993),
         user=source["user"],
         folders=source["folders"],
-        password=mail.SecretStr(secret),
+        password=SecretStr(secret),
     )
 
     def run() -> None:

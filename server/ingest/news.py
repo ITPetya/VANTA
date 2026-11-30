@@ -23,7 +23,6 @@ import xml.etree.ElementTree as ET  # noqa: S405 - DOCTYPE and entities are refu
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -111,19 +110,6 @@ class NewsConfig(BaseModel):
         if len(set(keys)) != len(keys):
             raise ValueError("feed keys must be unique")
         return self
-
-
-def load_feeds(path: Path | None) -> list[FeedConfig]:
-    """Enabled feeds from the JSON file. A missing or broken file raises: a connector that
-    silently has nothing to do would hide the mistake (silence is an error)."""
-    if path is None:
-        raise NewsError("VANTA_NEWS_CONFIG_PATH is not set (template: config.example/news.json)")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        config = NewsConfig.model_validate(data)
-    except (OSError, ValueError) as exc:
-        raise NewsError(f"news configuration unusable: {type(exc).__name__}") from exc
-    return [feed for feed in config.feeds if feed.enabled]
 
 
 # --- Parsing -----------------------------------------------------------------------------

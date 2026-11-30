@@ -4,8 +4,9 @@ There are two separate apps, served by two separate listeners (see docs/SERVER-S
 
 * ``internal_app`` only contains ``/internal/...`` and is bound to 127.0.0.1 on the host.
 * ``public_app`` only contains the signed ``/v1/...`` endpoints (plus the one unsigned route
-  ``/whoop/callback``, protected by a signed one-time state, see docs/QUELLEN.md) and is bound to the Tailscale
-  address. Internal paths do not exist there at all, so they cannot be reached by mistake.
+  ``/whoop/callback``, protected by a signed one-time state, see docs/QUELLEN.md) and is bound
+  to the Tailscale address. Internal paths do not exist there at all, so they cannot be
+  reached by mistake.
   Single exception: while ``VANTA_ALLOW_REGISTRATION`` is true, the device registration
   (protected by a one-time code) is offered there too, because the iPhone cannot reach the
   internal listener on 127.0.0.1.

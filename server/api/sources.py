@@ -162,7 +162,7 @@ def _status(item: SourceStatus) -> SourceState:
 def _out(item: SourceStatus) -> SourceOut:
     config = item.config
     return SourceOut(
-        kind=config.kind,  # type: ignore[arg-type]
+        kind=config.kind,
         key=config.source_key,
         name=config.display_name,
         active=config.active,

@@ -7,7 +7,7 @@ of one source or one user never stops the others.
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,8 +16,6 @@ from server.crypto import CryptoError, Encryptor
 from server.ingest.mail import MailAccount
 from server.ingest.news import FeedConfig
 from server.ingest.source_store import active_sources, load_secret
-
-T = TypeVar("T")
 
 
 async def mail_accounts(
@@ -73,7 +71,7 @@ async def news_feeds(session: AsyncSession, *, user_id: int) -> list[FeedConfig]
     return feeds
 
 
-async def for_each_user(
+async def for_each_user[T](
     user_ids: list[int],
     action: Callable[[int], Awaitable[T]],
     logger: logging.Logger,

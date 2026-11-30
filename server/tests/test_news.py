@@ -5,7 +5,6 @@ schema: use an empty throwaway database only. HTTP is replaced by ``httpx.MockTr
 """
 
 import asyncio
-import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -156,12 +155,6 @@ def test_only_web_links_are_accepted(link: str) -> None:
     assert not news.is_http_link(link)
 
 
-def test_config_template_is_valid(tmp_path: Path) -> None:
-    feeds = news.load_feeds(Path("config.example/news.json"))
-    assert len(feeds) >= 5
-    assert all(feed.url.startswith("https://www.faz.net/rss/") for feed in feeds)
-
-
 @pytest.mark.parametrize(
     "data",
     [
@@ -177,39 +170,9 @@ def test_config_template_is_valid(tmp_path: Path) -> None:
         {"feeds": [], "extra": 1},
     ],
 )
-def test_broken_config_is_refused(tmp_path: Path, data: dict[str, Any]) -> None:
-    path = tmp_path / "news.json"
-    path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(news.NewsError):
-        news.load_feeds(path)
-
-
-def test_missing_config_is_an_error(tmp_path: Path) -> None:
-    with pytest.raises(news.NewsError):
-        news.load_feeds(None)
-    with pytest.raises(news.NewsError):
-        news.load_feeds(tmp_path / "missing.json")
-
-
-def test_disabled_feeds_are_skipped(tmp_path: Path) -> None:
-    path = tmp_path / "news.json"
-    path.write_text(
-        json.dumps(
-            {
-                "feeds": [
-                    {"key": "a", "name": "A", "url": "https://x.example.invalid/1"},
-                    {
-                        "key": "b",
-                        "name": "B",
-                        "url": "https://x.example.invalid/2",
-                        "enabled": False,
-                    },
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert [feed.key for feed in news.load_feeds(path)] == ["a"]
+def test_broken_config_is_refused(data: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        news.NewsConfig.model_validate(data)
 
 
 def _event(**changes: Any) -> dict[str, Any]:

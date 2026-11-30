@@ -10,7 +10,8 @@ never deletes, moves, flags or sends anything.
 
 Stored per mail: sender, recipients, subject, date, Message-ID, thread references, text
 (HTML converted to text, length limited). Attachments only as name, type and size, never their
-content. Passwords come from the encrypted source secret, never logged and never part of an error text.
+content. Passwords come from the encrypted source secret, never logged and never part of an
+error text.
 
 Idempotence: a mail is identified by account plus Message-ID (without one: folder, UIDVALIDITY
 and UID), so a repeated retrieval and the same mail in two folders create one raw item.
@@ -20,7 +21,6 @@ import asyncio
 import contextlib
 import hashlib
 import imaplib
-import json
 import logging
 import re
 import ssl
@@ -114,19 +114,6 @@ class MailConfig(BaseModel):
         if len(set(keys)) != len(keys):
             raise ValueError("account keys must be unique")
         return self
-
-
-def load_accounts(path: Path | None) -> list[MailAccount]:
-    """Enabled accounts from the JSON file. A missing or broken file raises: a connector that
-    silently has nothing to do would hide the mistake (silence is an error)."""
-    if path is None:
-        raise MailError("VANTA_MAIL_CONFIG_PATH is not set (template: config.example/mail.json)")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        config = MailConfig.model_validate(data)
-    except (OSError, ValueError) as exc:
-        raise MailError(f"mail configuration unusable: {type(exc).__name__}") from exc
-    return [account for account in config.accounts if account.enabled]
 
 
 def read_password(account: MailAccount) -> str:
