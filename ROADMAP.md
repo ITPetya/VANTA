@@ -306,6 +306,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Mail-Connector (IMAP nur lesend, IONOS und Gmail; Server, siehe docs/MAIL.md; Test mit echten Postfächern steht aus)
 - [x] Mail: Werbung aussortieren (Verschieben in den Ordner `VANTA/Aussortiert`, nie Löschen; eigenes lokales Modell pro Nutzer, Schutzregeln, Probemodus, Fragen im Briefing, Rückgängig; Server, docs/MAIL-SORTIEREN.md, #111; Test mit echten Postfächern steht aus)
 - [x] Mail: Aussortieren in der App (Schalter mit Face ID, Fragen im Briefing und als Feed-Karte, Seite "Aussortiert" mit Zurückholen, Regeln; #112; nicht auf einem Mac gebaut)
+- [x] Mail: älteren Posteingang einmalig aufräumen (Altbestand abrufen in Etappen, nur Posteingang und Gesendet, eigene Kandidatengruppe, keine KI für den Bestand, Gruppen nach Domain mit Bestätigung, Verschieben in Etappen; Server und App, docs/MAIL-SORTIEREN.md, #116; App nicht auf einem Mac gebaut, Test mit echten Postfächern steht aus)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
 - [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
 - [ ] Wichtig-Liste für Personen und Absender

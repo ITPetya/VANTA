@@ -196,6 +196,19 @@ class Settings(BaseSettings):
     # Only mails of the inbox from the last days are looked at.
     mail_sort_candidate_days: int = Field(default=14, ge=1, le=90)
 
+    # One-time tidy-up of the older inbox (see docs/MAIL-SORTIEREN.md, "Älteren Posteingang
+    # aufräumen"). Default of the window in days (the user may choose up to three years) ...
+    mail_cleanup_default_days: int = Field(default=365, ge=1, le=1095)
+    # ... mails read per stage (a stage runs with every retrieval run) ...
+    mail_cleanup_per_run: int = Field(default=500, ge=1, le=5000)
+    # ... mails moved per stage after the user confirmed a group ...
+    mail_cleanup_move_batch: int = Field(default=100, ge=1, le=1000)
+    # ... and the language model for unsure mails only: lowest confidence that is worth a call,
+    # mails per call, mails per 24 hours (0 switches the model off for the tidy-up).
+    mail_cleanup_ai_min_confidence: int = Field(default=30, ge=1, le=99)
+    mail_cleanup_ai_batch: int = Field(default=10, ge=1, le=50)
+    mail_cleanup_ai_daily_limit: int = Field(default=50, ge=0, le=1000)
+
     # Optional override of the dump command (e.g. "docker compose ... exec -T db pg_dump ...").
     vanta_backup_dump_command: str = ""
     # Uptime Kuma push URLs (secret tokens inside). Empty means no push for that source.

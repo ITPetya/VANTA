@@ -16,6 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from server.crypto import Encryptor
 from server.db.models import (
     DataSource,
+    MailCleanupFolder,
+    MailCleanupGroup,
+    MailCleanupItem,
+    MailCleanupJob,
     MailFolderState,
     MailMessage,
     NewsArticle,
@@ -281,6 +285,11 @@ async def _purge_data(session: AsyncSession, row: SourceConfig) -> None:
                 MailFolderState.user_id == user_id, MailFolderState.account_key == row.source_key
             )
         )
+        # Tidy-up of the older inbox: items before groups (foreign key).
+        for table in (MailCleanupItem, MailCleanupGroup, MailCleanupFolder, MailCleanupJob):
+            await session.execute(
+                delete(table).where(table.user_id == user_id, table.account_key == row.source_key)
+            )
     elif row.kind == "rss":
         feed_keys = [feed["key"] for feed in row.settings.get("feeds", [])]
         # Articles of feeds that were removed from the list earlier stay (no key to find

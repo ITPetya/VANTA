@@ -41,7 +41,7 @@ from sqlalchemy.orm import Mapped
 
 from server.config import Settings
 from server.crypto import Encryptor
-from server.db.models import ItemAnalysis, MailMessage, NewsArticle, RawItem
+from server.db.models import ItemAnalysis, MailCleanupItem, MailMessage, NewsArticle, RawItem
 from server.ingest.mail import MailRecord
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
@@ -256,8 +256,12 @@ async def mail_candidates(
     depth: Depth,
     limit: int,
     since: datetime | None = None,
+    ids: Sequence[uuid.UUID] | None = None,
 ) -> list[Candidate]:
-    """Mails without a result of this depth (a ``full`` result covers ``quick`` as well)."""
+    """Mails without a result of this depth (a ``full`` result covers ``quick`` as well).
+
+    Mails of the one-time tidy-up of the older inbox are left out (they would use up the
+    quota of the model by the thousand); the tidy-up asks for single mails by ``ids``."""
     depths = ("quick", "full") if depth == "quick" else ("full",)
     query = (
         select(MailMessage, RawItem)
@@ -273,6 +277,15 @@ async def mail_candidates(
         .order_by(MailMessage.created_at.desc(), MailMessage.id)
         .limit(limit)
     )
+    if ids is None:
+        query = query.where(
+            ~exists().where(
+                MailCleanupItem.user_id == MailMessage.user_id,
+                MailCleanupItem.mail_id == MailMessage.id,
+            )
+        )
+    else:
+        query = query.where(MailMessage.id.in_(list(ids)))
     if since is not None:
         query = query.where(MailMessage.created_at >= since)
     chars = settings.vanta_classify_urgent_chars if depth == "quick" else None
@@ -584,6 +597,31 @@ async def _process(
         if result.unavailable_until is not None:
             break
     return result
+
+
+async def analyse_selected(
+    candidates: list[Candidate],
+    *,
+    factory: async_sessionmaker[AsyncSession],
+    encryptor: Encryptor,
+    user_id: int,
+    settings: Settings,
+    runner: Runner = run_cli,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> PassResult:
+    """Full analysis of exactly these candidates in one batch call (at most
+    ``vanta_classify_batch_size`` of them go to the model, obvious newsletters are decided by
+    rules alone). Used by the tidy-up of the older inbox, which has its own daily limit."""
+    return await _process(
+        candidates,
+        "full",
+        factory=factory,
+        encryptor=encryptor,
+        user_id=user_id,
+        settings=settings.model_copy(update={"vanta_classify_max_calls": 1}),
+        runner=runner,
+        now=now,
+    )
 
 
 async def _count_remaining(

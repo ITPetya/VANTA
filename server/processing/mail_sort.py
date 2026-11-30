@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from server.config import Settings
 from server.crypto import Encryptor
 from server.db.models import (
+    MailCleanupItem,
     MailMessage,
     MailSortLabel,
     MailSortLog,
@@ -612,6 +613,10 @@ async def _evaluate(
     decided_question = exists().where(
         MailSortQuestion.user_id == MailMessage.user_id, MailSortQuestion.mail_id == MailMessage.id
     )
+    # The older inbox (one-time tidy-up) is its own candidate group: never decided here.
+    in_cleanup = exists().where(
+        MailCleanupItem.user_id == MailMessage.user_id, MailCleanupItem.mail_id == MailMessage.id
+    )
     rows = (
         await session.execute(
             select(MailMessage, RawItem)
@@ -623,6 +628,7 @@ async def _evaluate(
                 MailMessage.user_id == user_id,
                 MailMessage.account_key == account.key,
                 func.upper(MailMessage.folder) == INBOX,
+                ~in_cleanup,
                 MailMessage.created_at >= now - timedelta(days=settings.mail_sort_candidate_days),
                 RawItem.sensitivity < 3,
                 ~decided_log,
@@ -757,6 +763,90 @@ async def _answered_moves(
     return moves
 
 
+async def _cleanup_moves(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    settings: Settings,
+    *,
+    user_id: int,
+    account_key: str,
+    now: datetime,
+) -> list[Move]:
+    """Old mails the user confirmed in a group ("sort out") that are not moved yet, at most
+    ``mail_cleanup_move_batch`` per run. The protections are checked once more: the user may
+    have written to the sender since the question. A protected mail is dropped from the
+    tidy-up (``skipped``), it is never moved against a protection."""
+    rows = (
+        await session.execute(
+            select(MailCleanupItem, MailMessage, RawItem)
+            .join(
+                MailMessage,
+                and_(
+                    MailMessage.user_id == MailCleanupItem.user_id,
+                    MailMessage.id == MailCleanupItem.mail_id,
+                ),
+            )
+            .join(
+                RawItem,
+                and_(RawItem.user_id == MailMessage.user_id, RawItem.id == MailMessage.raw_item_id),
+            )
+            .where(
+                MailCleanupItem.user_id == user_id,
+                MailCleanupItem.account_key == account_key,
+                MailCleanupItem.status == "sort",
+                ~exists().where(
+                    MailSortLog.user_id == MailCleanupItem.user_id,
+                    MailSortLog.mail_id == MailCleanupItem.mail_id,
+                ),
+            )
+            .order_by(MailCleanupItem.created_at, MailCleanupItem.mail_id)
+            .limit(settings.mail_cleanup_move_batch)
+        )
+    ).all()
+    if not rows:
+        return []
+    analyses = await load_analyses(
+        session, encryptor, user_id=user_id, item_type="mail", ids=[m.id for _, m, _ in rows]
+    )
+    rules = [stored.rule for stored in await load_rules(session, encryptor, user_id=user_id)]
+    sent = await load_sent_index(session, encryptor, settings, user_id=user_id)
+    moves: list[Move] = []
+    for item, message, raw in rows:
+        record = _record(encryptor, user_id, raw)
+        analysis = analyses.get(message.id)
+        verdict = rule_verdict(rules, extract_features(record, analysis).address)
+        if (
+            record.unreadable
+            or record.message_id is None
+            or not MailMover.searchable(record.message_id)
+            or message.folder.upper() != INBOX
+            or protection_reason(
+                record,
+                analysis,
+                verdict=verdict,
+                sent=sent,
+                received_at=now,
+                now=now,
+                min_age=timedelta(0),
+            )
+        ):
+            item.status = "skipped"
+            continue
+        moves.append(
+            Move(
+                message.id,
+                message.uid_validity,
+                message.uid,
+                record.message_id,
+                _cut(record.sender or "", 300),
+                _cut(record.subject, 500),
+                item.confidence,
+                "answer",
+            )
+        )
+    return moves
+
+
 async def _log_rows(
     session: AsyncSession, *, user_id: int, account_key: str, status: str
 ) -> list[MailSortLog]:
@@ -853,6 +943,9 @@ async def sort_account(
                 budget = max(0, account.sort_daily_limit - used)
                 moves = await _answered_moves(
                     session, encryptor, user_id=user_id, account_key=account.key
+                )
+                moves += await _cleanup_moves(
+                    session, encryptor, settings, user_id=user_id, account_key=account.key, now=now
                 )
                 if evaluate:
                     await _expire_questions(session, user_id=user_id, now=now)
@@ -1039,6 +1132,15 @@ async def _move_all(
                     )
                 )
                 if move.reason == "answer":
+                    await session.execute(
+                        update(MailCleanupItem)
+                        .where(
+                            MailCleanupItem.user_id == user_id,
+                            MailCleanupItem.mail_id == move.mail_id,
+                            MailCleanupItem.status == "sort",
+                        )
+                        .values(status="skipped")
+                    )
                     await session.execute(
                         update(MailSortQuestion)
                         .where(
