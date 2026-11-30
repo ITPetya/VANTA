@@ -53,6 +53,11 @@ _SOURCES = {
     # LLM access (server/processing/llm.py): no fixed schedule, callers come with the
     # connectors of later milestones. Reports only error classes, never content.
     "llm": (30 * 24 * 3600, 2),
+    # News connector (server/ingest/news.py): raw entries of all feeds, level 1. Every feed
+    # additionally reports under its own key ``news.<feed>`` (see ``ensure_source``).
+    "news": (3600, 1),
+    # Interactions with news articles from the app (shown, opened, dismissed), level 2.
+    "app_news": (7 * 24 * 3600, 2),
 }
 
 HealthMetric = Literal[
@@ -271,9 +276,19 @@ def _occurred_at(entry: HealthEntry | FeedbackEntry | DailyEntry) -> datetime:
     return entry.start if isinstance(entry, HealthEntry) else entry.event_date
 
 
-async def ensure_source(session: AsyncSession, *, user_id: int, source_key: str) -> int:
-    """Id of the user's data source; created on first use (idempotent)."""
-    interval, sensitivity = _SOURCES[source_key]
+async def ensure_source(
+    session: AsyncSession,
+    *,
+    user_id: int,
+    source_key: str,
+    spec: tuple[int, int] | None = None,
+) -> int:
+    """Id of the user's data source; created on first use (idempotent).
+
+    ``spec`` (expected interval in seconds, sensitivity) is for sources that are not in the
+    fixed list, like the feeds of the news connector (their keys come from the configuration).
+    """
+    interval, sensitivity = spec if spec is not None else _SOURCES[source_key]
     await session.execute(
         insert(DataSource)
         .values(

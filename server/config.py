@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     # How far back the very first sync reaches, in days.
     whoop_initial_days: int = Field(default=30, ge=1, le=365)
 
+    # News connector (see docs/NEWS.md). JSON file with the feed list (template:
+    # config.example/news.json); without it the connector has nothing to fetch.
+    vanta_news_config_path: Path | None = None
+    # Seconds between two retrievals of all feeds (30 to 60 minutes).
+    news_fetch_interval_seconds: int = Field(default=1800, ge=600, le=3600)
+    # Articles without interaction (opened or dismissed) are deleted after this many days.
+    news_retention_days: int = Field(default=30, ge=1, le=3650)
+
     # Local text recognition for lab reports (Tesseract language pack, see docs/LABOR.md).
     vanta_ocr_language: str = Field(default="deu", pattern=r"^[a-z_]{3,20}(\+[a-z_]{3,20})*$")
 

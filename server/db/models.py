@@ -427,3 +427,76 @@ class Insight(Base):
     seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Sensor findings: set when values arrive again (the finding is done).
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+NEWS_EVENTS = ("shown", "opened", "dismissed")
+
+
+class NewsArticle(Base):
+    """News article from an RSS feed (level 1): metadata only, never the full text.
+
+    ``link_key`` is the identity (SHA-256 of the normalized link, or of the GUID if the entry
+    has no link), so the same article from two feeds or a repeated retrieval exists once.
+    """
+
+    __tablename__ = "news_articles"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        UniqueConstraint("user_id", "link_key"),
+        Index("ix_news_articles_published", "user_id", "published_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    link_key: Mapped[bytes] = mapped_column(LargeBinary)
+    feed_key: Mapped[str] = mapped_column(String(40))
+    source_name: Mapped[str] = mapped_column(String(100))
+    section: Mapped[str | None] = mapped_column(String(100))
+    title: Mapped[str] = mapped_column(String(500))
+    summary: Mapped[str | None] = mapped_column(String(2000))
+    link: Mapped[str] = mapped_column(String(2000))
+    # Publication time from the feed; the time of retrieval if the feed gives none.
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Marked as paid content in the feed (e.g. FAZ+), if recognizable.
+    paywall: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    raw_item_id: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class NewsEvent(Base):
+    """Interaction of the user with an article (shown, opened, dismissed), sent by the app.
+
+    ``article_id`` has no foreign key on purpose: the history of interactions outlives the
+    article (retention) and an event may arrive for an article that is already gone.
+    """
+
+    __tablename__ = "news_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event IN ('shown', 'opened', 'dismissed')",
+            name="event_known",
+        ),
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        Index("ix_news_events_article", "user_id", "article_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    # ID assigned by the app, makes a repeated upload harmless.
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    article_id: Mapped[UUID] = mapped_column(Uuid)
+    event: Mapped[str] = mapped_column(String(16))
+    event_date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    raw_item_id: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class NewsFeedState(Base):
+    """ETag and Last-Modified of a feed, so the next retrieval can ask politely."""
+
+    __tablename__ = "news_feed_state"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    feed_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    etag: Mapped[str | None] = mapped_column(String(500))
+    last_modified: Mapped[str | None] = mapped_column(String(100))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
