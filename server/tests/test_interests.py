@@ -213,6 +213,7 @@ class Nightly:
     def __init__(self, rig: Rig) -> None:
         self.rig = rig
         self.now = datetime.now(UTC).replace(microsecond=0)
+        self.device: int | None = None
 
     def mail(self, topics: list[str], *, folder: str = "INBOX", promotional: bool = False) -> str:
         from server.tests.test_mail import make_mail
@@ -232,8 +233,9 @@ class Nightly:
         self.rig.full(model, self.now)
 
     def news_event(self, article_id: str, event: str, days_ago: float = 1) -> None:
-        device = self.rig.env.register() if not hasattr(self, "device") else self.device
-        self.device = device
+        if self.device is None:
+            self.device = self.rig.env.register()
+        device = self.device
         body = {
             "entries": [
                 {
