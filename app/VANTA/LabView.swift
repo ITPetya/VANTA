@@ -15,12 +15,45 @@ struct LabDraftRow: Identifiable {
     var note: String?
 }
 
+enum LabDecision {
+    case adopt, assign, discard
+}
+
+/// A line that was not recognised. It is never dropped silently: the user decides.
+struct LabDraftUnknown: Identifiable {
+    let id = UUID()
+    let text: String
+    let label: String
+    let page: Int
+    let suggestedKey: String
+    let qualifier: Bool
+    var valueText: String
+    var unit: String
+    var lowText: String
+    var highText: String
+    var decision: LabDecision?
+    /// Own name if adopted.
+    var ownLabel: String
+    /// Parameter key if assigned to a known parameter.
+    var assigned: String?
+}
+
+/// How the document was read (shown in the review).
+struct LabReadInfo {
+    var method: String
+    var pages: [LabProposedPage]
+    var pagesTotal: Int
+    var truncated: Bool
+}
+
 /// Values of a document that still wait for the user's confirmation.
 struct LabDraft: Identifiable {
     /// Document ID (or the ID of a manual entry). Kept for retries: repeating changes nothing.
     let id: UUID
     var collectedOn: Date
     var rows: [LabDraftRow]
+    var unknowns: [LabDraftUnknown] = []
+    var info: LabReadInfo?
     var message: String?
 }
 
@@ -73,15 +106,16 @@ final class LabViewModel: ObservableObject {
         }
     }
 
-    /// Uploads a PDF or photo and waits for the local reading on the server.
-    func upload(data: Data, contentType: String) async {
+    /// Uploads a PDF or one or several photos (pages in order) and waits for the local reading
+    /// on the server.
+    func upload(pages: [Data], contentType: String) async {
         busy = true
         error = nil
         defer { busy = false; progress = nil }
         let id = UUID()
         do {
             progress = "Wird hochgeladen"
-            var state = try await client.uploadLabDocument(id: id, data: data, contentType: contentType)
+            var state = try await client.uploadLabDocument(id: id, pages: pages, contentType: contentType)
             progress = "Wird auf dem Server ausgelesen"
             var polls = 0
             while state.status == "pending" && polls < 90 {
@@ -89,13 +123,27 @@ final class LabViewModel: ObservableObject {
                 state = try await client.labDocument(id: id)
                 polls += 1
             }
-            if state.status == "parsed", let proposal = state.proposal, !proposal.values.isEmpty {
+            if state.status == "parsed", let proposal = state.proposal,
+               !proposal.values.isEmpty || !proposal.unrecognized.isEmpty {
+                var notes: [String] = []
+                if proposal.collectedOn == nil {
+                    notes.append("Das Abnahmedatum wurde nicht erkannt. Bitte eintragen.")
+                }
+                if proposal.truncated {
+                    notes.append("Nicht alle Zeilen passen in die Vorschau. Fehlende Werte bitte von Hand ergänzen.")
+                }
+                if proposal.pagesTotal > proposal.pages.count {
+                    notes.append("Das Dokument hat \(proposal.pagesTotal) Seiten, gelesen wurden \(proposal.pages.count). Die übrigen bitte als eigenes Dokument hochladen.")
+                }
                 draft = LabDraft(
                     id: id,
                     collectedOn: LabDate.date(proposal.collectedOn) ?? Date(),
                     rows: proposal.values.map(row),
-                    message: proposal.collectedOn == nil
-                        ? "Das Abnahmedatum wurde nicht erkannt. Bitte eintragen." : nil)
+                    unknowns: proposal.unrecognized.map(unknown),
+                    info: LabReadInfo(
+                        method: proposal.method, pages: proposal.pages,
+                        pagesTotal: proposal.pagesTotal, truncated: proposal.truncated),
+                    message: notes.isEmpty ? nil : notes.joined(separator: "\n"))
             } else {
                 // Fallback: manual entry for the same document ID.
                 let reason = state.status == "pending"
@@ -113,6 +161,15 @@ final class LabViewModel: ObservableObject {
         draft = LabDraft(id: UUID(), collectedOn: Date(), rows: [], message: nil)
     }
 
+    private func unknown(_ value: LabUnrecognized) -> LabDraftUnknown {
+        LabDraftUnknown(
+            text: value.text, label: value.label, page: value.page, suggestedKey: value.suggestedKey,
+            qualifier: value.qualifier,
+            valueText: LabNumber.text(value.value), unit: value.unit,
+            lowText: LabNumber.text(value.referenceLow), highText: LabNumber.text(value.referenceHigh),
+            decision: nil, ownLabel: value.label, assigned: nil)
+    }
+
     private func row(_ value: LabProposedValue) -> LabDraftRow {
         LabDraftRow(
             parameter: value.parameter, label: value.label,
@@ -126,28 +183,83 @@ final class LabViewModel: ObservableObject {
                     unit: parameter.unit, lowText: "", highText: "", uncertain: false, note: nil)
     }
 
+    private func entry(
+        parameter: String, valueText: String, unit: String, lowText: String, highText: String,
+        label: String
+    ) -> (entry: [String: Any]?, problem: String?) {
+        guard let value = LabNumber.parse(valueText), value >= 0 else {
+            return (nil, "Der Wert von \(label) ist keine gültige Zahl.")
+        }
+        var entry: [String: Any] = ["parameter": parameter, "value": value, "unit": unit]
+        if !lowText.isEmpty {
+            guard let low = LabNumber.parse(lowText) else { return (nil, "Referenz von \(label) ungültig.") }
+            entry["reference_low"] = low
+        }
+        if !highText.isEmpty {
+            guard let high = LabNumber.parse(highText) else { return (nil, "Referenz von \(label) ungültig.") }
+            entry["reference_high"] = high
+        }
+        return (entry, nil)
+    }
+
     /// Returns an error text if the input is not valid, otherwise stores on the server.
     func confirm(_ draft: LabDraft) async -> String? {
         var values: [[String: Any]] = []
+        var remember: [[String: Any]] = []
+        var used = Set<String>()
         for row in draft.rows {
-            guard let value = LabNumber.parse(row.valueText), value >= 0 else {
-                return "Der Wert von \(row.label) ist keine gültige Zahl."
+            let result = entry(
+                parameter: row.parameter, valueText: row.valueText, unit: row.unit,
+                lowText: row.lowText, highText: row.highText, label: row.label)
+            if let problem = result.problem { return problem }
+            if let entry = result.entry { values.append(entry) }
+            used.insert(row.parameter)
+        }
+        let open = draft.unknowns.filter { $0.decision == nil }
+        if !open.isEmpty {
+            return "Noch \(open.count) nicht erkannte Werte sind offen: übernehmen, zuordnen oder verwerfen."
+        }
+        for unknown in draft.unknowns {
+            switch unknown.decision {
+            case .adopt:
+                let name = unknown.ownLabel.trimmingCharacters(in: .whitespaces)
+                if name.isEmpty { return "Bitte für \(unknown.label) eine Bezeichnung eintragen." }
+                guard !unknown.unit.trimmingCharacters(in: .whitespaces).isEmpty else {
+                    return "Bitte für \(unknown.label) eine Einheit eintragen."
+                }
+                let result = entry(
+                    parameter: unknown.suggestedKey, valueText: unknown.valueText, unit: unknown.unit,
+                    lowText: unknown.lowText, highText: unknown.highText, label: name)
+                if let problem = result.problem { return problem }
+                guard var entry = result.entry else { continue }
+                entry["label"] = name
+                if !used.insert(unknown.suggestedKey).inserted {
+                    return "\(name) kommt doppelt vor. Bitte eine Bezeichnung ändern oder einen Wert verwerfen."
+                }
+                values.append(entry)
+                remember.append(["text": unknown.label, "parameter": unknown.suggestedKey])
+            case .assign:
+                guard let key = unknown.assigned else {
+                    return "Bitte für \(unknown.label) einen Parameter wählen."
+                }
+                let result = entry(
+                    parameter: key, valueText: unknown.valueText, unit: unknown.unit,
+                    lowText: unknown.lowText, highText: unknown.highText, label: unknown.label)
+                if let problem = result.problem { return problem }
+                if !used.insert(key).inserted {
+                    return "\(unknown.label): Dieser Parameter ist schon in der Liste. Bitte verwerfen oder anders zuordnen."
+                }
+                if let entry = result.entry { values.append(entry) }
+                remember.append(["text": unknown.label, "parameter": key])
+            case .discard, nil:
+                break
             }
-            var entry: [String: Any] = ["parameter": row.parameter, "value": value, "unit": row.unit]
-            if !row.lowText.isEmpty {
-                guard let low = LabNumber.parse(row.lowText) else { return "Referenz von \(row.label) ungültig." }
-                entry["reference_low"] = low
-            }
-            if !row.highText.isEmpty {
-                guard let high = LabNumber.parse(row.highText) else { return "Referenz von \(row.label) ungültig." }
-                entry["reference_high"] = high
-            }
-            values.append(entry)
         }
         guard !values.isEmpty else { return "Mindestens ein Wert ist nötig." }
         do {
             try await client.confirmLab(
-                documentID: draft.id, collectedOn: LabDate.string(draft.collectedOn), values: values)
+                documentID: draft.id, collectedOn: LabDate.string(draft.collectedOn),
+                values: values, remember: remember)
             self.draft = nil
             await load()
             return nil
@@ -160,7 +272,9 @@ final class LabViewModel: ObservableObject {
 struct LabView: View {
     @StateObject private var model = LabViewModel()
     @State private var pickingFile = false
-    @State private var photo: PhotosPickerItem?
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var capturedPages: [Data] = []
+    @State private var takingPhoto = false
 
     private struct Group: Identifiable {
         let parameter: String
@@ -182,8 +296,22 @@ struct LabView: View {
         List {
             Section {
                 Button("PDF aus Dateien wählen", systemImage: "doc") { pickingFile = true }
-                PhotosPicker(selection: $photo, matching: .images) {
-                    Label("Foto wählen", systemImage: "photo")
+                PhotosPicker(selection: $photos, maxSelectionCount: 30, selectionBehavior: .ordered, matching: .images) {
+                    Label("Fotos wählen (mehrere Seiten möglich)", systemImage: "photo.on.rectangle")
+                }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button(capturedPages.isEmpty ? "Seiten aufnehmen" : "Weitere Seite aufnehmen",
+                           systemImage: "camera") { takingPhoto = true }
+                    if !capturedPages.isEmpty {
+                        Button("\(capturedPages.count) aufgenommene Seiten auslesen", systemImage: "text.viewfinder") {
+                            let pages = capturedPages
+                            capturedPages = []
+                            Task { await model.upload(pages: pages, contentType: "image/jpeg") }
+                        }
+                        Button("Aufnahmen verwerfen", systemImage: "trash", role: .destructive) {
+                            capturedPages = []
+                        }
+                    }
                 }
                 Button("Werte von Hand eintragen", systemImage: "square.and.pencil") {
                     model.startManualEntry()
@@ -200,7 +328,7 @@ struct LabView: View {
             } header: {
                 Text("Neues Blutbild")
             } footer: {
-                Text("Das Dokument geht nur an deinen eigenen Server und wird dort lokal ausgelesen. Gespeichert wird erst, was du bestätigst.")
+                Text("Mehrere Seiten werden als ein Dokument gelesen (Reihenfolge der Auswahl bzw. Aufnahme). Das Dokument geht nur an deinen eigenen Server und wird dort lokal ausgelesen. Gespeichert wird erst, was du bestätigst.")
             }
             Section("Werte über die Jahre") {
                 if grouped.isEmpty {
@@ -238,20 +366,34 @@ struct LabView: View {
                 model.error = "Die Datei ist größer als 8 MB."
                 return
             }
-            Task { await model.upload(data: data, contentType: "application/pdf") }
+            Task { await model.upload(pages: [data], contentType: "application/pdf") }
         }
-        .onChange(of: photo) { _, item in
-            guard let item else { return }
+        .onChange(of: photos) { _, items in
+            guard !items.isEmpty else { return }
             Task {
-                defer { photo = nil }
-                guard let raw = try? await item.loadTransferable(type: Data.self),
-                      let jpeg = LabImage.jpegData(from: raw)
-                else {
-                    model.error = "Das Foto konnte nicht gelesen werden."
-                    return
+                defer { photos = [] }
+                var pages: [Data] = []
+                for item in items {
+                    guard let raw = try? await item.loadTransferable(type: Data.self),
+                          let jpeg = LabImage.jpegData(from: raw, limit: LabImage.perPhotoLimit(count: items.count))
+                    else {
+                        model.error = "Ein Foto konnte nicht gelesen werden."
+                        return
+                    }
+                    pages.append(jpeg)
                 }
-                await model.upload(data: jpeg, contentType: "image/jpeg")
+                await model.upload(pages: pages, contentType: "image/jpeg")
             }
+        }
+        .fullScreenCover(isPresented: $takingPhoto) {
+            CameraPicker { image in
+                // Each shot is reduced for the share of a document of up to 30 pages.
+                if let image, let jpeg = LabImage.jpegData(from: image, limit: LabImage.perPhotoLimit(count: max(capturedPages.count + 1, 8))) {
+                    capturedPages.append(jpeg)
+                }
+                takingPhoto = false
+            }
+            .ignoresSafeArea()
         }
         .sheet(item: $model.draft) { draft in
             LabReviewView(model: model, draft: draft)
@@ -275,6 +417,90 @@ struct LabReviewView: View {
         "no_reference": "Kein Referenzbereich erkannt",
     ]
 
+    private struct ParameterGroup: Identifiable {
+        let name: String
+        let items: [LabParameter]
+        var id: String { name }
+    }
+
+    private var groupedParameters: [ParameterGroup] {
+        let groups = Dictionary(grouping: model.parameters) { ($0.group ?? "").isEmpty ? "Eigene" : ($0.group ?? "") }
+        var order: [String] = []
+        for p in model.parameters {
+            let name = (p.group ?? "").isEmpty ? "Eigene" : (p.group ?? "")
+            if !order.contains(name) { order.append(name) }
+        }
+        return order.map { ParameterGroup(name: $0, items: groups[$0] ?? []) }
+    }
+
+    private static let ways = ["text_layer": "Textebene", "ocr": "Texterkennung"]
+
+    @ViewBuilder
+    private func readInfo(_ info: LabReadInfo) -> some View {
+        let read = info.pages.count
+        let total = max(info.pagesTotal, read)
+        let recognized = info.pages.reduce(0) { $0 + $1.recognized }
+        let unrecognized = info.pages.reduce(0) { $0 + $1.unrecognized }
+        Text("Seiten gelesen: \(read) von \(total)")
+        Text("Erkannte Werte: \(recognized), nicht erkannte Zeilen: \(unrecognized)")
+        ForEach(info.pages) { page in
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Seite \(page.number): \(Self.ways[page.method] ?? page.method)")
+                    .font(.subheadline)
+                Text("\(page.lines) Zeilen, \(page.recognized) erkannt, \(page.unrecognized) nicht erkannt")
+                    .font(.caption).foregroundStyle(.secondary)
+                if page.scanApp {
+                    Text("Scan mit Textebene: beide Wege gerechnet, der mit mehr Werten gilt")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func unknownRow(_ unknown: Binding<LabDraftUnknown>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(unknown.wrappedValue.label).font(.headline)
+            Text("Seite \(unknown.wrappedValue.page): \(unknown.wrappedValue.text)")
+                .font(.caption.monospaced()).foregroundStyle(.secondary)
+            HStack {
+                TextField("Wert", text: unknown.valueText).keyboardType(.decimalPad)
+                TextField("Einheit", text: unknown.unit)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            }
+            HStack {
+                TextField("Referenz von", text: unknown.lowText).keyboardType(.decimalPad)
+                TextField("bis", text: unknown.highText).keyboardType(.decimalPad)
+            }
+            .font(.footnote)
+            HStack {
+                decisionButton("Übernehmen", .adopt, unknown)
+                decisionButton("Zuordnen", .assign, unknown)
+                decisionButton("Verwerfen", .discard, unknown)
+            }
+            switch unknown.wrappedValue.decision {
+            case .adopt:
+                TextField("Eigene Bezeichnung", text: unknown.ownLabel)
+            case .assign:
+                Picker("Parameter", selection: unknown.assigned) {
+                    Text("Wählen").tag(String?.none)
+                    ForEach(model.parameters) { p in Text(p.label).tag(Optional(p.parameter)) }
+                }
+            case .discard, nil:
+                EmptyView()
+            }
+        }
+    }
+
+    private func decisionButton(_ title: String, _ decision: LabDecision, _ unknown: Binding<LabDraftUnknown>) -> some View {
+        Button(title) { unknown.wrappedValue.decision = decision }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(unknown.wrappedValue.decision == decision ? Color.accentColor.opacity(0.25) : Color.gray.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .font(.footnote)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -285,6 +511,11 @@ struct LabReviewView: View {
                     DatePicker("Abnahmedatum", selection: $draft.collectedOn, in: ...Date(), displayedComponents: .date)
                 } footer: {
                     Text("Bitte jeden Wert mit dem Befund vergleichen. Markierte Werte hat die Erkennung als unsicher eingestuft.")
+                }
+                if let info = draft.info, !info.pages.isEmpty {
+                    Section {
+                        DisclosureGroup("Wie gelesen") { readInfo(info) }
+                    }
                 }
                 Section("Werte") {
                     ForEach($draft.rows) { $row in
@@ -312,9 +543,22 @@ struct LabReviewView: View {
                     }
                     .onDelete { draft.rows.remove(atOffsets: $0) }
                     Menu("Wert hinzufügen", systemImage: "plus") {
-                        ForEach(model.parameters.filter { p in !draft.rows.contains { $0.parameter == p.parameter } }) { p in
-                            Button(p.label) { draft.rows.append(model.newRow(for: p)) }
+                        ForEach(groupedParameters) { group in
+                            Menu(group.name) {
+                                ForEach(group.items.filter { p in !draft.rows.contains { $0.parameter == p.parameter } }) { p in
+                                    Button(p.label) { draft.rows.append(model.newRow(for: p)) }
+                                }
+                            }
                         }
+                    }
+                }
+                if !draft.unknowns.isEmpty {
+                    Section {
+                        ForEach($draft.unknowns) { $unknown in unknownRow($unknown) }
+                    } header: {
+                        Text("Nicht erkannte Werte (\(draft.unknowns.count))")
+                    } footer: {
+                        Text("Diese Zeilen sehen aus wie ein Messwert, passen aber zu keinem bekannten Parameter. Übernehmen (eigene Bezeichnung), einem bekannten Parameter zuordnen oder verwerfen. Deine Wahl wird gemerkt und beim nächsten Befund automatisch angewendet.")
                     }
                 }
                 if let problem {
@@ -370,5 +614,39 @@ struct LabHistoryView: View {
         }
         .navigationTitle(label)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+/// Camera for one page per shot. The caller collects the pages of one report.
+struct CameraPicker: UIViewControllerRepresentable {
+    /// The shot as image data (JPEG), or nil if cancelled.
+    let onFinish: (Data?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onFinish: (Data?) -> Void
+
+        init(onFinish: @escaping (Data?) -> Void) { self.onFinish = onFinish }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            let image = info[.originalImage] as? UIImage
+            onFinish(image?.jpegData(compressionQuality: 0.9))
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onFinish(nil) }
     }
 }

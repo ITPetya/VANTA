@@ -17,10 +17,63 @@ struct LabProposedValue: Decodable, Identifiable {
     var id: String { parameter }
 }
 
+/// A line shaped like "name, number, unit" without a known parameter. The user adopts it
+/// (own name), assigns it to a known parameter or discards it. Nothing is dropped silently.
+struct LabUnrecognized: Decodable, Identifiable {
+    /// The line as read, for comparison with the report.
+    let text: String
+    let label: String
+    let value: Double
+    let unit: String
+    let referenceLow: Double?
+    let referenceHigh: Double?
+    /// The value was written with < or >.
+    let qualifier: Bool
+    let page: Int
+    /// Key under which the value is stored if adopted with an own name.
+    let suggestedKey: String
+    var id: String { "\(page)-\(text)" }
+}
+
+/// What happened to one page: which way was used and how many lines became values.
+struct LabProposedPage: Decodable, Identifiable {
+    let number: Int
+    /// "text_layer" or "ocr"
+    let method: String
+    let lines: Int
+    let recognized: Int
+    let unrecognized: Int
+    /// A scan app picture with a text layer: both ways were tried, the better one was taken.
+    let scanApp: Bool
+    var id: Int { number }
+}
+
 struct LabProposal: Decodable {
+    /// "text_layer", "ocr", "mixed" or "none"
     let method: String
     let collectedOn: String?
     let values: [LabProposedValue]
+    let unrecognized: [LabUnrecognized]
+    let pages: [LabProposedPage]
+    /// Pages of the document (can be more than were read).
+    let pagesTotal: Int
+    /// Some values did not fit the limits: enter them by hand.
+    let truncated: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case method, collectedOn, values, unrecognized, pages, pagesTotal, truncated
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        method = try c.decode(String.self, forKey: .method)
+        collectedOn = try c.decodeIfPresent(String.self, forKey: .collectedOn)
+        values = try c.decode([LabProposedValue].self, forKey: .values)
+        unrecognized = try c.decodeIfPresent([LabUnrecognized].self, forKey: .unrecognized) ?? []
+        pages = try c.decodeIfPresent([LabProposedPage].self, forKey: .pages) ?? []
+        pagesTotal = try c.decodeIfPresent(Int.self, forKey: .pagesTotal) ?? 0
+        truncated = try c.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
+    }
 }
 
 struct LabDocumentState: Decodable {
@@ -34,6 +87,8 @@ struct LabParameter: Decodable, Identifiable, Hashable {
     let parameter: String
     let label: String
     let unit: String
+    /// Area ("Blutbild", "Leber und Pankreas", ...); empty for own parameters.
+    let group: String?
     var id: String { parameter }
 }
 
@@ -62,13 +117,20 @@ extension ServerClient {
         return decoder
     }
 
-    /// Sends the document. The ID comes from the app, so repeating the call changes nothing.
-    func uploadLabDocument(id: UUID, data: Data, contentType: String) async throws -> LabDocumentState {
-        let body = try JSONSerialization.data(withJSONObject: [
+    /// Sends the document: a PDF, or one or several photos of its pages (in page order, the
+    /// server reads them as one document). The ID comes from the app, so repeating the call
+    /// changes nothing.
+    func uploadLabDocument(id: UUID, pages: [Data], contentType: String) async throws -> LabDocumentState {
+        guard let first = pages.first else { throw URLError(.zeroByteResource) }
+        var object: [String: Any] = [
             "id": id.uuidString.lowercased(),
             "content_type": contentType,
-            "data": data.base64EncodedString(),
-        ])
+            "data": first.base64EncodedString(),
+        ]
+        if pages.count > 1 {
+            object["more_pages"] = pages.dropFirst().map { $0.base64EncodedString() }
+        }
+        let body = try JSONSerialization.data(withJSONObject: object)
         let response = try await signedRequest(method: "POST", path: "/v1/lab/documents", body: body)
         return try labDecoder.decode(LabDocumentState.self, from: response)
     }
@@ -79,12 +141,16 @@ extension ServerClient {
         return try labDecoder.decode(LabDocumentState.self, from: response)
     }
 
-    func confirmLab(documentID: UUID, collectedOn: String, values: [[String: Any]]) async throws {
+    /// `remember`: spellings the user assigned (text and parameter), applied to later reports.
+    func confirmLab(
+        documentID: UUID, collectedOn: String, values: [[String: Any]], remember: [[String: Any]]
+    ) async throws {
         let body = try JSONSerialization.data(withJSONObject: [
             "document_id": documentID.uuidString.lowercased(),
             "collected_on": collectedOn,
             "values": values,
-        ])
+            "remember": remember,
+        ] as [String: Any])
         _ = try await signedRequest(method: "POST", path: "/v1/lab/results", body: body)
     }
 
@@ -100,9 +166,14 @@ extension ServerClient {
 }
 
 enum LabImage {
-    /// The server accepts JPEG and PNG up to 8 MiB. Photos (often HEIC) are converted and,
-    /// if needed, reduced until they fit.
-    static func jpegData(from data: Data, limit: Int = 7 * 1024 * 1024) -> Data? {
+    /// The server accepts JPEG and PNG, in total up to 8 MiB per document. Photos (often HEIC)
+    /// are converted and, if needed, reduced until they fit. With several photos each one
+    /// gets its share of the total, see `perPhotoLimit`.
+    static let totalLimit = 7 * 1024 * 1024
+
+    static func perPhotoLimit(count: Int) -> Int { totalLimit / max(count, 1) }
+
+    static func jpegData(from data: Data, limit: Int = totalLimit) -> Data? {
         guard var image = UIImage(data: data) else { return nil }
         for _ in 0..<6 {
             for quality in [0.9, 0.75, 0.6] {

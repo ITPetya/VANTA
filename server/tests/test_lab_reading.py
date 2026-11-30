@@ -370,3 +370,20 @@ def test_own_spelling_wins_over_a_built_in_one() -> None:
 )
 def test_custom_key_is_a_safe_slug(label: str, key: str) -> None:
     assert custom_key(label) == key
+
+
+# Explanation for the server console.
+def test_explain_shows_way_lines_and_outcome_per_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from server.processing.lab_cli import format_explanation
+
+    lines = [*REPORT_LINES[:6], "Fantasiewert Alpha 7,5 mg/dl 1,0 - 9,0"]
+    _fake_ocr(monkeypatch, [lines])
+    document = lab_parser.read_pages(scan_app_pdf(lines, lines[:3]), "application/pdf")
+    text = format_explanation(document)
+    assert "Seiten im Dokument: 1, gelesen: 1" in text
+    assert "Seite 1: Texterkennung (OCR)" in text
+    assert "Scan mit Textebene erkannt, beide Wege gerechnet" in text
+    assert "Textebene: 0" in text and "Texterkennung (OCR): 2" in text
+    assert "Wert           [hemoglobin] Hämoglobin 14,8 g/dl 13,5 - 17,5" in text
+    assert "NICHT ERKANNT  Fantasiewert Alpha 7,5 mg/dl 1,0 - 9,0" in text
+    assert "-              Probenentnahme: 14.03.2026" in text

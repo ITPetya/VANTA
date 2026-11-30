@@ -39,4 +39,5 @@ targets:
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "VANTA liest deine Termine aus allen Kalendern auf dem iPhone, um sie an deinen eigenen VANTA-Server zu übertragen. Es wird nichts geschrieben oder geändert."
         INFOPLIST_KEY_NSHealthShareUsageDescription: "VANTA liest Schlaf, Herzfrequenz, HRV, Ruhepuls, Gewicht und Schritte, um sie an deinen eigenen VANTA-Server zu übertragen. Es wird nichts geschrieben."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "VANTA fragt Face ID, bevor Zugangsdaten für Quellen gespeichert oder gelöscht werden."
+        INFOPLIST_KEY_NSCameraUsageDescription: "VANTA nimmt Seiten deines Blutbilds auf und sendet sie nur an deinen eigenen VANTA-Server, der sie lokal ausliest."
         TARGETED_DEVICE_FAMILY: "1"
