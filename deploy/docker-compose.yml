@@ -161,6 +161,29 @@ services:
     networks:
       - internal
 
+  # Untis connector: fetches timetable and substitutions (docs/UNTIS.md), every 15 minutes on
+  # school days, else hourly. Has no published port. The password is read from the file named
+  # in UNTIS_PASSWORD_FILE (e.g. /run/secrets/untis_password).
+  untis:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+    command: ["python", "-m", "server.ingest.untis_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
   # Trend logic: hourly run over the stored measurements (docs/TRENDS.md). Has no published
   # port; new values additionally trigger a run right after their processing.
   trends:

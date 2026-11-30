@@ -58,6 +58,22 @@ class Settings(BaseSettings):
     # Articles without interaction (opened or dismissed) are deleted after this many days.
     news_retention_days: int = Field(default=30, ge=1, le=3650)
 
+    # Untis connector (see docs/UNTIS.md). Server (host name only, e.g. the school's WebUntis
+    # host), school name and user of the student account. The password lives in a file.
+    untis_server: str = ""
+    untis_school: str = ""
+    untis_user: str = ""
+    untis_password_file: Path | None = None
+    # Period: today up to this many days ahead.
+    untis_days_ahead: int = Field(default=14, ge=1, le=60)
+    # Seconds between two retrievals on school days between the start and end hour (local time)
+    # and otherwise (at most one hour: the source is registered with monitoring as hourly).
+    untis_school_interval_seconds: int = Field(default=900, ge=300, le=3600)
+    untis_idle_interval_seconds: int = Field(default=3600, ge=900, le=3600)
+    untis_school_start_hour: int = Field(default=6, ge=0, le=23)
+    untis_school_end_hour: int = Field(default=15, ge=1, le=24)
+    untis_timeout_seconds: int = Field(default=30, ge=5, le=300)
+
     # Local text recognition for lab reports (Tesseract language pack, see docs/LABOR.md).
     vanta_ocr_language: str = Field(default="deu", pattern=r"^[a-z_]{3,20}(\+[a-z_]{3,20})*$")
 
@@ -136,11 +152,14 @@ class Settings(BaseSettings):
     kuma_push_ingest_mail: SecretStr | None = None
     kuma_push_ingest_calendar: SecretStr | None = None
     kuma_push_ingest_news: SecretStr | None = None
+    kuma_push_ingest_untis: SecretStr | None = None
 
     @model_validator(mode="after")
     def _check_trend_window(self) -> "Settings":
         if self.trend_min_days > self.trend_window_days:
             raise ValueError("TREND_MIN_DAYS must not exceed TREND_WINDOW_DAYS")
+        if self.untis_school_start_hour >= self.untis_school_end_hour:
+            raise ValueError("UNTIS_SCHOOL_START_HOUR must be before UNTIS_SCHOOL_END_HOUR")
         return self
 
     @property
@@ -151,6 +170,7 @@ class Settings(BaseSettings):
             "mail": self.kuma_push_ingest_mail,
             "calendar": self.kuma_push_ingest_calendar,
             "news": self.kuma_push_ingest_news,
+            "untis": self.kuma_push_ingest_untis,
         }
         return {
             key: value.get_secret_value()
