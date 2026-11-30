@@ -56,6 +56,9 @@ _SOURCES = {
     # News connector (server/ingest/news.py): raw entries of all feeds, level 1. Every feed
     # additionally reports under its own key ``news.<feed>`` (see ``ensure_source``).
     "news": (3600, 1),
+    # Mail connector (server/ingest/mail.py): raw mails of all accounts, level 2. Every
+    # account additionally reports under its own key ``mail.<account>``.
+    "mail": (900, 2),
     # Interactions with news articles from the app (shown, opened, dismissed), level 2.
     "app_news": (7 * 24 * 3600, 2),
 }

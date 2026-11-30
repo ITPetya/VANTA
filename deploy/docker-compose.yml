@@ -136,6 +136,31 @@ services:
     networks:
       - internal
 
+  # Mail connector: reads the IMAP mailboxes (read-only) every 5 minutes (docs/MAIL.md). Has no
+  # published port. The accounts are read from config/mail.json (template:
+  # config.example/mail.json), the passwords from the files in secrets/.
+  mail:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_MAIL_CONFIG_PATH: /run/config/mail.json
+    command: ["python", "-m", "server.ingest.mail_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+      - ../config:/run/config:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
   # Trend logic: hourly run over the stored measurements (docs/TRENDS.md). Has no published
   # port; new values additionally trigger a run right after their processing.
   trends:

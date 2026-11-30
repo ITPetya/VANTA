@@ -298,7 +298,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ### M3: Mail, Kalender und Morgenbriefing
 
-- [ ] Mail-Connector (IMAP oder Gmail-API)
+- [x] Mail-Connector (IMAP nur lesend, IONOS und Gmail; Server, siehe docs/MAIL.md; Test mit echten Postfächern steht aus)
 - [ ] Kalender-Connector (App, EventKit)
 - [ ] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden)
 - [ ] Wichtig-Liste für Personen und Absender

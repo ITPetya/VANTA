@@ -500,3 +500,49 @@ class NewsFeedState(Base):
     etag: Mapped[str | None] = mapped_column(String(500))
     last_modified: Mapped[str | None] = mapped_column(String(100))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class MailMessage(Base):
+    """Index row of a mail (level 2). Everything personal (sender, recipients, subject, text,
+    attachment names) stays encrypted in the raw item; only technical fields are readable.
+
+    ``message_key`` is the identity: SHA-256 over account and Message-ID (without Message-ID:
+    account, folder, UIDVALIDITY and UID), so the same mail in two folders exists once.
+    """
+
+    __tablename__ = "mail_messages"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        UniqueConstraint("user_id", "message_key"),
+        Index("ix_mail_messages_sent", "user_id", "account_key", "sent_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    message_key: Mapped[bytes] = mapped_column(LargeBinary)
+    account_key: Mapped[str] = mapped_column(String(40))
+    # Folder, UIDVALIDITY and UID of the first retrieval.
+    folder: Mapped[str] = mapped_column(String(100))
+    uid_validity: Mapped[int] = mapped_column(BigInteger)
+    uid: Mapped[int] = mapped_column(BigInteger)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    has_attachments: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    raw_item_id: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class MailFolderState(Base):
+    """How far a folder of an account has been read: UIDVALIDITY and the highest UID seen.
+
+    If the server reports another UIDVALIDITY, the UIDs are void and the folder is read again
+    from the start window (duplicates are ruled out by the identity of the mails).
+    """
+
+    __tablename__ = "mail_folder_state"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    folder: Mapped[str] = mapped_column(String(100), primary_key=True)
+    uid_validity: Mapped[int] = mapped_column(BigInteger)
+    last_uid: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())

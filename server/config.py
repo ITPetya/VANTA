@@ -117,6 +117,18 @@ class Settings(BaseSettings):
     vanta_backup_dir: Path | None = None
     vanta_backup_key_path: Path | None = None
     vanta_backup_keep: int = Field(default=14, ge=1)
+    # Mail connector (see docs/MAIL.md). JSON file with the accounts (template:
+    # config.example/mail.json); the passwords live in separate files under secrets/.
+    vanta_mail_config_path: Path | None = None
+    # Seconds between two retrievals of all accounts.
+    mail_fetch_interval_seconds: int = Field(default=300, ge=60, le=3600)
+    # How far back the very first retrieval of a folder reaches, in days.
+    mail_initial_days: int = Field(default=30, ge=1, le=365)
+    # Text of a mail is cut after this many characters.
+    mail_max_body_chars: int = Field(default=20000, ge=1000, le=200000)
+    # Timeout of the IMAP connection in seconds.
+    mail_timeout_seconds: int = Field(default=30, ge=5, le=300)
+
     # Optional override of the dump command (e.g. "docker compose ... exec -T db pg_dump ...").
     vanta_backup_dump_command: str = ""
     # Uptime Kuma push URLs (secret tokens inside). Empty means no push for that source.
