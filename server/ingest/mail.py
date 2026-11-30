@@ -17,6 +17,7 @@ and UID), so a repeated retrieval and the same mail in two folders create one ra
 """
 
 import asyncio
+import contextlib
 import hashlib
 import imaplib
 import json
@@ -27,7 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email import message_from_bytes, policy, utils
-from email.message import EmailMessage
+from email.message import EmailMessage, MIMEPart
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Annotated, Any, Protocol
@@ -221,9 +222,11 @@ class ReadOnlyImap:
         try:
             self._conn.login(self._account.user, password)
         except imaplib.IMAP4.error as exc:
-            hint = " (Gmail: App-Passwort und IMAP-Zugriff prüfen)" if "gmail" in (
-                self._account.host.lower()
-            ) else ""
+            hint = (
+                " (Gmail: App-Passwort und IMAP-Zugriff prüfen)"
+                if "gmail" in (self._account.host.lower())
+                else ""
+            )
             raise MailError(
                 f"Anmeldung bei Konto {self._account.key} fehlgeschlagen: Benutzer oder "
                 f"Passwort wurde abgelehnt{hint}, siehe docs/MAIL.md"
@@ -263,7 +266,9 @@ class ReadOnlyImap:
         try:
             typ, data = self._conn.uid(command, *args)
         except imaplib.IMAP4.error as exc:
-            raise MailError(f"IMAP {command.upper()} in Konto {self._account.key} fehlgeschlagen") from exc
+            raise MailError(
+                f"IMAP {command.upper()} in Konto {self._account.key} fehlgeschlagen"
+            ) from exc
         except (OSError, EOFError) as exc:
             raise self._connection_error(exc) from exc
         if typ != "OK":
@@ -348,11 +353,10 @@ class _TextExtractor(HTMLParser):
 
 def html_to_text(value: str) -> str:
     parser = _TextExtractor()
-    try:
+    # Broken markup: keep what was read so far.
+    with contextlib.suppress(Exception):
         parser.feed(value)
         parser.close()
-    except Exception:  # noqa: BLE001 - broken markup: keep what was read so far
-        pass
     return parser.text()
 
 
@@ -440,7 +444,7 @@ def _sent_at(msg: EmailMessage) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def _part_text(part: EmailMessage) -> str:
+def _part_text(part: MIMEPart) -> str:
     try:
         content = part.get_content()
         return content if isinstance(content, str) else ""
@@ -449,7 +453,7 @@ def _part_text(part: EmailMessage) -> str:
         return payload.decode("utf-8", "replace") if isinstance(payload, bytes) else ""
 
 
-def _attachments(msg: EmailMessage, body: EmailMessage | None) -> list[AttachmentInfo]:
+def _attachments(msg: EmailMessage, body: MIMEPart | None) -> list[AttachmentInfo]:
     found: list[AttachmentInfo] = []
     for part in msg.walk():
         if part.is_multipart() or part is body:
@@ -534,9 +538,7 @@ def message_key(record: MailRecord) -> bytes:
     if record.message_id:
         identity = f"{record.account_key}|id|{record.message_id}"
     else:
-        identity = (
-            f"{record.account_key}|pos|{record.folder}|{record.uid_validity}|{record.uid}"
-        )
+        identity = f"{record.account_key}|pos|{record.folder}|{record.uid_validity}|{record.uid}"
     return hashlib.sha256(f"vanta-mail|{identity}".encode()).digest()
 
 
@@ -581,7 +583,11 @@ async def _save_state(
         )
         .on_conflict_do_update(
             index_elements=["user_id", "account_key", "folder"],
-            set_={"uid_validity": uid_validity, "last_uid": last_uid, "updated_at": datetime.now(UTC)},
+            set_={
+                "uid_validity": uid_validity,
+                "last_uid": last_uid,
+                "updated_at": datetime.now(UTC),
+            },
         )
     )
 

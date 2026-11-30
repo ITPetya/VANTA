@@ -21,9 +21,7 @@ async def sync_once(settings: Settings) -> mail.SyncResult:
     accounts = mail.load_accounts(settings.vanta_mail_config_path)
     factory = get_session_factory()
     encryptor = get_encryptor()
-    result = await mail.sync(
-        factory, encryptor, settings, accounts, user_id=settings.vanta_user_id
-    )
+    result = await mail.sync(factory, encryptor, settings, accounts, user_id=settings.vanta_user_id)
     await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
     return result
 

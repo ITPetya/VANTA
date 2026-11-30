@@ -27,9 +27,7 @@ def upgrade() -> None:
         sa.Column("uid_validity", sa.BigInteger(), nullable=False),
         sa.Column("uid", sa.BigInteger(), nullable=False),
         sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column(
-            "has_attachments", sa.Boolean(), server_default=sa.text("false"), nullable=False
-        ),
+        sa.Column("has_attachments", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column("raw_item_id", sa.BigInteger(), nullable=False),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
@@ -47,9 +45,7 @@ def upgrade() -> None:
             "user_id", "message_key", name=op.f("uq_mail_messages_user_id_message_key")
         ),
     )
-    op.create_index(
-        "ix_mail_messages_sent", "mail_messages", ["user_id", "account_key", "sent_at"]
-    )
+    op.create_index("ix_mail_messages_sent", "mail_messages", ["user_id", "account_key", "sent_at"])
     op.create_table(
         "mail_folder_state",
         sa.Column("user_id", sa.BigInteger(), nullable=False),
