@@ -264,9 +264,9 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ### M1: App-Grundgerüst und Gesundheitsdaten
 
 - [x] GitHub-Actions-Workflow baut (Vorlage in docs/, ungetestet) die App auf einem macOS-Runner als unsignierte .ipa
-- [ ] Netzsegment (VLAN) bzw. Firewall: kein Zugriff vom VANTA-Server ins Heimnetz
-- [ ] Installation und automatische Neusignierung über SideStore
-- [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas (vorerst Zugang über Tailscale, siehe nächster Punkt)
+- [ ] Netzsegment (VLAN) bzw. Firewall: kein Zugriff vom VANTA-Server ins Heimnetz (#126)
+- [x] Installation und automatische Neusignierung: statt SideStore signiert der Server per xtool und installiert über WLAN (netmuxd, docs/APP-PER-WLAN.md, #107)
+- [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas (zurückgestellt: Zugang über Tailscale reicht für Familie; erst beim Umzug in die Cloud, Abschnitt 13)
 - [x] Zugang der App zum Server über Tailscale: eigener Listener nur mit `/v1`, interne Pfade nur auf 127.0.0.1 (Test auf dem Gerät steht aus)
 - [x] Geräte-Authentifizierung mit Schlüssel aus der Secure Enclave, Registrierung über Tailscale (Server und App erledigt, siehe docs/SIGNATUR.md; Test auf dem Gerät steht aus)
 - [x] SwiftUI-App mit Statusanzeige (Online/Offline, letzter Sync, echte Daten vom Status-Endpunkt; Test auf dem Gerät steht aus)
@@ -291,13 +291,13 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 - [x] KI-Anbindung über Claude Code mit dem Abo (Server, `server/processing/llm.py`, docs/KI.md)
 - [x] News-Connector (RSS, Start mit FAZ; weitere Feeds richtet der Nutzer in der App ein, docs/NEWS.md und docs/QUELLEN.md)
-- [ ] Nachrichtenleser in der App mit Messung der Lesedauer
-- [ ] Teilen-Erweiterung für Artikel aus anderen Apps
+- [ ] Nachrichtenleser in der App mit Messung der Lesedauer (#127)
+- [ ] Teilen-Erweiterung für Artikel aus anderen Apps (#128)
 - [x] Einordnung von Mails und Artikeln durch die KI: Zusammenfassung, Themen, Personen, Orte, Organisationen, Dringlichkeit, bei Mails Handlung, Frist, Werbung; Vorfilter ohne KI, Dringlichkeitsprüfung alle 15 Minuten, Stapel vor dem Annahmeschluss (Server, docs/EINORDNUNG.md, #73; Test mit echtem Modell steht aus)
 - [x] Interessenprofil: Gewichte pro Thema mit Halbwertszeit aus Artikeln, Mails, Terminen und Feedback, festgelegte Themen, nächtlicher Lauf mit lesbarem Text, Relevanz pro Eintrag, App-Ansicht (Server, docs/INTERESSEN.md, #74; Test mit echtem Modell und App auf dem Gerät stehen aus)
-- [ ] Embeddings und semantische Suche
-- [ ] Themenliste mit automatischer Folgesuche
-- [ ] Gemeinsame Analyse pro Artikel, Relevanz pro Nutzer
+- [ ] Embeddings und semantische Suche (#129)
+- [ ] Themenliste mit automatischer Folgesuche (#130)
+- [ ] Gemeinsame Analyse pro Artikel, Relevanz pro Nutzer (#131)
 
 **Fertig, wenn:** Ein gelesenes Thema Tage später automatisch ein Update auslöst, sobald es Neuigkeiten gibt.
 
@@ -309,11 +309,12 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Mail: älteren Posteingang einmalig aufräumen (Altbestand abrufen in Etappen, nur Posteingang und Gesendet, eigene Kandidatengruppe, keine KI für den Bestand, Gruppen nach Domain mit Bestätigung, Verschieben in Etappen; Server und App, docs/MAIL-SORTIEREN.md, #116; App nicht auf einem Mac gebaut, Test mit echten Postfächern steht aus)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
 - [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
-- [ ] Wichtig-Liste für Personen und Absender
-- [ ] Prioritätsklassen und Dringlichkeitsprüfung
-- [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
-- [ ] Prompt Caching für Profil und Systemanweisungen
-- [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing offen)
+- [ ] Wichtig-Liste für Personen und Absender (#120)
+- [ ] Prioritätsklassen und Dringlichkeitsprüfung (#132)
+- [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit (#132)
+- [ ] Prompt Caching für Profil und Systemanweisungen (über das Abo durch Claude Code selbst; Anordnung der Eingaben prüfen, #132)
+- [ ] Sprachbefehle über Siri (App Intents, #124)
+- [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing #118)
 - [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
 - [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht mit #97 umgesetzt, nicht gebaut; Test mit echten Daten steht aus)
 - [x] Feed: Bewertungen bleiben erhalten (`feedback` je Karte), Detailansicht für jeden Beitrag (`GET /v1/feed/cards/{id}`, Server und App, #109; App nicht gebaut)
@@ -322,46 +323,46 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ### M4: Bildschirmzeit und Kontext
 
-- [ ] Bezahlter Apple-Entwickleraccount (Voraussetzung für Family Controls und Apple Push)
+- [ ] Bezahlter Apple-Entwickleraccount (Voraussetzung für Family Controls und Apple Push; bewusst nicht vorgesehen, Ersatz: Push über ntfy #125, Kontext ohne Bildschirmzeit #133)
 - [ ] Umstellung auf Apple Push für dringende Meldungen
 - [ ] Family-Controls-Berechtigung
 - [ ] DeviceActivityMonitor mit Schwellwerten pro Kategorie
 - [ ] Übertragung über App Group zur App und zum Server
 - [ ] Bereinigung doppelter Schwellwertereignisse
-- [ ] Standortwechsel als Kontext
-- [ ] Tagesprofil: wann am Handy, informativ oder Freizeit
+- [ ] Standortwechsel als Kontext (#133, ohne bezahltes Konto)
+- [ ] Tagesprofil: wann am Handy, informativ oder Freizeit (#133, aus App-Nutzung, Kalender und Untis statt Bildschirmzeit)
 
 **Fertig, wenn:** Das System erkennt, ob gerade Arbeit, Pause oder Freizeit ist, und das im Zustellplaner nutzt.
 
 ### M5: Lernen und Kalibrierung
 
-- [ ] Relevanzmodell auf Basis des gesammelten Feedbacks
-- [ ] Nächtliches Neutraining
-- [ ] Gelernte Zeitfenster ersetzen Startwerte schrittweise
-- [ ] Gezieltes Ausprobieren alternativer Zustellungen
-- [ ] Push-Budget und Ruhezeiten
+- [ ] Relevanzmodell auf Basis des gesammelten Feedbacks (#134)
+- [ ] Nächtliches Neutraining (#134)
+- [ ] Gelernte Zeitfenster ersetzen Startwerte schrittweise (#119)
+- [ ] Gezieltes Ausprobieren alternativer Zustellungen (#119, #134)
+- [ ] Push-Budget und Ruhezeiten (#125, #136)
 - [ ] Nutzerprofil als lesbare Datei, in der App einsehbar und korrigierbar (erste Fassung für Interessen mit #74, siehe M2)
-- [ ] "Warum sehe ich das?" bei jeder Meldung
+- [ ] "Warum sehe ich das?" bei jeder Meldung (#136)
 
 **Fertig, wenn:** Öffnungsrate und Lesedauer gegenüber der Startphase messbar steigen.
 
 ### M6: Wissensgraph und Kreuzverweise
 
-- [ ] Erkennung von Personen, Orten, Themen und Ereignissen
-- [ ] Verknüpfung über alle Quellen
-- [ ] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht)
-- [ ] Langzeittrends über Wochen und Monate, quellenübergreifend
+- [ ] Erkennung von Personen, Orten, Themen und Ereignissen (#121)
+- [ ] Verknüpfung über alle Quellen (#121)
+- [ ] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht) (#122)
+- [ ] Langzeittrends über Wochen und Monate, quellenübergreifend (#122)
 
 **Fertig, wenn:** Briefings regelmäßig Zusammenhänge zwischen verschiedenen Quellen herstellen, die ohne System nicht aufgefallen wären.
 
 ### M7: Härtung
 
-- [ ] Abgleich mit Quellen und automatisches Nachladen
-- [ ] Täglicher Ende-zu-Ende-Test
-- [ ] Plausibilitätsprüfungen für alle Sensoren
-- [ ] Vollständiges Aktionsprotokoll
-- [ ] Sicherheitsprüfung gegen manipulierte Inhalte in Mails und Artikeln (Prompt Injection)
-- [ ] Dokumentation für Betrieb und Wiederherstellung
+- [ ] Abgleich mit Quellen und automatisches Nachladen (#137)
+- [ ] Täglicher Ende-zu-Ende-Test (#138)
+- [ ] Plausibilitätsprüfungen für alle Sensoren (#138)
+- [ ] Vollständiges Aktionsprotokoll (#139)
+- [ ] Sicherheitsprüfung gegen manipulierte Inhalte in Mails und Artikeln (Prompt Injection) (#140)
+- [ ] Dokumentation für Betrieb und Wiederherstellung (#141)
 
 **Fertig, wenn:** Das System einen Monat ohne unbemerkten Datenverlust läuft.
 
@@ -380,7 +381,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ## 11. Offene Entscheidungen
 
-- [ ] Exaktes Modell des Mini-PCs (Favorit: gebrauchter ThinkCentre M720q mit i5-8400T)
+- [x] Exaktes Modell des Mini-PCs: ThinkCentre M720q mit i5-8400T, 8 GB, 256 GB SSD
 - [x] LLM: Claude über das Abo des Nutzers (Claude Code headless, `claude -p`), keine Abrechnung pro Token; Modell pro Aufgabe einstellbar
 - [x] Mail: IMAP lesend, auch für Gmail (App-Passwort); schreibend nur das Verschieben beim Aussortieren, pro Konto einzeln einschaltbar (#111)
 - [x] Nachrichten: RSS, Start mit FAZ (Volltext über das Abo des Nutzers im Browser, kein Abruf hinter der Bezahlschranke)

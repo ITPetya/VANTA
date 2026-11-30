@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Geändert
+- ROADMAP: offene Punkte mit Issues verknüpft (#118 bis #141), Neusignierung über WLAN statt SideStore abgehakt, Cloudflare zurückgestellt, M4 ohne bezahltes Konto über ntfy und Kontext ohne Bildschirmzeit
+
 ### Hinzugefügt
 - Mail (#116), Server: älteren Posteingang einmalig aufräumen. Altbestand wird pro Konto in Etappen (Startwert 500 Mails pro Lauf) gelesen, nur Posteingang und Gesendet, Zeitraum wählbar (Startwert 365 Tage, höchstens 1095), strikt lesend wie der normale Abruf, idempotent (Fortschritt je Ordner, bei neuer UIDVALIDITY von vorn), abbrechbar. Der Altbestand ist eine eigene Kandidatengruppe: das laufende Aussortieren (`MAIL_SORT_CANDIDATE_DAYS`) und die KI-Einordnung des Servers lassen ihn aus. Bewertet wird ohne KI (Merkmale, Regeln, gelerntes Modell, alle Schutzregeln); KI nur für unsichere Mails in Stapeln von 10 mit eigener Tagesgrenze (50 Mails, 0 schaltet sie aus). Ergebnis als Gruppen nach Absender-Domain; **verschoben wird erst nach Bestätigung pro Gruppe** (Antwort trainiert das Modell, optional Regel für die Domain), in Etappen (100 pro Lauf), Schutzregeln werden vor dem Verschieben noch einmal geprüft, Rückgängig wie beim laufenden Aussortieren
 - Mail (#116): neue signierte Endpunkte `/v1/mail-cleanup` (`jobs`, `start`, `cancel`, `groups`, `groups/{id}/mails`, `groups/{id}/answer`, `groups/{id}/mails/{mail_id}/answer`) mit strengen Schemas, neue Befehle `mail_cli cleanup-start`, `cleanup-cancel`, `cleanup-status`, `cleanup`, neue Tabellen `mail_cleanup_jobs`, `mail_cleanup_folders`, `mail_cleanup_groups`, `mail_cleanup_items` (Migration 0022), neue Einstellungen `MAIL_CLEANUP_*`, Quelle `mail_cleanup.<Konto>` in der Selbstüberwachung (nur solange das Aufräumen läuft). Keine neue Abhängigkeit
