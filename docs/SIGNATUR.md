@@ -181,7 +181,7 @@ Beide Endpunkte verlangen eine gültige Signatur. Der Server wählt aus und sort
 `cursor` ist optional und kommt aus `next_cursor` der vorigen Antwort (Zeitzone nötig, nicht in der Zukunft, höchstens 30 Tage zurück), sonst `422`. Unbekannte Parameter werden ignoriert.
 
 ```json
-{"cards": [{"id": "<Art>:<UUID>", "kind": "briefing|insight|today|mail|news", "title": "<max. 200 Zeichen>", "text": "<max. 600 Zeichen>", "at": "<ISO 8601>", "priority": 1, "reason": "<Warum sehe ich das?, max. 200 Zeichen>", "target": {"type": "briefing|insight|lesson|event|mail|article", "id": "<UUID>", "link": "<https- oder http-Adresse oder null>"}, "read": false}], "next_cursor": "<ISO 8601 oder null>", "unavailable": ["mail"]}
+{"cards": [{"id": "<Art>:<UUID>", "kind": "briefing|insight|today|mail|news", "title": "<max. 200 Zeichen>", "text": "<max. 600 Zeichen>", "at": "<ISO 8601>", "priority": 1, "reason": "<Warum sehe ich das?, max. 200 Zeichen>", "target": {"type": "briefing|insight|lesson|event|mail|article", "id": "<UUID>", "link": "<https- oder http-Adresse oder null>"}, "read": false, "feedback": "useful|not_useful|null"}], "next_cursor": "<ISO 8601 oder null>", "unavailable": ["mail"]}
 ```
 
 - `id` ist `news:`, `mail:`, `insight:`, `lesson:`, `event:` oder `briefing:` plus UUID, dieselbe Kennung wie im Briefing und im Feedback.
@@ -190,6 +190,23 @@ Beide Endpunkte verlangen eine gültige Signatur. Der Server wählt aus und sort
 - Eine Seite deckt zwei Tage ab. `next_cursor` ist der Beginn dieses Fensters und der `cursor` der nächsten, älteren Seite; `null`, wenn 30 Tage erreicht sind.
 - `unavailable` nennt die Arten, deren Quelle gerade nicht gelesen werden konnte (ihre Karten fehlen, das ist etwas anderes als "nichts zu melden").
 - Mails zeigen nur Absender (`title`) und Kurzfassung (`text`), nie den Betreff.
+- `feedback` ist die jeweils letzte Bewertung (`useful` oder `not_useful`) aus den Ereignissen der Karte (gleiche Quelle wie `read`), `null` ohne Bewertung. Wechselt der Nutzer von hoch auf runter und zurück, gilt die zuletzt gegebene.
+
+`GET /v1/feed/cards/{card_id}`
+
+Details einer Karte, nur eigene Daten. `card_id` ist die Kennung der Karte (`<Art>:<UUID>`, sonst `422`, bevor etwas gelesen wird). Unbekannte Karten und Karten anderer Nutzer geben `404`. Gültige Signatur nötig.
+
+```json
+{"id": "<Art>:<UUID>", "kind": "briefing|insight|today|mail|news", "title": "<max. 300 Zeichen>", "at": "<ISO 8601>", "fields": [{"label": "<max. 100 Zeichen>", "value": "<max. 1000 Zeichen>"}], "body": "<max. 3000 Zeichen oder null>", "link": "<https- oder http-Adresse oder null>", "feedback": "useful|not_useful|null", "read": false}
+```
+
+- Höchstens 20 Felder, unbekannte Felder gibt es nicht. Leere Werte werden weggelassen.
+- **Mail** (Stufe 2, geht nur an das geprüfte Gerät): Absender (Name und Adresse), Betreff, Empfangszeit, Konto, Ordner, Einordnung (Zusammenfassung, Handlung nötig, Frist, Dringlichkeit, Themen), `body` ist der Anfang der Textfassung, auf 3000 Zeichen gekürzt. Fehlt die Einordnung oder ist sie leer (z. B. Briefing ohne KI), steht das Feld "Einordnung: Keine KI-Einordnung vorhanden".
+- **Artikel:** Titel, Quelle, Rubrik, Zeit, Anreißer, Zusammenfassung und Themen der Einordnung, `link`.
+- **Erkenntnis** (Stufe 3, nur Trendlogik, nichts an die KI): `body` ist der volle Text, Felder Zeitraum, Messart, Herkunft, Schweregrad.
+- **Heute:** Stundenplan mit Fach, Zeit, Status, Lehrkräften, Räumen, Klassen, Vertretungstext und Zeitpunkt der erkannten Änderung; Termin mit Titel, Zeit, Ort, Kalender, Teilnehmerzahl, Status, `body` sind die Notizen. Der alte Stand vor einer Änderung wird nicht gespeichert und deshalb nicht angezeigt.
+- **Briefing:** nur ein Verweis (keine Felder), die App öffnet das Briefing wie bisher.
+- Es gibt keinen KI-Aufruf. Texte aus Mails, Artikeln und Terminen sind Daten und werden nur gekürzt weitergereicht.
 
 `POST /v1/feed/events`
 
@@ -198,6 +215,8 @@ Beide Endpunkte verlangen eine gültige Signatur. Der Server wählt aus und sort
 ```
 
 Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, ein `card_id` ohne bekannte Art und UUID oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos.
+
+Bewertungen (`useful`, `not_useful`) dürfen sich ändern: bei erneutem Senden derselben Bewertung gilt der spätere Zeitpunkt, so bleibt "zuletzt bewertet" richtig.
 
 `seen` wird als Feedback `delivered` gespeichert, die anderen Ereignisse unter ihrem Namen. Bei `news:`-Karten entsteht zusätzlich ein Nachrichten-Ereignis (`shown`, `opened`, `dismissed`), damit das Interessenprofil lernt und ein weggewischter Artikel auch in der Nachrichtenliste fehlt.
 

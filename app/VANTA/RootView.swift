@@ -13,7 +13,7 @@ struct RootView: View {
     @State private var selection: MenuDestination = .newsfeed
     @State private var menuOpen = false
     /// Details opened from the feed are pushed, so they slide in and have a back button.
-    @State private var path: [MenuDestination] = []
+    @State private var path: [AppRoute] = []
 
     var body: some View {
         SideMenuContainer(isOpen: $menuOpen) {
@@ -21,8 +21,11 @@ struct RootView: View {
                 screen(for: selection)
                     .id(selection)
                     .transition(.opacity)
-                    .navigationDestination(for: MenuDestination.self) { destination in
-                        screen(for: destination)
+                    .navigationDestination(for: AppRoute.self) { route in
+                        switch route {
+                        case .screen(let destination): screen(for: destination)
+                        case .card(let card): FeedDetailView(feed: feed, card: card)
+                        }
                     }
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -94,20 +97,22 @@ struct RootView: View {
         }
     }
 
-    /// Cards that are not articles lead to the matching screen. Mails have no detail screen
-    /// of their own: the text is already on the card.
+    /// Every card opens its detail view. Only the briefing card opens the briefing as before.
     private func openTarget(_ card: FeedCard) {
-        let destination: MenuDestination?
-        switch card.kind {
-        case "briefing": destination = .briefing
-        case "insight": destination = .insights
-        case "today": destination = .calendar
-        default: destination = nil
+        if card.kind == "briefing" {
+            feed.markOpened(card)
+            path.append(.screen(.briefing))
+        } else {
+            path.append(.card(card))
         }
-        if let destination { path.append(destination) }
     }
 }
 
+/// What can be pushed on the navigation stack: a screen of the menu or the detail of a card.
+enum AppRoute: Hashable {
+    case screen(MenuDestination)
+    case card(FeedCard)
+}
 
 extension ToolbarContent {
     /// From iOS 26 the toolbar puts every item on a glass capsule of its own. Items that
