@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Labor: Befunde aus Praxissoftware (Zeichen vor dem Namen, Normwert-Zeilen, Lesefehler in Einheiten, verlorene Dezimalpunkte) werden erkannt; Überschriften werden nicht mehr mit dem folgenden Wert verbunden
+
 ### Geändert
 - App: Seitenmenü öffnet mit Wischen vom linken Rand, schließt mit Wischen nach links, beides animiert; Feed-Karten öffnen ihre Seite per Navigation; Status-Kapsel ohne doppelten Rahmen unter iOS 26; quadratischer Menü-Knopf
 - Feed: eine Karte gilt erst nach dem Öffnen als gelesen, nicht schon beim Anzeigen

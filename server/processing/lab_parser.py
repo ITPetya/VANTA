@@ -21,7 +21,7 @@ report itself does.
 import io
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
@@ -118,6 +118,13 @@ _RANGE_RE = re.compile(rf"(?P<lo>{_NUMBER})\s*[-–—]\s*(?P<hi>{_NUMBER})")
 _UPPER_RE = re.compile(rf"[<≤]\s*(?P<hi>{_NUMBER})")
 _LOWER_RE = re.compile(rf"[>≥]\s*(?P<lo>{_NUMBER})")
 _TOKEN_RE = re.compile(r"[^\s]+")
+# Lines that only restate the reference of the record above (e.g. "Normwert: Wertebereich:
+# 136 - 145 mmol/l" in reports from practice software). They are not values of their own.
+_REFERENCE_LINE_RE = re.compile(
+    r"^(?:normwert|normbereich|referenz\w*|wertebereich)\b\s*:?", re.IGNORECASE
+)
+# Text recognition reads the slash of "mmol/l" often as "j" and the "l" of "dl" as "i".
+_OCR_SLASH_RE = re.compile(r"^([a-zµ]{1,4})j([a-z]{1,3})$")
 _LETTERS_RE = re.compile(r"[^\W\d_]")
 
 _DATE_KEYS = (
@@ -249,7 +256,22 @@ def _build_table(user: dict[str, UserSynonym] | None) -> _Table:
 
 
 def _match_parameter(line: str, table: _Table) -> tuple[str, str] | None:
-    """Parameter key and the rest of the line, if the line starts with a known name."""
+    """Parameter key and the rest of the line, if the line starts with a known name.
+
+    Report software puts symbols in front of a name (expand arrows, flags, bullets) that text
+    recognition reads as one or two stray characters ("v Natrium", "© Kalium"). If the line
+    does not start with a name, one such short leading token is skipped.
+    """
+    found = _match_at_start(line, table)
+    if found is not None:
+        return found
+    head, _, tail = line.partition(" ")
+    if tail and (len(head) <= 2 or not any(c.isalnum() for c in head)):
+        return _match_at_start(tail, table)
+    return None
+
+
+def _match_at_start(line: str, table: _Table) -> tuple[str, str] | None:
     lowered = line.lower()
     for synonym, key in table.entries:
         if lowered.startswith(synonym):
@@ -261,9 +283,19 @@ def _match_parameter(line: str, table: _Table) -> tuple[str, str] | None:
     return None
 
 
+def _ocr_unit_fix(raw: str) -> str:
+    lowered = raw.lower()
+    slash = _OCR_SLASH_RE.match(lowered)
+    if slash is not None:
+        lowered = f"{slash.group(1)}/{slash.group(2)}"
+    if lowered.endswith("/di"):
+        lowered = lowered[:-1] + "l"
+    return lowered
+
+
 def _canonical_unit(token: str) -> str | None:
     raw = token.strip("()[];:")
-    canonical = _UNIT_SPELLINGS.get(raw.lower())
+    canonical = _UNIT_SPELLINGS.get(raw.lower()) or _UNIT_SPELLINGS.get(_ocr_unit_fix(raw))
     if canonical is not None:
         return canonical
     if "/" in raw and re.search(r"[A-Za-zµ]", raw) and not _RANGE_RE.fullmatch(raw):
@@ -388,13 +420,29 @@ def _interpret_lines(lines: list[str], source: PageMethod, table: _Table, page: 
         i += 1
         if not line:
             continue
+        if _REFERENCE_LINE_RE.match(line):
+            # Belongs to the record above: take its range (it is written out in full here,
+            # while the table column is often cut off or misread).
+            last = result.values[-1] if result.values else None
+            low, high = _reference(_REFERENCE_LINE_RE.sub("", line))
+            if last is not None and low is not None and high is not None:
+                updated = replace(last, reference_low=low, reference_high=high)
+                if updated.note == "no_reference":
+                    updated = replace(updated, note=None, uncertain=False)
+                result.values[-1] = updated
+            result.outcomes.append(LineOutcome(line, "ignored"))
+            continue
         record = _read_record(line, source, table, page)
         text = line
         if record is None and i < len(cleaned) and cleaned[i] and len(line) <= 80:
             following = cleaned[i]
             starts_known = _match_parameter(line, table) is not None
             # The next line is a record of its own unless the name before it is waiting.
-            if (
+            if _match_parameter(following, table) is not None and not starts_known:
+                # A heading above a known parameter ("Elektrolyte" / "Natrium 141 ..."):
+                # the next line stands on its own.
+                pass
+            elif (
                 starts_known
                 or following[0] in "(["
                 or following[0].islower()
@@ -413,7 +461,26 @@ def _interpret_lines(lines: list[str], source: PageMethod, table: _Table, page: 
             result.unrecognized.append(record)
         else:
             result.outcomes.append(LineOutcome(text, "ignored"))
+    if source == "ocr":
+        result.values = [_fix_lost_decimal(v) for v in result.values]
     return result
+
+
+def _fix_lost_decimal(value: ParsedValue) -> ParsedValue:
+    """Text recognition drops decimal points ("45" for 4.5, "531" for 53.1).
+
+    If the value lies far outside its reference and exactly one shift by a power of ten
+    puts it inside, that value is proposed instead and marked for checking.
+    """
+    low, high = value.reference_low, value.reference_high
+    if low is None or high is None or low <= value.value <= high or value.value <= high:
+        return value
+    fits = [
+        value.value / factor for factor in (10, 100, 1000) if low <= value.value / factor <= high
+    ]
+    if len(fits) != 1:
+        return value
+    return replace(value, value=round(fits[0], 6), uncertain=True, note="implausible")
 
 
 def _interpret_words(

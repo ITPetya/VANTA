@@ -487,3 +487,51 @@ def test_explain_shows_pages_ways_and_outcomes() -> None:
     assert "Seite 1: Textebene" in text
     assert "[erkannt -> hemoglobin] Hämoglobin 14,8 g/dl 13,5 - 17,5" in text
     assert "[NICHT ERKANNT] Fantasiewert Alpha 12,5 U/L 1 - 20" in text
+
+
+# Layout of practice software reports as read by text recognition (invented values): a stray
+# symbol before the name, the method in brackets, "j" for "/" in units, lost decimal points,
+# a cut-off reference column and a second line "Normwert: Wertebereich: ..." per value.
+PRACTICE_OCR_LINES = [
+    "Bezeichnung Wert Einheit Referenzbereich Normwertgrafik Verlauf",
+    "Inflammation &",
+    "wa CRP (Turbid.) <0.07 mgjdl Wertebereich: 0 -...",
+    "Ergebnis Text: < 0.07",
+    "Normwert: Wertebereich: 0 - 0.5 mg/di",
+    "Elektrolyte &",
+    "“ Natrium (ISE) 139 mmol/l 136 - 145 ı ws | 2",
+    "Normwert: Wertebereich: 136 - 145 mmol/l",
+    "© Kalium (ISE) 42 _ mmoljl 3.5 - 5.1 I Fe | ”",
+    "Normwert: Wertebereich: 3.5 - 5.1 mmol/l",
+    "v Calcium (Photom.) 2.31 mmoljl 215-25 RE | I",
+    "Normwert: Wertebereich: 2.15 - 2.5 mmol/l",
+    "v GROSSES BLUTBILD",
+    "v Neutrophile (FCM) 552% 37.6 - 69.33 I m | =",
+    "Normwert: Wertebereich: 37.6 - 69.33 %",
+]
+
+
+def test_practice_software_layout_from_ocr() -> None:
+    report = parse_text("\n".join(PRACTICE_OCR_LINES), "ocr")
+    by = {v.parameter: v for v in report.values}
+    assert set(by) == {"crp", "sodium", "potassium", "calcium", "neutrophils_pct"}
+    # Reference lines are no values of their own.
+    assert report.unrecognized == []
+    assert by["sodium"].value == 139 and not by["sodium"].uncertain
+    # Lost decimal point: corrected with the reference, but marked for checking.
+    assert by["potassium"].value == 4.2 and by["potassium"].note == "implausible"
+    assert by["neutrophils_pct"].value == 55.2 and by["neutrophils_pct"].uncertain
+    # Misread reference column replaced by the "Normwert" line.
+    assert (by["calcium"].reference_low, by["calcium"].reference_high) == (2.15, 2.5)
+    assert by["calcium"].value == 2.31 and not by["calcium"].uncertain
+    assert by["crp"].unit == "mg/dL" and by["crp"].note == "unit_differs"
+    assert (by["crp"].reference_low, by["crp"].reference_high) == (0, 0.5)
+
+
+def test_decimal_fix_needs_exactly_one_fitting_shift() -> None:
+    # 300 against 2 - 40: both 30 and 3 fit, so nothing is guessed.
+    report = parse_text("Kalium 300 mmol/l 2 - 40", "ocr")
+    assert report.values[0].value == 300
+    # Text layers are not touched: their digits are exact.
+    report = parse_text("Kalium 45 mmol/l 3.5 - 5.1", "text_layer")
+    assert report.values[0].value == 45
