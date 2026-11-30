@@ -13,7 +13,14 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from server.config import Settings
-from server.processing.trends import SERIES, Series, build_daily, detect, theil_sen_slope
+from server.processing.trends import (
+    SERIES,
+    Series,
+    build_daily,
+    detect,
+    make_plans,
+    theil_sen_slope,
+)
 from server.tests.test_device_auth import Env
 from server.tests.test_uploads import TEST_URL, env, post  # noqa: F401 - env is a fixture
 
@@ -23,6 +30,7 @@ TODAY = date(2030, 3, 31)
 TZ = ZoneInfo("UTC")
 RESTING = next(s for s in SERIES if s.key == "resting_heart_rate" and not s.whoop)
 HRV = next(s for s in SERIES if s.key == "hrv" and not s.whoop)
+BODY = next(s for s in SERIES if s.key == "body_mass" and not s.whoop)
 
 
 def _settings(**changes: Any) -> Settings:
@@ -135,6 +143,97 @@ def test_theil_sen_ignores_single_outlier() -> None:
     points = [(i, float(i)) for i in range(10)]
     points[4] = (4, 100.0)
     assert theil_sen_slope(points) == pytest.approx(1.0)
+
+
+def _weights(last_age: int) -> dict[date, float]:
+    """Artificial weight every third day over 60 days; the newest value is ``last_age`` old."""
+    end = TODAY - timedelta(days=last_age)
+    return {end - timedelta(days=3 * i): 80 + (0.3 if i % 2 else -0.3) for i in range(20)}
+
+
+def test_weight_with_gaps_is_evaluated_per_series_limits() -> None:
+    values = _weights(last_age=8)
+    values[max(values)] = 86  # newest value far above the normal value
+    # Global settings would say "too old" (2 days) and "too few days" (14): not for weight.
+    assert [f.kind for f in detect(BODY, "test", values, TODAY, _settings())] == ["spike"]
+    # Older than the series limit of 10 days: no statement.
+    assert detect(BODY, "test", _weights(last_age=12), TODAY, _settings()) == []
+    # Fewer than 6 days in the window: no statement.
+    few = dict(sorted(_weights(last_age=1).items())[-6:])
+    assert detect(BODY, "test", few, TODAY, _settings()) == []
+
+
+def test_other_series_keep_the_global_limits() -> None:
+    values = _series(52, 30, end=TODAY - timedelta(days=5))
+    values[TODAY - timedelta(days=5)] = 80
+    assert _kinds(RESTING, values) == []
+    assert "spike" in _kinds(RESTING, values, trend_max_age_days=7)
+
+
+def _rows(metric: str, values: dict[date, float]) -> list[tuple[str, datetime, float]]:
+    return [(metric, datetime.combine(d, datetime.min.time(), UTC), v) for d, v in values.items()]
+
+
+def _plans(rows: dict[tuple[str, bool], list[tuple[str, datetime, float]]]) -> dict[Any, str]:
+    return {(p.series.key, p.origin): p.skip for p in make_plans(rows, TZ, _settings())}
+
+
+def test_unknown_is_skipped_only_when_another_origin_exists() -> None:
+    days = _series(52, 20)
+    both = {
+        ("Testgeraet", False): _rows("daily_resting_heart_rate", days),
+        ("unknown", False): _rows("daily_resting_heart_rate", days),
+    }
+    plans = _plans(both)
+    assert plans[("resting_heart_rate", "Testgeraet")] == ""
+    assert "unknown" in plans[("resting_heart_rate", "unknown")]
+    # Only unknown: it is evaluated. Another type with a known origin does not matter.
+    only = {
+        ("unknown", False): _rows("daily_resting_heart_rate", days),
+        ("Testgeraet", False): _rows("daily_hrv", days),
+    }
+    assert _plans(only)[("resting_heart_rate", "unknown")] == ""
+
+
+def test_whoop_healthkit_origin_is_skipped_for_api_types_only() -> None:
+    days = _series(52, 20)
+    rows = {
+        ("WHOOP", False): _rows("daily_resting_heart_rate", days) + _rows("daily_hrv", days),
+        ("whoop", True): _rows("resting_heart_rate", days),
+    }
+    plans = _plans(rows)
+    assert "WHOOP-API" in plans[("resting_heart_rate", "WHOOP")]
+    assert plans[("resting_heart_rate", "whoop")] == ""  # the API series itself is evaluated
+    assert plans[("hrv", "WHOOP")] == ""  # SDNN is not delivered by the API
+    # The origin name is a setting, matched without regard to case.
+    other = make_plans(rows, TZ, _settings(trend_whoop_healthkit_origin="Anderer Name"))
+    assert {p.origin: p.skip for p in other if p.series.key == "resting_heart_rate"}["WHOOP"] == ""
+
+
+def test_whoop_profile_weight_is_not_a_measurement() -> None:
+    rows = {("whoop", True): _rows("body_mass", _series(80, 20))}
+    assert "Profilangabe" in _plans(rows)[("body_mass", "whoop")]
+    whoop_body = next(s for s in SERIES if s.key == "body_mass" and s.whoop)
+    assert (
+        detect(whoop_body, "whoop", _series(80, 30, wobble=0.2) | {TODAY: 95}, TODAY, _settings())
+        == []
+    )
+
+
+def test_running_whoop_cycle_yields_no_values() -> None:
+    from server.processing.whoop import rows_for
+
+    fetched = datetime(2030, 3, 31, 8, 0, tzinfo=UTC)
+    running = {
+        "start": "2030-03-31T04:00:00Z",
+        "end": None,
+        "score_state": "SCORED",
+        "score": {"strain": 0.4, "kilojoule": 300.0},
+    }
+    assert rows_for("cycle", running, fetched)[1] == []
+    assert rows_for("cycle", {k: v for k, v in running.items() if k != "end"}, fetched)[1] == []
+    finished = {**running, "end": "2030-04-01T04:00:00Z", "score": {"strain": 11.2}}
+    assert rows_for("cycle", finished, fetched)[1] == [("day_strain", 11.2, "strain")]
 
 
 # Database tests.
@@ -344,3 +443,56 @@ def test_once_uses_a_single_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(trends_cli, "run_sensors", fake_sensors)
     asyncio.run(trends_cli.once(object()))  # type: ignore[arg-type]
     assert len(loops) == 2 and loops[0] is loops[1]
+
+
+def _run_cleanup(env: Env, user_id: int = 1, *, dry_run: bool = False) -> int:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from server.processing.cleanup import count_unknown_duplicates, remove_unknown_duplicates
+
+    async def go() -> int:
+        engine = create_async_engine(
+            env.sync_url.replace("+psycopg", "+asyncpg"), poolclass=NullPool
+        )
+        try:
+            async with async_sessionmaker(engine)() as session:
+                if dry_run:
+                    return await count_unknown_duplicates(session, user_id=user_id)
+                count = await remove_unknown_duplicates(session, user_id=user_id)
+                await session.commit()
+                return count
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(go())
+
+
+@db
+def test_cleanup_removes_only_real_unknown_duplicates_and_is_repeatable(env: Env) -> None:
+    env.sql(USER_B)
+    day, other = date(2030, 3, 30), date(2030, 3, 29)
+    _seed(env, 1, "daily_resting_heart_rate", {day: 50.0}, origin="unknown")
+    _seed(env, 1, "daily_resting_heart_rate", {day: 50.0}, origin="HealthKit Testwert")
+    _seed(env, 1, "daily_resting_heart_rate", {other: 51.0}, origin="unknown")  # only unknown
+    _seed(env, 1, "daily_hrv", {day: 60.0}, origin="unknown")  # other type: no twin
+    _seed(env, 1, "daily_hrv", {other: 60.0}, origin="Testgeraet")  # other day: no twin
+    _seed(env, 2, "daily_resting_heart_rate", {day: 50.0}, origin="unknown")
+    _seed(env, 2, "daily_resting_heart_rate", {day: 50.0}, origin="Testgeraet")  # user B
+
+    assert _run_cleanup(env, dry_run=True) == 1
+    assert env.sql("SELECT count(*) FROM measurements") == [(7,)]  # dry run deletes nothing
+    assert _run_cleanup(env) == 1
+    assert _run_cleanup(env) == 0  # repeating changes nothing
+    left = env.sql("SELECT user_id, metric_type, origin FROM measurements ORDER BY 1, 2, 3")
+    assert (1, "daily_resting_heart_rate", "unknown") in left  # the one without a twin
+    assert sum(1 for r in left if r[0] == 1) == 4
+    assert sum(1 for r in left if r[0] == 2) == 2  # other user untouched
+
+
+@db
+def test_unknown_and_known_origin_yield_one_insight(env: Env) -> None:
+    _seed(env, 1, "daily_resting_heart_rate", _spike_values(), origin="HealthKit Testwert")
+    _seed(env, 1, "daily_resting_heart_rate", _spike_values(), origin="unknown")
+    assert _run(env) == (1, 1)  # unknown skipped: one series, one finding
+    assert env.sql("SELECT origin FROM insights") == [("HealthKit Testwert",)]

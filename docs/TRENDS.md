@@ -19,9 +19,18 @@ Pro Messart **und Herkunft** (`origin`) entsteht eine Tagesreihe. Reihen verschi
 
 Die Reihen stehen in `server/processing/trends.py` (`SERIES`). Pro Tag gilt die erste Variante, die Werte hat, damit nichts doppelt gezählt wird. Tage sind Kalendertage in `VANTA_TIMEZONE`, importierte Tageswerte (`daily_...`) gelten für ihren Tag. Schlafphasen zählen zum Tag des Aufwachens (Beginn plus 12 Stunden), ein Mittagsschlaf kann dadurch dem Folgetag zugeordnet werden. Stress und Schlaf des Issues sind über HRV, Recovery, Strain, Ruhepuls und Schlafreihen abgedeckt, einen eigenen Stresswert liefert keine Quelle.
 
+### Doppelte und ungeeignete Reihen
+
+Die Rohdaten bleiben unverändert gespeichert. Nur die Auswertung überspringt Reihen, damit dieselbe Abweichung nicht zweimal gemeldet wird. `trends_cli explain` zeigt sie mit dem Grund ("übersprungen: ...").
+
+- **Herkunft `unknown`:** Wird nur ausgewertet, wenn es für die Reihe keine andere Herkunft gibt. Hintergrund: Ältere App-Versionen haben Tageswerte ohne Quelle hochgeladen. Einmalig bereinigen mit `python -m server.processing.trends_cli cleanup` (zuerst mit `--dry-run` zählen). Gelöscht werden nur `unknown`-Zeilen, zu denen es für denselben Nutzer, dieselbe Messart und denselben Zeitpunkt eine Zeile mit bekannter Herkunft gibt. Was nur als `unknown` existiert, bleibt. Wiederholen ändert nichts, die Rohdaten (`raw_items`) bleiben.
+- **WHOOP doppelt:** Die WHOOP-App schreibt Schlaf, Ruhepuls und Atemfrequenz auch in Apple Health. Diese Herkunft (Name aus `TREND_WHOOP_HEALTHKIT_ORIGIN`, ohne Groß- und Kleinschreibung) wird für alle Messarten übersprungen, die die WHOOP-API ebenfalls liefert (Herkunft `whoop`). Andere Messarten dieser Herkunft, etwa Apple-HRV (SDNN), bleiben.
+- **WHOOP-Gewicht:** `body_mass` mit Herkunft `whoop` ist die Profilangabe aus dem WHOOP-Konto, keine Wägung, und wird nicht ausgewertet.
+- **Laufender WHOOP-Zyklus:** Der Strain eines noch nicht abgeschlossenen Zyklus (ohne Ende) wird nicht zu Messwerten verarbeitet. Erst die abgeschlossene Fassung des Zyklus liefert den Tageswert.
+
 ## Persönlicher Normalwert
 
-Median und MAD (mittlere absolute Abweichung vom Median) der Tageswerte in den `TREND_WINDOW_DAYS` Tagen vor dem neuesten Tag. Beides ist robust gegen einzelne Ausreißer. Der robuste z-Wert ist `(Wert - Median) / max(1,4826 * MAD, Mindestbreite)`. Die Mindestbreite pro Reihe (z. B. 1 Schlag, 3 ms, 30 Minuten Schlaf) verhindert, dass eine sehr gleichmäßige Reihe kleine Änderungen zu riesigen z-Werten macht.
+Median und MAD (mittlere absolute Abweichung vom Median) der Tageswerte in den `TREND_WINDOW_DAYS` Tagen vor dem neuesten Tag (Fenster, Mindesttage und Höchstalter können pro Reihe abweichen, siehe unten). Beides ist robust gegen einzelne Ausreißer. Der robuste z-Wert ist `(Wert - Median) / max(1,4826 * MAD, Mindestbreite)`. Die Mindestbreite pro Reihe (z. B. 1 Schlag, 3 ms, 30 Minuten Schlaf) verhindert, dass eine sehr gleichmäßige Reihe kleine Änderungen zu riesigen z-Werten macht.
 
 **Keine Aussage** gibt es, wenn im Fenster weniger als `TREND_MIN_DAYS` Tage Werte haben, oder wenn der neueste Wert älter als `TREND_MAX_AGE_DAYS` Tage ist (Ehrlichkeit vor Vollständigkeit: aus Lücken wird nichts abgeleitet).
 
@@ -53,6 +62,19 @@ Alle Werte stehen in `.env` (Vorlage `.env.example`) und werden nach einem Neust
 | `TREND_REPEAT_DAYS` | 7 | 1 bis 30 | gleiche Art und Reihe nicht öfter melden |
 | `TREND_MAX_AGE_DAYS` | 2 | 1 bis 7 | Höchstalter des neuesten Werts |
 | `TREND_INTERVAL_SECONDS` | 3600 | 300 bis 3600 | Abstand der zeitgesteuerten Läufe |
+
+### Grenzen pro Reihe
+
+Die globalen Werte `TREND_WINDOW_DAYS`, `TREND_MIN_DAYS` und `TREND_MAX_AGE_DAYS` gelten für jede Reihe, die nichts Eigenes festlegt. Werte, die nicht täglich entstehen, haben eigene Grenzen in `SERIES` (`window_days`, `min_days`, `max_age_days`):
+
+| Reihe | Fenster | Mindesttage | Höchstalter |
+|---|---|---|---|
+| Gewicht (Apple Health) | 60 Tage | 6 | 10 Tage |
+| alle anderen | `TREND_WINDOW_DAYS` | `TREND_MIN_DAYS` | `TREND_MAX_AGE_DAYS` |
+
+| Einstellung | Start | Bedeutung |
+|---|---|---|
+| `TREND_WHOOP_HEALTHKIT_ORIGIN` | `whoop` | Herkunftsname der WHOOP-App in Apple Health, wird übersprungen, wenn die WHOOP-API dieselbe Messart liefert |
 
 Höhere Schwellen bedeuten weniger Meldungen. Ein sehr starker, anhaltender Anstieg wird als `streak` gemeldet. Soll stattdessen der langsame `trend` auffallen, `TREND_STREAK_Z` anheben.
 

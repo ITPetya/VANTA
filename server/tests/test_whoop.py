@@ -153,7 +153,7 @@ def _cycle(**changes: Any) -> dict[str, Any]:
     record = {
         "id": 1001,
         "start": "2030-01-14T06:30:00.000Z",
-        "end": None,
+        "end": "2030-01-15T06:00:00.000Z",
         "updated_at": "2030-01-15T06:00:03.000Z",
         "score_state": "SCORED",
         "score": {
@@ -213,6 +213,11 @@ def test_cycle_and_workout_rows() -> None:
     assert workout["workout_test_sport_beispiel"] == (3600.0, "s")
     assert workout["workout_energy_test_sport_beispiel"][0] == pytest.approx(500.0)
     assert "workout_max_heart_rate" not in workout  # absent in the record, absent here
+
+
+def test_running_cycle_yields_nothing_until_it_has_an_end() -> None:
+    assert _values("cycle", _cycle(end=None)) == {}
+    assert "day_strain" in _values("cycle", _cycle())
 
 
 def test_body_rows() -> None:

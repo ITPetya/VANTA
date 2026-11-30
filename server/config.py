@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     trend_repeat_days: int = Field(default=7, ge=1, le=30)
     # Newest value may be at most this many days old, otherwise no statement.
     trend_max_age_days: int = Field(default=2, ge=1, le=7)
+    # Name (case-insensitive) of the Apple Health origin of the WHOOP app. Its series are
+    # skipped for types the WHOOP API delivers as well, so nothing is reported twice.
+    trend_whoop_healthkit_origin: str = Field(default="whoop", min_length=1, max_length=100)
     # Seconds between two scheduled runs (at most one hour: the source "trends" is
     # registered with monitoring as hourly).
     trend_interval_seconds: int = Field(default=3600, ge=300, le=3600)

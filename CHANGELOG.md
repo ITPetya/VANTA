@@ -6,6 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Geändert
+- Trendlogik bereinigt nach dem ersten echten Lauf (#67), Stufe 3: (1) Reihen mit Herkunft `unknown` werden nur ausgewertet, wenn es für die Reihe keine andere Herkunft gibt; neuer Befehl `trends_cli cleanup` (mit `--dry-run`) löscht einmalig und wiederholbar nur `unknown`-Zeilen, zu denen es für denselben Nutzer, dieselbe Messart und denselben Zeitpunkt eine Zeile mit bekannter Herkunft gibt. (2) Die Apple-Health-Herkunft der WHOOP-App wird für Messarten übersprungen, die die WHOOP-API liefert (neue Einstellung `TREND_WHOOP_HEALTHKIT_ORIGIN`, Start `whoop`, ohne Groß- und Kleinschreibung); Rohdaten bleiben. (3) Fenster, Mindesttage und Höchstalter pro Reihe, Gewicht: 60 Tage, 6 Tage, 10 Tage; die globalen Einstellungen gelten für den Rest. (4) WHOOP-Profilgewicht (`body_mass`, Herkunft `whoop`) wird nicht ausgewertet. (5) WHOOP-Zyklen ohne Ende (laufender Tag) ergeben keine Messwerte, erst die abgeschlossene Fassung. `trends_cli explain` zeigt übersprungene Reihen mit Grund. Keine neue Abhängigkeit, keine Migration. Tests mit künstlichen Daten für jeden Punkt
 - GitHub: Pull Requests von Claude werden mit dem optionalen Secret `PR_TOKEN` im Namen des Inhabers erstellt, die Prüfungen laufen dann ohne Freigabe (docs/GITHUB.md)
 
 ### Geändert
