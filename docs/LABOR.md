@@ -59,7 +59,7 @@ Ohne Docker: `sudo apt install tesseract-ocr tesseract-ocr-deu`.
 
 ```bash
 cd /srv/vanta
-docker compose -f deploy/docker-compose.yml exec api python -m server.processing.lab_cli explain <dokument-id>
+docker compose -f deploy/docker-compose.yml run --rm api python -m server.processing.lab_cli explain <dokument-id>
 ```
 
 Der Befehl liest das gespeicherte Original (alle Seiten) noch einmal und zeigt pro Seite den gewählten Weg (Textebene oder Texterkennung, bei Scan-App-PDFs mit der Zahl erkannter Werte des anderen Wegs), jede gelesene Zeile und was daraus wurde (`erkannt -> parameter`, `NICHT ERKANNT`, `ignoriert`). Der Klartext erscheint nur in der Konsole, er wird nicht gespeichert und nicht protokolliert. Die Dokument-ID steht in der App beim Dokument bzw. in `lab_documents`.
