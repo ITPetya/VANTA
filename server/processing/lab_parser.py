@@ -394,7 +394,12 @@ def _interpret_lines(lines: list[str], source: PageMethod, table: _Table, page: 
             following = cleaned[i]
             starts_known = _match_parameter(line, table) is not None
             # The next line is a record of its own unless the name before it is waiting.
-            if starts_known or _read_record(following, source, table, page) is None:
+            if (
+                starts_known
+                or following[0] in "(["
+                or following[0].islower()
+                or _read_record(following, source, table, page) is None
+            ):
                 if starts_known or not any(c.isdigit() for c in line):
                     joined = _read_record(f"{line} {following}", source, table, page)
                     if joined is not None:

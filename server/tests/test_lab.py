@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from server.api.auth import MAX_BODY_BYTES
 from server.ingest.lab import LabConfirm, LabDocumentUpload, LabValue, range_flag
 from server.processing import lab_parser
-from server.tests.lab_samples import EXPECTED_VALUES, text_pdf
+from server.tests.lab_samples import EXPECTED_VALUES, REPORT_LINES, text_pdf
 from server.tests.test_device_auth import Env
 from server.tests.test_uploads import TEST_URL, env, post  # noqa: F401 - env is a fixture
 
@@ -109,7 +109,17 @@ def test_value_schema_rejects(changes: dict[str, Any]) -> None:
     [
         {"values": []},
         {"values": [_value(), _value(value=15)]},  # parameter twice
-        {"values": [_value(parameter="ferritin")] * 61},
+        {"values": [_value(parameter="ferritin")] * 61},  # twice
+        {"values": [_value(parameter="custom", label=f"Eigener Wert {i}") for i in range(201)]},
+        {"values": [_value(parameter="custom")]},  # own value without a name
+        {"values": [_value(parameter="custom", label="123")]},  # no letters
+        {
+            "values": [
+                _value(parameter="custom", label="Eigener Wert"),
+                _value(parameter="custom", label="eigener-wert"),
+            ]
+        },
+        {"values": [_value(remember_as="x")]},  # too short
         {"collected_on": "2999-01-01"},
         {"collected_on": "1900-01-01"},
         {"collected_on": "not-a-date"},
@@ -120,6 +130,45 @@ def test_value_schema_rejects(changes: dict[str, Any]) -> None:
 def test_confirm_schema_rejects(changes: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         LabConfirm.model_validate(_confirm(**changes))
+
+
+def test_upload_schema_more_pages() -> None:
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+    page = {"content_type": "image/png", "data": png}
+    photo = {"content_type": "image/png", "data": png}
+    ok = LabDocumentUpload.model_validate(_upload(**photo, more_pages=[page] * 29))
+    assert len(ok.more_pages) == 29
+    for bad in (
+        {**photo, "more_pages": [page] * 30},  # 31 pages
+        {"more_pages": [page]},  # first page is a PDF
+        {**photo, "more_pages": [{**page, "content_type": "application/pdf"}]},
+        {**photo, "more_pages": [{**page, "data": "%%%"}]},
+        {**photo, "more_pages": [{**page, "extra": 1}]},
+        {
+            **photo,
+            "more_pages": [
+                {"content_type": "image/png", "data": base64.b64encode(b"nope nope").decode()}
+            ],
+        },
+    ):
+        with pytest.raises(ValidationError):
+            LabDocumentUpload.model_validate(_upload(**bad))
+    big = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024)).decode()
+    with pytest.raises(ValidationError):  # two of 5 MiB exceed the total of 8 MiB
+        LabDocumentUpload.model_validate(
+            _upload(
+                content_type="image/png",
+                data=big,
+                more_pages=[{"content_type": "image/png", "data": big}],
+            )
+        )
+
+
+def test_confirm_schema_accepts_200_values_and_custom_values() -> None:
+    values = [_value(parameter="custom", label=f"Eigener Wert {i}") for i in range(200)]
+    assert len(LabConfirm.model_validate(_confirm(values=values)).values) == 200
+    own = LabValue.model_validate(_value(parameter="custom", label="Größe Ä"))
+    assert own.key == "custom_groesse_ae"
 
 
 def test_range_flag_only_marks_position() -> None:
@@ -203,7 +252,7 @@ def test_nothing_recognised_gives_empty_proposal(env: Env, monkeypatch: pytest.M
     device = env.register()
     empty = _upload(data=base64.b64encode(text_pdf(["Nur Text", "Keine Werte hier"])).decode())
     # Too little text for a text layer, so Tesseract would run: stand-in without text.
-    monkeypatch.setattr(lab_parser, "ocr_images", lambda *_a, **_k: "Nur Text\nKeine Werte")
+    monkeypatch.setattr(lab_parser, "ocr_page", lambda *_a, **_k: [])
     assert post(env, device, "/v1/lab/documents", empty).status_code == 200
     data = get(env, device, f"/v1/lab/documents/{empty['id']}").json()
     assert data["status"] == "parsed" and data["proposal"]["values"] == []
@@ -308,7 +357,10 @@ def test_parameter_catalog(env: Env) -> None:
         "parameter": "hemoglobin",
         "label": "Hämoglobin",
         "unit": "g/dL",
+        "group": "blood_count",
+        "group_label": "Blutbild",
     }
+    assert len(data) >= 120
 
 
 @db
@@ -339,3 +391,127 @@ def test_only_the_document_upload_may_be_large(env: Env) -> None:
     large = _upload(data=base64.b64encode(large_pdf).decode())
     assert len(json.dumps(large)) > MAX_BODY_BYTES
     assert post(env, device, "/v1/lab/documents", large).status_code == 200
+
+
+def _unknown_report(extra: str = "Fantasiewert Alpha 12,5 U/L 1 - 20") -> bytes:
+    return text_pdf([*REPORT_LINES, "Natrium 140 mmol/l 135 - 145", extra])
+
+
+@db
+def test_unrecognised_value_is_offered_adopted_and_remembered(env: Env) -> None:
+    device = env.register()
+    first = _upload(data=base64.b64encode(_unknown_report()).decode())
+    assert post(env, device, "/v1/lab/documents", first).status_code == 200
+    proposal = get(env, device, f"/v1/lab/documents/{first['id']}").json()["proposal"]
+    assert [(u["label"], u["value"], u["unit"], u["page"]) for u in proposal["unrecognized"]] == [
+        ("Fantasiewert Alpha", 12.5, "U/L", 1)
+    ]
+    assert proposal["unrecognized"][0]["raw_text"] == "Fantasiewert Alpha 12,5 U/L 1 - 20"
+    assert proposal["pages"][0]["method"] == "text_layer" and proposal["pages"][0]["page"] == 1
+    assert env.sql("SELECT count(*) FROM lab_results") == [(0,)]
+
+    # The user adopts it under an own name and assigns a second spelling to a known value.
+    confirm = {
+        "document_id": first["id"],
+        "collected_on": "2026-03-14",
+        "values": [
+            _value(),
+            _value(
+                parameter="custom",
+                label="Eigener Marker",
+                value=12.5,
+                unit="U/L",
+                remember_as="Fantasiewert Alpha",
+            ),
+            _value(parameter="sodium", value=140, unit="mmol/L", remember_as="Na Serum"),
+        ],
+    }
+    assert post(env, device, "/v1/lab/results", confirm).status_code == 200
+    rows = env.sql("SELECT parameter, label FROM lab_results ORDER BY 1")
+    assert rows == [
+        ("custom_eigener_marker", "Eigener Marker"),
+        ("hemoglobin", None),
+        ("sodium", None),
+    ]
+    assert env.sql("SELECT synonym, parameter, label, unit FROM lab_synonyms ORDER BY 1") == [
+        ("fantasiewert alpha", "custom_eigener_marker", "Eigener Marker", "U/L"),
+        ("na serum", "sodium", None, None),
+    ]
+
+    # Second document: the remembered spelling applies without asking again.
+    second = _upload(data=base64.b64encode(_unknown_report()).decode())
+    assert post(env, device, "/v1/lab/documents", second).status_code == 200
+    again = get(env, device, f"/v1/lab/documents/{second['id']}").json()["proposal"]
+    assert again["unrecognized"] == []
+    own = next(v for v in again["values"] if v["parameter"] == "custom_eigener_marker")
+    assert (own["label"], own["value"], own["unit"]) == ("Eigener Marker", 12.5, "U/L")
+
+    # The label shows in the results and the own parameter can be queried.
+    items = get(env, device, "/v1/lab/results?parameter=custom_eigener_marker").json()["results"]
+    assert [(i["label"], i["value"]) for i in items] == [("Eigener Marker", 12.5)]
+
+
+@db
+def test_synonyms_are_per_user(env: Env) -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from server.ingest.lab import load_synonyms
+
+    device = env.register()
+    body = _confirm(values=[_value(parameter="alt", unit="U/L", remember_as="Fantasiewert Alpha")])
+    assert post(env, device, "/v1/lab/results", body).status_code == 200
+    env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    other_id = env.sql("SELECT max(id) FROM users")[0][0]
+    assert other_id != 1
+
+    async def load(user_id: int) -> dict[str, Any]:
+        engine = create_async_engine(env.sync_url.replace("+psycopg", "+asyncpg"))
+        try:
+            async with AsyncSession(engine) as session:
+                return dict(await load_synonyms(session, user_id=user_id))
+        finally:
+            await engine.dispose()
+
+    assert list(asyncio.run(load(1))) == ["fantasiewert alpha"]
+    assert asyncio.run(load(int(other_id))) == {}  # type: ignore[call-overload]
+
+
+@db
+def test_several_photos_become_one_document(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    import pytesseract
+
+    from server.tests.lab_samples import ocr_data, scan_png, single_column_rows
+
+    pages = iter(
+        [
+            single_column_rows(REPORT_LINES),
+            single_column_rows(["Natrium 140 mmol/l 135 - 145"]),
+            single_column_rows(["Kalium 4,1 mmol/l 3,5 - 5,1"]),
+        ]
+    )
+    monkeypatch.setattr(pytesseract, "image_to_data", lambda *_a, **_k: ocr_data(next(pages)))
+    device = env.register()
+    photo = base64.b64encode(scan_png()).decode()
+    body = _upload(
+        content_type="image/png",
+        data=photo,
+        more_pages=[{"content_type": "image/png", "data": photo}] * 2,
+    )
+    assert post(env, device, "/v1/lab/documents", body).status_code == 200
+    # One document, one reading job, three stored (encrypted) originals.
+    assert env.sql("SELECT count(*) FROM lab_documents") == [(1,)]
+    assert env.sql("SELECT count(*) FROM queue_jobs") == [(1,)]
+    assert env.sql("SELECT count(*) FROM raw_items") == [(3,)]
+    assert env.sql("SELECT page FROM lab_document_pages ORDER BY 1") == [(2,), (3,)]
+    data = get(env, device, f"/v1/lab/documents/{body['id']}").json()["proposal"]
+    assert data["method"] == "ocr" and [p["page"] for p in data["pages"]] == [1, 2, 3]
+    names = {v["parameter"] for v in data["values"]}
+    assert {"hemoglobin", "sodium", "potassium"} <= names
+    assert data["collected_on"] == "2026-03-14"
+
+    # Repeating the upload changes nothing.
+    assert post(env, device, "/v1/lab/documents", body).status_code == 200
+    assert env.sql("SELECT count(*) FROM raw_items") == [(3,)]
+    assert env.sql("SELECT count(*) FROM lab_document_pages") == [(2,)]
