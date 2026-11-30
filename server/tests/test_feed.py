@@ -449,10 +449,18 @@ def test_other_users_data_never_shows_up(env: Env, tmp_path: Path) -> None:  # n
     day.pin("klima")
     day.compose()
     env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
-    env.sql("UPDATE insights SET user_id = 2")
-    env.sql("UPDATE briefings SET user_id = 2")
-    env.sql("UPDATE news_articles SET user_id = 2")
-    env.sql("UPDATE item_analyses SET user_id = 2")
+    # Move A's data to B in one transaction. The composite foreign keys (user_id, ...)
+    # would reject moving one table at a time, so their triggers are off for this
+    # transaction only (the throwaway test database user is a superuser).
+    env.sql(
+        "DO $$ BEGIN "
+        "SET LOCAL session_replication_role = replica; "
+        "UPDATE insights SET user_id = 2; "
+        "UPDATE briefings SET user_id = 2; "
+        "UPDATE news_articles SET user_id = 2; "
+        "UPDATE item_analyses SET user_id = 2; "
+        "END $$"
+    )
     device = env.register()  # belongs to user 1
     body = _get(env, device).json()
     assert body["cards"] == [] and body["unavailable"] == []
