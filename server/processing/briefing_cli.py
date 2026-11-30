@@ -1,6 +1,6 @@
 """Server commands for the morning briefing (see docs/BRIEFING.md).
 
-python -m server.processing.briefing_cli once     compose now (or check, if it exists), prints counts
+python -m server.processing.briefing_cli once     compose now or check an existing one
 python -m server.processing.briefing_cli run      scheduled run (loop, times from .env)
 python -m server.processing.briefing_cli status   today's briefing (no model call)
 

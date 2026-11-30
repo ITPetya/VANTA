@@ -218,7 +218,9 @@ def _when(deadline: date, today: date) -> str:
     return f"in {days} Tagen"
 
 
-def lesson_part(lessons: Sequence[LessonItem], tz: ZoneInfo) -> tuple[str | None, list[BriefingItem]]:
+def lesson_part(
+    lessons: Sequence[LessonItem], tz: ZoneInfo
+) -> tuple[str | None, list[BriefingItem]]:
     """Summary line of the school day and one item per changed or cancelled lesson."""
     held = [lesson for lesson in lessons if lesson.status != "cancelled"]
     summary: str | None = None
@@ -469,9 +471,7 @@ async def _recent_mails(
             select(MailMessage, RawItem)
             .join(
                 RawItem,
-                and_(
-                    RawItem.user_id == MailMessage.user_id, RawItem.id == MailMessage.raw_item_id
-                ),
+                and_(RawItem.user_id == MailMessage.user_id, RawItem.id == MailMessage.raw_item_id),
             )
             .where(
                 MailMessage.user_id == user_id,
@@ -849,7 +849,7 @@ async def compose(
             async with factory() as session:
                 await session.execute(
                     update(Briefing)
-                    .where(Briefing.user_id == user_id, Briefing.id == row.id)  # type: ignore[union-attr]
+                    .where(Briefing.user_id == user_id, Briefing.id == briefing_id(user_id, day))
                     .values(checked_at=moment)
                 )
                 await session.commit()
@@ -870,7 +870,9 @@ async def compose(
     content = StoredContent(overview=overview, sections=gathered.sections)
     content_blob = _encrypt(encryptor, user_id, LEVEL, PURPOSE, content.model_dump_json())
     health_blob = (
-        _encrypt(encryptor, user_id, HEALTH_LEVEL, HEALTH_PURPOSE, gathered.health.model_dump_json())
+        _encrypt(
+            encryptor, user_id, HEALTH_LEVEL, HEALTH_PURPOSE, gathered.health.model_dump_json()
+        )
         if gathered.health is not None
         else None
     )
@@ -895,7 +897,7 @@ async def compose(
         else:
             await session.execute(
                 update(Briefing)
-                .where(Briefing.user_id == user_id, Briefing.id == row.id)
+                .where(Briefing.user_id == user_id, Briefing.id == briefing_id(user_id, day))
                 .values(
                     composed_with=composed_with,
                     content=content_blob,
