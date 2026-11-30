@@ -280,6 +280,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Quellen in der App einrichten: Mail, Untis, Nachrichten, WHOOP, Übersicht mit Status, Test vor dem Aktivieren, Face ID vor Zugangsdaten (App, docs/APP.md, #87; nicht auf dem Gerät getestet)
 - [x] Einmaliger Import der Health-Historie als Tageswerte (Server und App; Test auf dem Gerät steht aus)
 - [x] Blutbild hochladen, lokal auslesen (PDF-Textebene, Tesseract) und in der App bestätigen, Laborwerte über die Jahre (Server und App, siehe docs/LABOR.md; Test auf dem Gerät und mit echtem Tesseract auf dem Server steht aus)
+- [x] Blutbild vollständig lesen: alle Seiten, etwa 150 Parameter, nicht erkannte Werte statt stilles Verwerfen mit gemerkter Zuordnung, mehrere Fotos als ein Dokument, Layout mit Spalten, Weg pro Seite (Textebene oder Tesseract, bei Scan-Apps beide), Transparenz in der App und `lab_cli explain` (Server und App, #77, docs/LABOR.md; Test mit echten Befunden und auf dem Gerät steht aus)
 - [x] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress (Server, siehe docs/TRENDS.md; Anzeige und Benachrichtigung in der App folgen im eigenen Issue)
 - [x] Sensor-Überwachung für Gesundheitsdaten (Server, pro Messart und Herkunft, siehe docs/SENSOREN.md; Anzeige in der App folgt im eigenen Issue)
 - [x] Erkenntnisse in der App und lokale Benachrichtigung (Abruf beim Öffnen und per App Refresh, neutraler Text, Feedback; Build und Test auf dem Gerät stehen aus)
