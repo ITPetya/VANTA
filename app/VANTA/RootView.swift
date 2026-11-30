@@ -51,6 +51,7 @@ struct RootView: View {
                         ToolbarItem(placement: .topBarTrailing) {
                             StatusCapsule(uploader: uploader)
                         }
+                        .withoutSharedBackground()
                     }
             }
         } menu: {
@@ -104,5 +105,19 @@ struct RootView: View {
         default: destination = nil
         }
         if let destination { path.append(destination) }
+    }
+}
+
+
+extension ToolbarContent {
+    /// From iOS 26 the toolbar puts every item on a glass capsule of its own. Items that
+    /// draw their own capsule switch it off to avoid a double frame.
+    @ToolbarContentBuilder
+    func withoutSharedBackground() -> some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            self.sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
     }
 }

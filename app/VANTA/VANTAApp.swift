@@ -70,6 +70,7 @@ struct VANTAApp: App {
                     await briefing.refresh()
                     await feed.refresh()
                     await news.flushEvents()
+                    await calendar.requestAccessIfUndecided()
                     await calendar.sync()
                 }
                 .onChange(of: scenePhase) { _, phase in
