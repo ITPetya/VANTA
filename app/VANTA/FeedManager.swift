@@ -12,7 +12,8 @@ final class FeedManager: ObservableObject {
     /// from "empty".
     @Published private(set) var hasLoaded = false
     @Published var lastError: String?
-    /// Own ratings of cards in this run ("useful" / "not_useful").
+    /// Own ratings that the server has not shown back yet ("useful" / "not_useful"). They win
+    /// over the server value until the server reports the same rating.
     @Published private(set) var ratings: [String: FeedEventKind] = [:]
 
     private let client = ServerClient()
@@ -43,11 +44,32 @@ final class FeedManager: ObservableObject {
             let data = try await client.signedRequest(method: "GET", path: "/v1/feed")
             let response = try ServerClient.makeDecoder().decode(FeedResponse.self, from: data)
             cards = response.cards
+            settleRatings(response.cards.map { ($0.id, $0.feedback) })
             unavailable = response.unavailable
             lastError = nil
         } catch {
             lastError = error.localizedDescription
         }
+    }
+
+    /// The rating to show: an unconfirmed local one first, else what the server holds.
+    func rating(for card: FeedCard) -> FeedEventKind? {
+        ratings[card.id] ?? FeedEventKind(rating: card.feedback)
+    }
+
+    /// Drops local ratings the server now reports (it processes events a moment later).
+    private func settleRatings(_ reported: [(String, String?)]) {
+        for (id, feedback) in reported where ratings[id] != nil && ratings[id] == FeedEventKind(rating: feedback) {
+            ratings[id] = nil
+        }
+    }
+
+    /// Loads the detail of a card. Throws if the server or the network fails.
+    func loadDetail(_ card: FeedCard) async throws -> FeedDetail {
+        let data = try await client.signedRequest(method: "GET", path: "/v1/feed/cards/\(card.id)")
+        let detail = try ServerClient.makeDecoder().decode(FeedDetail.self, from: data)
+        settleRatings([(card.id, detail.feedback)])
+        return detail
     }
 
     // MARK: Reactions
@@ -67,15 +89,13 @@ final class FeedManager: ObservableObject {
         record(card.id, .dismissed)
     }
 
-    /// Rating again with the same value takes it back locally (the server keeps what it got).
-    func rate(_ card: FeedCard, _ event: FeedEventKind) {
+    /// Rating again with the value that is shown does nothing: the server cannot take a rating
+    /// back, it only knows the latest one.
+    func rate(_ card: FeedCard, _ event: FeedEventKind, current: FeedEventKind? = nil) {
         guard event == .useful || event == .notUseful else { return }
-        if ratings[card.id] == event {
-            ratings[card.id] = nil
-        } else {
-            ratings[card.id] = event
-            record(card.id, event)
-        }
+        guard (current ?? rating(for: card)) != event else { return }
+        ratings[card.id] = event
+        record(card.id, event)
     }
 
     private func record(_ cardID: String, _ event: FeedEventKind) {

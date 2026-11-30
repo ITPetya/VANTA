@@ -6,9 +6,8 @@ struct FeedView: View {
     @ObservedObject var feed: FeedManager
     var kind: String?
     var title = "Newsfeed"
-    /// Opens the detail of a card that is not an article (briefing, insight, ...).
+    /// Opens a card: the detail view, or the briefing for the briefing card.
     let onOpenTarget: (FeedCard) -> Void
-    @Environment(\.openURL) private var openURL
 
     private var cards: [FeedCard] {
         guard let kind else { return feed.cards }
@@ -30,7 +29,7 @@ struct FeedView: View {
             ForEach(cards) { card in
                 FeedCardView(
                     card: card,
-                    rating: feed.ratings[card.id],
+                    rating: feed.rating(for: card),
                     onTap: { open(card) },
                     onRate: { feed.rate(card, $0) })
                     .onAppear { feed.markSeen(card) }
@@ -78,18 +77,13 @@ struct FeedView: View {
     }
 
     private func open(_ card: FeedCard) {
-        feed.markOpened(card)
-        if card.target.type == "article" {
-            if let url = card.url { openURL(url) }
-        } else {
-            onOpenTarget(card)
-        }
+        onOpenTarget(card)
     }
 
     private func kindName(_ kind: String) -> String {
         FeedCard(
             id: "", kind: kind, title: "", text: "", at: Date(), priority: 1, reason: "",
-            target: FeedTarget(type: "", id: "", link: nil), read: true
+            target: FeedTarget(type: "", id: "", link: nil), read: true, feedback: nil
         ).kindTitle
     }
 }
@@ -127,7 +121,7 @@ struct FeedCardView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint(card.target.type == "article" ? "Öffnet den Artikel" : "Öffnet die Details")
+            .accessibilityHint("Öffnet die Details")
             HStack {
                 Button(showReason ? "Weniger" : "Warum sehe ich das?") {
                     withAnimation { showReason.toggle() }

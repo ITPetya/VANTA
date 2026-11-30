@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where a feed card leads. Articles carry a web link, everything else is a reference.
-struct FeedTarget: Decodable, Equatable {
+struct FeedTarget: Decodable, Equatable, Hashable {
     /// "briefing", "insight", "lesson", "event", "mail" or "article".
     let type: String
     let id: String
@@ -9,7 +9,7 @@ struct FeedTarget: Decodable, Equatable {
 }
 
 /// One card from `GET /v1/feed`. The server selects and sorts, the app only renders.
-struct FeedCard: Decodable, Identifiable, Equatable {
+struct FeedCard: Decodable, Identifiable, Equatable, Hashable {
     let id: String
     /// "briefing", "insight", "today", "mail" or "news".
     let kind: String
@@ -22,6 +22,8 @@ struct FeedCard: Decodable, Identifiable, Equatable {
     let reason: String
     let target: FeedTarget
     var read: Bool
+    /// Latest rating the server holds: "useful", "not_useful" or nil.
+    var feedback: String? = nil
 
     /// Only web addresses are opened.
     var url: URL? {
@@ -54,6 +56,36 @@ struct FeedCard: Decodable, Identifiable, Equatable {
     }
 }
 
+/// One label/value row of a card detail.
+struct FeedDetailField: Decodable, Equatable, Hashable {
+    let label: String
+    let value: String
+}
+
+/// Detail of one card from `GET /v1/feed/cards/{id}`. Everything is data from the server, the
+/// app only renders it.
+struct FeedDetail: Decodable, Equatable {
+    let id: String
+    let kind: String
+    let title: String
+    let at: Date
+    let fields: [FeedDetailField]
+    /// Longer text (start of a mail, full finding, notes).
+    let body: String?
+    /// Web address of an article.
+    let link: String?
+    let feedback: String?
+    let read: Bool
+
+    /// Only web addresses are opened.
+    var url: URL? {
+        guard let link, let url = URL(string: link),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+        else { return nil }
+        return url
+    }
+}
+
 struct FeedResponse: Decodable {
     let cards: [FeedCard]
     let nextCursor: Date?
@@ -68,4 +100,12 @@ enum FeedEventKind: String, Codable {
     case dismissed
     case useful
     case notUseful = "not_useful"
+}
+
+extension FeedEventKind {
+    /// Rating the server reports ("useful" / "not_useful"), nil for anything else.
+    init?(rating: String?) {
+        guard rating == "useful" || rating == "not_useful" else { return nil }
+        self.init(rawValue: rating ?? "")
+    }
 }

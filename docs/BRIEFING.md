@@ -108,7 +108,7 @@ Das Interessenprofil lernt aus den `news:`- und `mail:`-Bewertungen (docs/INTERE
 
 ## Newsfeed
 
-Die Startseite der App ("Newsfeed") wird auf dem Server ausgewählt und sortiert, die App stellt nur dar. Code: `server/processing/feed.py`, Schnittstelle: `server/api/feed.py` (`GET /v1/feed`, `POST /v1/feed/events`, Format in docs/SIGNATUR.md). Der Feed wird bei jedem Abruf aus den vorhandenen Quellen zusammengestellt, es gibt keine eigene Tabelle und keinen KI-Aufruf.
+Die Startseite der App ("Newsfeed") wird auf dem Server ausgewählt und sortiert, die App stellt nur dar. Code: `server/processing/feed.py`, Schnittstelle: `server/api/feed.py` (`GET /v1/feed`, `GET /v1/feed/cards/{id}` mit den Details einer Karte aus `server/processing/feed_detail.py`, `POST /v1/feed/events`, Format in docs/SIGNATUR.md). Der Feed wird bei jedem Abruf aus den vorhandenen Quellen zusammengestellt, es gibt keine eigene Tabelle und keinen KI-Aufruf.
 
 | Karte | Inhalt | Obergrenze je Seite |
 |---|---|---|

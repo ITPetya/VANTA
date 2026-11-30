@@ -313,6 +313,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing offen)
 - [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
 - [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht mit #97 umgesetzt, nicht gebaut; Test mit echten Daten steht aus)
+- [x] Feed: Bewertungen bleiben erhalten (`feedback` je Karte), Detailansicht für jeden Beitrag (`GET /v1/feed/cards/{id}`, Server und App, #109; App nicht gebaut)
 
 **Fertig, wenn:** Drei Briefings pro Tag zuverlässig ankommen und dringende Mails sofort gemeldet werden.
 

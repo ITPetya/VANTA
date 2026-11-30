@@ -39,7 +39,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.config import Settings
 from server.crypto import Encryptor
-from server.db.models import Feedback, Insight, NewsArticle, NewsEvent
+from server.db.models import (
+    Feedback,
+    Insight,
+    NewsArticle,
+    NewsEvent,
+)
 from server.processing.briefing import (
     MailInfo,
     _cut,
@@ -123,6 +128,8 @@ class FeedCard(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
     target: CardTarget
     read: bool
+    # Latest rating of the user ("useful" or "not_useful"), ``None`` if never rated.
+    feedback: Literal["useful", "not_useful"] | None = None
     # Sorting only, not delivered.
     relevance: float = Field(default=0.0, ge=0, le=1, exclude=True)
 
@@ -178,7 +185,10 @@ def sort_key(card: FeedCard) -> tuple[bool, bool, int, float, float, str]:
 
 
 def select_cards(
-    cards: Sequence[FeedCard], states: dict[str, set[str]], caps: dict[str, int] | None = None
+    cards: Sequence[FeedCard],
+    states: dict[str, set[str]],
+    caps: dict[str, int] | None = None,
+    ratings: dict[str, str] | None = None,
 ) -> list[FeedCard]:
     """Drop dismissed cards, mark opened ones as read, sort, cut to the caps.
 
@@ -193,6 +203,9 @@ def select_cards(
             continue
         if card.read or "opened" in state:
             card = card.model_copy(update={"read": True})
+        rating = (ratings or {}).get(card.id)
+        if rating in ("useful", "not_useful"):
+            card = card.model_copy(update={"feedback": rating})
         live.append(card)
     live.sort(key=sort_key)
     counts: dict[str, int] = {}
@@ -243,6 +256,28 @@ async def load_states(
         for article_id, event in events:
             states.setdefault(articles[article_id], set()).add(NEWS_EVENT_STATE[event])
     return states
+
+
+async def load_ratings(
+    session: AsyncSession, *, user_id: int, card_ids: Sequence[str]
+) -> dict[str, str]:
+    """Latest rating per card (``useful`` or ``not_useful``), same source as the read state.
+
+    Both reactions can exist for one card (changed mind); the newer one counts."""
+    ids = list(dict.fromkeys(card_ids))
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Feedback.message_id, Feedback.reaction)
+        .where(
+            Feedback.user_id == user_id,
+            Feedback.message_id.in_(ids),
+            Feedback.reaction.in_(("useful", "not_useful")),
+        )
+        .order_by(Feedback.given_at, Feedback.id)
+    )
+    # Oldest first: the last row of a card wins.
+    return {message_id: reaction for message_id, reaction in rows}
 
 
 def _is_uuid(card_id: str) -> bool:
@@ -641,10 +676,12 @@ async def build_feed(
         _news_cards(session, encryptor, profile, user_id=user_id, window=window),
         failed,
     )
-    states = await load_states(session, user_id=user_id, card_ids=[c.id for c in cards])
+    card_ids = [c.id for c in cards]
+    states = await load_states(session, user_id=user_id, card_ids=card_ids)
+    ratings = await load_ratings(session, user_id=user_id, card_ids=card_ids)
     older = window.lower if window.lower > now - MAX_HISTORY else None
     return Page(
-        cards=select_cards(cards, states),
+        cards=select_cards(cards, states, ratings=ratings),
         next_cursor=older,
         unavailable=sorted(set(failed), key=CARD_KINDS.index),
     )
