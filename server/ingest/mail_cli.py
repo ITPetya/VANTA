@@ -1,8 +1,8 @@
 """Server commands for the mail connector (see docs/MAIL.md).
 
 python -m server.ingest.mail_cli sync   one retrieval run of all accounts, then process the mails
-python -m server.ingest.mail_cli sort   one sorting run (advertising to the VANTA folder, docs/MAIL-SORTIEREN.md)
-python -m server.ingest.mail_cli run    scheduled retrieval, then sorting (loop for all users, interval from .env)
+python -m server.ingest.mail_cli sort   one sorting run of advertising (docs/MAIL-SORTIEREN.md)
+python -m server.ingest.mail_cli run    scheduled retrieval, then sorting (loop, interval from .env)
 """
 
 import argparse

@@ -821,14 +821,15 @@ async def sort_account(
     source_key = _source_key(account)
     mover: MailMover | None = None
     try:
-        async with factory() as session:
-            await ensure_source(
-                session,
-                user_id=user_id,
-                source_key=source_key,
-                spec=(mail.ACCOUNT_INTERVAL_SECONDS, mail.SENSITIVITY),
-            )
-            await session.commit()
+        if account.sort_enabled:  # a switched off account is not monitored (silence is fine)
+            async with factory() as session:
+                await ensure_source(
+                    session,
+                    user_id=user_id,
+                    source_key=source_key,
+                    spec=(mail.ACCOUNT_INTERVAL_SECONDS, mail.SENSITIVITY),
+                )
+                await session.commit()
         async with factory() as session:
             restore_rows = await _log_rows(
                 session, user_id=user_id, account_key=account.key, status="restore"

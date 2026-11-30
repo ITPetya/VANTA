@@ -17,7 +17,6 @@ from server.ingest.mail import MailAccount
 from server.ingest.news import FeedConfig
 from server.ingest.source_store import active_sources, load_secret
 
-
 SORT_KEYS = ("sort_enabled", "sort_folder", "sort_trial_days", "sort_daily_limit")
 
 

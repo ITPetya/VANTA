@@ -721,7 +721,9 @@ class MailSortLog(Base):
     __tablename__ = "mail_sort_log"
     __table_args__ = (
         ForeignKeyConstraint(["user_id", "mail_id"], ["mail_messages.user_id", "mail_messages.id"]),
-        CheckConstraint("status IN ('pending', 'moved', 'restore', 'restored')", name="status_known"),
+        CheckConstraint(
+            "status IN ('pending', 'moved', 'restore', 'restored')", name="status_known"
+        ),
         CheckConstraint("reason IN ('auto', 'answer')", name="reason_known"),
         CheckConstraint("confidence BETWEEN 0 AND 100", name="confidence_range"),
         Index("ix_mail_sort_log_time", "user_id", "moved_at"),

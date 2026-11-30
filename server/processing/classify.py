@@ -76,6 +76,7 @@ _AUTOMATIC_SENDER = re.compile(
     re.I,
 )
 
+
 def is_automatic_sender(sender: str | None) -> bool:
     """Sender part marks automatic mail (noreply, newsletter, mailer-daemon)."""
     return sender is not None and _AUTOMATIC_SENDER.search(sender) is not None

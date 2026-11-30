@@ -54,7 +54,6 @@ from server.monitoring.reporting import report_failure, report_success
 from server.processing.calendar import changes_since as calendar_changes
 from server.processing.calendar import events_for_period
 from server.processing.classify import Analysis
-from server.processing.mail_sort import OpenQuestion, moved_count_since, open_questions
 from server.processing.interests import (
     Profile,
     is_sent_folder,
@@ -73,6 +72,7 @@ from server.processing.llm import (
     complete,
     run_cli,
 )
+from server.processing.mail_sort import OpenQuestion, moved_count_since, open_questions
 from server.processing.trends import read_text
 from server.processing.untis import LessonItem, lessons_for_period
 
@@ -365,9 +365,13 @@ def sort_part(
     were sorted out today. The id is the mail id, so the app can answer with it."""
     items = []
     for question in list(questions)[:count]:
-        detail = ": ".join(part for part in (_sender_name(question.sender), question.summary) if part)
-        detail = f"{detail} (Sicherheit {question.confidence} Prozent)" if detail else (
-            f"Sicherheit {question.confidence} Prozent"
+        detail = ": ".join(
+            part for part in (_sender_name(question.sender), question.summary) if part
+        )
+        detail = (
+            f"{detail} (Sicherheit {question.confidence} Prozent)"
+            if detail
+            else (f"Sicherheit {question.confidence} Prozent")
         )
         items.append(
             BriefingItem(

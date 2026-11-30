@@ -229,7 +229,12 @@ async def answer(
     if body.answer == "keep" or result.account_key is None:
         return MoveResponse(status="done")
     run = await _run_account(
-        factory, encryptor, settings, connector, user_id=device.user_id, account_key=result.account_key
+        factory,
+        encryptor,
+        settings,
+        connector,
+        user_id=device.user_id,
+        account_key=result.account_key,
     )
     return MoveResponse(
         status="done" if await _is_moved(session, device.user_id, mail_id, run) else "pending"
@@ -272,9 +277,9 @@ async def read_sorted(
                 reason="answer" if r.reason == "answer" else "auto",
                 confidence=r.confidence,
                 moved_at=r.moved_at,
-                status="restored" if r.status == "restored" else (
-                    "restore" if r.status == "restore" else "moved"
-                ),
+                status="restored"
+                if r.status == "restored"
+                else ("restore" if r.status == "restore" else "moved"),
             )
             for r in rows
         ]
@@ -303,7 +308,12 @@ async def restore(
     await session.commit()
     if result.account_key is not None:
         await _run_account(
-            factory, encryptor, settings, connector, user_id=device.user_id, account_key=result.account_key
+            factory,
+            encryptor,
+            settings,
+            connector,
+            user_id=device.user_id,
+            account_key=result.account_key,
         )
     status = await session.scalar(
         select(MailSortLog.status).where(

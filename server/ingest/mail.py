@@ -461,13 +461,11 @@ _TEXT_LINK = re.compile(r"https?://", re.I)
 def _count_links_and_images(msg: EmailMessage, body: MIMEPart | None) -> tuple[int, int]:
     """Links and images of the mail, counted in the HTML part if there is one (a plain text
     body counts only its web addresses)."""
-    try:
+    with contextlib.suppress(Exception):  # counting must never lose the mail
         html = msg.get_body(preferencelist=("html",))
         if html is not None:
             source = _part_text(html)
             return len(_HTML_LINK.findall(source)), len(_HTML_IMAGE.findall(source))
-    except Exception:  # noqa: BLE001 - counting must never lose the mail
-        pass
     text = _part_text(body) if body is not None else ""
     return len(_TEXT_LINK.findall(text)), 0
 
