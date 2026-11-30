@@ -12,13 +12,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.config import get_settings
 from server.crypto import Encryptor
-from server.db.models import LabDocument, RawItem
-from server.ingest.lab import LAB_SENSITIVITY, LabProposal, ProposedValue
+from server.db.models import LabDocument, LabDocumentPage, RawItem
+from server.ingest.lab import (
+    LAB_SENSITIVITY,
+    LabProposal,
+    PageInfo,
+    ProposedUnrecognized,
+    ProposedValue,
+    load_synonyms,
+)
 from server.processing.lab_parser import (
     PARAMETERS,
     ParsedReport,
     UnreadableDocumentError,
-    read_document,
+    read_documents,
 )
 
 
@@ -29,7 +36,7 @@ def to_proposal(report: ParsedReport) -> LabProposal:
         values=[
             ProposedValue(
                 parameter=v.parameter,
-                label=PARAMETERS[v.parameter].label,
+                label=v.label or PARAMETERS[v.parameter].label,
                 value=v.value,
                 unit=v.unit,
                 reference_low=v.reference_low,
@@ -38,6 +45,29 @@ def to_proposal(report: ParsedReport) -> LabProposal:
                 note=v.note,
             )
             for v in report.values
+        ],
+        unrecognized=[
+            ProposedUnrecognized(
+                label=u.label[:100],
+                value=u.value,
+                unit=u.unit,
+                reference_low=u.reference_low,
+                reference_high=u.reference_high,
+                raw_text=u.raw_text,
+                page=u.page,
+            )
+            for u in report.unrecognized
+        ],
+        pages=[
+            PageInfo(
+                page=p.page,
+                method=p.method,
+                scan_app=p.scan_app,
+                recognized=p.recognized,
+                unrecognized=p.unrecognized,
+                other_recognized=p.other_recognized,
+            )
+            for p in report.pages
         ],
     )
 
@@ -59,11 +89,27 @@ async def handle_lab(
         raise LookupError("lab document not found")
     if doc.status != "pending":
         return
-    data = encryptor.decrypt(user_id, raw.sensitivity, raw.payload)
+    parts = [(encryptor.decrypt(user_id, raw.sensitivity, raw.payload), raw.content_type)]
+    # Further photos of the same document, in page order.
+    extra = await session.execute(
+        select(RawItem)
+        .join(
+            LabDocumentPage,
+            (LabDocumentPage.user_id == RawItem.user_id)
+            & (LabDocumentPage.raw_item_id == RawItem.id),
+        )
+        .where(LabDocumentPage.user_id == user_id, LabDocumentPage.document_id == doc.id)
+        .order_by(LabDocumentPage.page)
+    )
+    for page in extra.scalars():
+        parts.append(
+            (encryptor.decrypt(user_id, page.sensitivity, page.payload), page.content_type)
+        )
+    synonyms = await load_synonyms(session, user_id=user_id)
     try:
         # Text recognition is CPU heavy and blocking: keep it off the event loop.
         report = await asyncio.to_thread(
-            read_document, data, raw.content_type, get_settings().vanta_ocr_language
+            read_documents, parts, get_settings().vanta_ocr_language, synonyms
         )
     except UnreadableDocumentError:
         await session.execute(

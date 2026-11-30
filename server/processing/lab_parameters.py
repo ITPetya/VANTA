@@ -60,7 +60,18 @@ _add(_g, "hemoglobin", "Hämoglobin", "g/dL", 3, 25, "hämoglobin", "haemoglobin
 _add(_g, "hematocrit", "Hämatokrit", "%", 10, 70, "hämatokrit", "haematokrit", "hkt", "hct")
 _add(_g, "erythrocytes", "Erythrozyten", "Mio/µL", 1, 9, "erythrozyten", "erys", "rbc", "ery")
 _add(_g, "leukocytes", "Leukozyten", "Tsd/µL", 0.5, 100, "leukozyten", "leukos", "wbc", "leuko")
-_add(_g, "platelets", "Thrombozyten", "Tsd/µL", 10, 1500, "thrombozyten", "thrombos", "plt", "thrombo")
+_add(
+    _g,
+    "platelets",
+    "Thrombozyten",
+    "Tsd/µL",
+    10,
+    1500,
+    "thrombozyten",
+    "thrombos",
+    "plt",
+    "thrombo",
+)
 _add(_g, "mcv", "MCV", "fL", 50, 150, "mcv")
 _add(_g, "mch", "MCH", "pg", 10, 50, "mch")
 _add(_g, "mchc", "MCHC", "g/dL", 20, 45, "mchc")
@@ -90,8 +101,19 @@ for _key, _name, _syn in (
         *(f"{s} absolut" for s in _syn),
         *(f"{s} abs." for s in _syn),
     )
-_add(_g, "band_neutrophils_pct", "Stabkernige", "%", 0, 50, "stabkernige", "stabkernige neutrophile")
-_add(_g, "immature_granulocytes_pct", "Unreife Granulozyten", "%", 0, 30, "unreife granulozyten", "ig")
+_add(
+    _g, "band_neutrophils_pct", "Stabkernige", "%", 0, 50, "stabkernige", "stabkernige neutrophile"
+)
+_add(
+    _g,
+    "immature_granulocytes_pct",
+    "Unreife Granulozyten",
+    "%",
+    0,
+    30,
+    "unreife granulozyten",
+    "ig",
+)
 
 # Sugar metabolism
 _g = "metabolism"
@@ -132,7 +154,17 @@ _add(_g, "hdl", "HDL-Cholesterin", "mg/dL", 5, 200, "hdl-cholesterin", "hdl chol
 _add(_g, "triglycerides", "Triglyceride", "mg/dL", 10, 3000, "triglyceride", "triglyzeride")
 _add(_g, "non_hdl", "Non-HDL-Cholesterin", "mg/dL", 20, 600, "non-hdl-cholesterin", "non-hdl")
 _add(_g, "vldl", "VLDL-Cholesterin", "mg/dL", 1, 200, "vldl-cholesterin", "vldl")
-_add(_g, "lipoprotein_a", "Lipoprotein (a)", "mg/dL", 0.5, 500, "lipoprotein (a)", "lp(a)", "lipoprotein a")
+_add(
+    _g,
+    "lipoprotein_a",
+    "Lipoprotein (a)",
+    "mg/dL",
+    0.5,
+    500,
+    "lipoprotein (a)",
+    "lp(a)",
+    "lipoprotein a",
+)
 _add(_g, "apob", "Apolipoprotein B", "mg/dL", 10, 300, "apolipoprotein b", "apo b")
 _add(_g, "apoa1", "Apolipoprotein A1", "mg/dL", 20, 300, "apolipoprotein a1", "apo a1")
 
@@ -173,11 +205,29 @@ _add(
     "bilirubin",
 )
 _add(
-    _g, "bilirubin_direct", "Bilirubin direkt", "mg/dL", 0.01, 30, "bilirubin direkt", "direktes bilirubin"
+    _g,
+    "bilirubin_direct",
+    "Bilirubin direkt",
+    "mg/dL",
+    0.01,
+    30,
+    "bilirubin direkt",
+    "direktes bilirubin",
 )
 _add(_g, "ldh", "LDH", "U/L", 20, 5000, "laktatdehydrogenase", "ldh")
 _add(_g, "albumin", "Albumin", "g/dL", 1, 7, "albumin im serum", "albumin")
-_add(_g, "total_protein", "Gesamteiweiß", "g/dL", 2, 12, "gesamteiweiß", "gesamteiweiss", "gesamtprotein", "protein gesamt")
+_add(
+    _g,
+    "total_protein",
+    "Gesamteiweiß",
+    "g/dL",
+    2,
+    12,
+    "gesamteiweiß",
+    "gesamteiweiss",
+    "gesamtprotein",
+    "protein gesamt",
+)
 _add(_g, "cholinesterase", "Cholinesterase", "U/L", 500, 30000, "cholinesterase", "che")
 _add(_g, "lipase", "Lipase", "U/L", 1, 5000, "lipase")
 _add(_g, "amylase", "Amylase", "U/L", 1, 5000, "pankreas-amylase", "amylase")
@@ -188,10 +238,21 @@ _g = "electrolytes"
 _add(_g, "sodium", "Natrium", "mmol/L", 100, 180, "natrium", "na")
 _add(_g, "potassium", "Kalium", "mmol/L", 1.5, 9, "kalium", "k")
 _add(_g, "calcium", "Calcium", "mmol/L", 0.5, 5, "calcium", "kalzium")
-_add(_g, "calcium_ionized", "Calcium ionisiert", "mmol/L", 0.3, 3, "calcium ionisiert", "ionisiertes calcium")
+_add(
+    _g,
+    "calcium_ionized",
+    "Calcium ionisiert",
+    "mmol/L",
+    0.3,
+    3,
+    "calcium ionisiert",
+    "ionisiertes calcium",
+)
 _add(_g, "magnesium", "Magnesium", "mmol/L", 0.2, 3, "magnesium")
 _add(_g, "chloride", "Chlorid", "mmol/L", 70, 140, "chlorid", "cl")
-_add(_g, "phosphate", "Phosphat", "mmol/L", 0.2, 5, "anorganisches phosphat", "phosphat", "phosphor")
+_add(
+    _g, "phosphate", "Phosphat", "mmol/L", 0.2, 5, "anorganisches phosphat", "phosphat", "phosphor"
+)
 _add(_g, "bicarbonate", "Bicarbonat", "mmol/L", 5, 50, "bicarbonat", "hydrogencarbonat", "hco3")
 _add(_g, "zinc", "Zink", "µg/dL", 10, 400, "zink")
 _add(_g, "copper", "Kupfer", "µg/dL", 10, 400, "kupfer")
@@ -223,7 +284,9 @@ _add(_g, "tsh", "TSH", "mIU/L", 0.001, 150, "tsh basal", "tsh")
 _add(_g, "ft4", "fT4", "ng/dL", 0.1, 10, "freies thyroxin", "ft4", "f-t4")
 _add(_g, "ft3", "fT3", "pg/mL", 0.5, 20, "freies trijodthyronin", "ft3", "f-t3")
 _add(_g, "tpo_ab", "TPO-Antikörper", "IU/mL", 0, 5000, "tpo-antikörper", "tpo-ak", "anti-tpo")
-_add(_g, "tg_ab", "Thyreoglobulin-Antikörper", "IU/mL", 0, 5000, "tg-antikörper", "tg-ak", "anti-tg")
+_add(
+    _g, "tg_ab", "Thyreoglobulin-Antikörper", "IU/mL", 0, 5000, "tg-antikörper", "tg-ak", "anti-tg"
+)
 
 # Vitamins
 _g = "vitamins"
@@ -305,8 +368,27 @@ _add(_g, "myoglobin", "Myoglobin", "µg/L", 5, 10000, "myoglobin")
 _g = "urine"
 _add(_g, "urine_ph", "Urin pH", "pH", 3, 10, "ph-wert", "ph")
 _add(_g, "urine_glucose", "Glukose im Urin", "mg/dL", 0, 5000, "glukose im urin", "glukose (urin)")
-_add(_g, "urine_albumin", "Albumin im Urin", "mg/L", 0, 10000, "albumin im urin", "albumin (urin)", "mikroalbumin")
-_add(_g, "urine_creatinine", "Kreatinin im Urin", "mg/dL", 1, 500, "kreatinin im urin", "kreatinin (urin)")
+_add(
+    _g,
+    "urine_albumin",
+    "Albumin im Urin",
+    "mg/L",
+    0,
+    10000,
+    "albumin im urin",
+    "albumin (urin)",
+    "mikroalbumin",
+)
+_add(
+    _g,
+    "urine_creatinine",
+    "Kreatinin im Urin",
+    "mg/dL",
+    1,
+    500,
+    "kreatinin im urin",
+    "kreatinin (urin)",
+)
 _add(
     _g,
     "urine_albumin_creatinine",

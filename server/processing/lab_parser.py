@@ -549,38 +549,6 @@ def preprocess_image(image: Image.Image) -> Image.Image:
     return gray
 
 
-def ocr_images(images: list[Image.Image], language: str) -> str:
-    """Local text recognition (Tesseract). Needs the language pack, e.g. ``deu``."""
-    pages: list[str] = []
-    try:
-        for image in images:
-            pages.append(
-                pytesseract.image_to_string(
-                    preprocess_image(image),
-                    lang=language,
-                    config="--psm 6",
-                    timeout=OCR_TIMEOUT_SECONDS,
-                )
-            )
-    except (pytesseract.TesseractNotFoundError, pytesseract.TesseractError) as exc:
-        # Missing binary or language pack: an installation problem, not a bad document.
-        raise OcrUnavailableError(type(exc).__name__) from exc
-    return "\n".join(pages)
-
-
-def _open_image(data: bytes) -> Image.Image:
-    try:
-        image = Image.open(io.BytesIO(data))
-        if image.width * image.height > MAX_IMAGE_PIXELS:
-            raise UnreadableDocumentError("image too large")
-        image.load()
-    except UnreadableDocumentError:
-        raise
-    except Exception as exc:  # noqa: BLE001 - Pillow raises many types for broken files
-        raise UnreadableDocumentError(type(exc).__name__) from exc
-    return image
-
-
 def ocr_page(image: Image.Image, language: str) -> list[Word]:
     """Local text recognition (Tesseract) with word boxes. Needs the language pack, e.g. ``deu``."""
     try:
@@ -641,7 +609,13 @@ def _read_pdf_pages(
             for offset, page in enumerate(pdf.pages[:limit]):
                 number = first_page + offset
                 words = [
-                    Word(float(w["x0"]), float(w["x1"]), float(w["top"]), float(w["bottom"]), w["text"])
+                    Word(
+                        float(w["x0"]),
+                        float(w["x1"]),
+                        float(w["top"]),
+                        float(w["bottom"]),
+                        w["text"],
+                    )
                     for w in page.extract_words(x_tolerance=2, y_tolerance=3)
                 ]
                 chars = sum(len(w.text) for w in words)
@@ -653,7 +627,9 @@ def _read_pdf_pages(
                 if layer is not None and not scan_app:
                     results.append(
                         (
-                            _reading(number, "text_layer", layer[0], layer_chars=chars, scan_app=False),
+                            _reading(
+                                number, "text_layer", layer[0], layer_chars=chars, scan_app=False
+                            ),
                             *layer,
                         )
                     )
@@ -662,7 +638,10 @@ def _read_pdf_pages(
                 scanned = _interpret_words(ocr_page(image, language), "ocr", table, number)
                 if layer is None:
                     results.append(
-                        (_reading(number, "ocr", scanned[0], layer_chars=chars, scan_app=False), *scanned)
+                        (
+                            _reading(number, "ocr", scanned[0], layer_chars=chars, scan_app=False),
+                            *scanned,
+                        )
                     )
                     continue
                 # Scan app: both ways, the one with more recognised values wins. A tie goes

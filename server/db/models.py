@@ -491,11 +491,47 @@ class LabResult(Base):
     document_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     # Unified parameter name (server/processing/lab_parser.py), e.g. "hemoglobin".
     parameter: Mapped[str] = mapped_column(String(50), primary_key=True)
+    # Display name, only for own parameters ("custom_..."); known ones use the catalogue.
+    label: Mapped[str | None] = mapped_column(String(100))
     value: Mapped[float] = mapped_column(Float)
     unit: Mapped[str] = mapped_column(String(32))
     reference_low: Mapped[float | None] = mapped_column(Float)
     reference_high: Mapped[float | None] = mapped_column(Float)
     collected_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class LabDocumentPage(Base):
+    """Further pages (photos) of a lab document. Page 1 is ``lab_documents.raw_item_id``."""
+
+    __tablename__ = "lab_document_pages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "document_id"], ["lab_documents.user_id", "lab_documents.id"]
+        ),
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        CheckConstraint("page >= 2", name="page_after_first"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    document_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    page: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    raw_item_id: Mapped[int] = mapped_column(BigInteger)
+
+
+class LabSynonym(Base):
+    """A spelling the user assigned to a parameter; applies to later documents of this user.
+
+    ``label`` and ``unit`` are only set for own parameters (key starts with ``custom_``).
+    """
+
+    __tablename__ = "lab_synonyms"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    synonym: Mapped[str] = mapped_column(String(100), primary_key=True)
+    parameter: Mapped[str] = mapped_column(String(50))
+    label: Mapped[str | None] = mapped_column(String(100))
+    unit: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
