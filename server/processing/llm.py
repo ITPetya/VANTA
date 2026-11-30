@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Literal, TypeVar
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
@@ -145,7 +145,6 @@ class CliResult:
 
 
 Runner = Callable[[CliRequest], Awaitable[CliResult]]
-T = TypeVar("T", bound=BaseModel)
 
 
 # --- Command line ------------------------------------------------------------------------
@@ -153,7 +152,9 @@ T = TypeVar("T", bound=BaseModel)
 
 def model_for(settings: Settings, task: Task) -> str:
     return (
-        settings.vanta_llm_model_briefing if task == "briefing" else settings.vanta_llm_model_classify
+        settings.vanta_llm_model_briefing
+        if task == "briefing"
+        else settings.vanta_llm_model_classify
     )
 
 
@@ -260,7 +261,9 @@ async def run_cli(request: CliRequest) -> CliResult:
 
 # --- Reading the answer ------------------------------------------------------------------
 
-_RATE_LIMIT = re.compile(r"rate.?limit|usage limit|limit reached|too many requests|overloaded", re.I)
+_RATE_LIMIT = re.compile(
+    r"rate.?limit|usage limit|limit reached|too many requests|overloaded", re.I
+)
 _AUTH = re.compile(
     r"not logged in|please run /login|invalid (api key|bearer|token)|oauth token|"
     r"authentication|unauthori[sz]ed|expired",
@@ -320,7 +323,7 @@ def _reset_time(message: str, now: datetime) -> datetime | None:
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.S)
 
 
-def parse_output(text: str, schema: type[T]) -> T | None:
+def parse_output[T: BaseModel](text: str, schema: type[T]) -> T | None:
     """Validates the answer against the schema. ``None`` if it does not match."""
     body = text.strip()
     fenced = _FENCE.match(body)
@@ -344,16 +347,14 @@ async def _blocked_until(session: AsyncSession, user_id: int, now: datetime) -> 
     return value
 
 
-async def reserve_call(
-    session: AsyncSession, *, user_id: int, now: datetime, limit: int
-) -> bool:
+async def reserve_call(session: AsyncSession, *, user_id: int, now: datetime, limit: int) -> bool:
     """Counts one call for today if the daily limit allows it. The caller commits.
 
     One statement, so two parallel callers cannot both take the last free call.
     """
     today = now.date()
-    statement = insert(LlmUsage).values(user_id=user_id, day=today, calls=1)
-    statement = statement.on_conflict_do_update(
+    base = insert(LlmUsage).values(user_id=user_id, day=today, calls=1)
+    statement = base.on_conflict_do_update(
         index_elements=["user_id", "day"],
         set_={"calls": LlmUsage.calls + 1},
         where=LlmUsage.calls < limit,
@@ -362,7 +363,9 @@ async def reserve_call(
     return await session.scalar(statement) is not None
 
 
-async def block_until(session: AsyncSession, *, user_id: int, now: datetime, until: datetime) -> None:
+async def block_until(
+    session: AsyncSession, *, user_id: int, now: datetime, until: datetime
+) -> None:
     """Pause all calls until ``until``. The caller commits."""
     statement = insert(LlmUsage).values(
         user_id=user_id, day=now.date(), calls=0, blocked_until=until
@@ -426,7 +429,7 @@ async def _report(
         await session.commit()
 
 
-async def complete(
+async def complete[T: BaseModel](
     task: str,
     items: Sequence[LlmItem],
     schema: type[T],
@@ -452,9 +455,7 @@ async def complete(
     if schema.model_config.get("extra") != "forbid":
         raise TypeError("the output schema must set extra='forbid'")
 
-    args = build_args(
-        cfg, model=model_for(cfg, kind), system_prompt=build_system_prompt(schema)
-    )
+    args = build_args(cfg, model=model_for(cfg, kind), system_prompt=build_system_prompt(schema))
     prompt = build_prompt(task, items)
     timeout = float(cfg.vanta_llm_timeout_seconds)
     pause = timedelta(minutes=cfg.vanta_llm_retry_minutes)

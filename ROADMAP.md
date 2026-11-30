@@ -286,6 +286,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ### M2: Nachrichten und Themenverfolgung
 
+- [x] KI-Anbindung über Claude Code mit dem Abo (Server, `server/processing/llm.py`, docs/KI.md)
 - [ ] News-Connector (RSS und weitere Quellen)
 - [ ] Nachrichtenleser in der App mit Messung der Lesedauer
 - [ ] Teilen-Erweiterung für Artikel aus anderen Apps
