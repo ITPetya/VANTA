@@ -1,0 +1,49 @@
+name: Fehler melden
+description: Etwas funktioniert im laufenden Betrieb nicht (App, Server, Quelle).
+title: "Fehler: "
+labels: ["fehler"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Das Repository ist öffentlich.** Keine Passwörter, Tokens, Mailadressen, Namen, Betreffzeilen oder Gesundheitswerte einfügen.
+        Zum Starten der Bearbeitung nach dem Anlegen einen Kommentar `@claude bitte analysieren und beheben` schreiben.
+  - type: textarea
+    id: was
+    attributes:
+      label: Was passiert?
+      description: Was siehst du, und was hättest du erwartet? Genaue Fehlermeldung der App abschreiben.
+    validations:
+      required: true
+  - type: textarea
+    id: wann
+    attributes:
+      label: Seit wann und wie oft?
+      description: z. B. "seit dem Update heute Mittag, bei jedem Öffnen" oder "einmal gestern Abend".
+    validations:
+      required: true
+  - type: textarea
+    id: geaendert
+    attributes:
+      label: Was wurde vorher geändert?
+      description: Update von Server oder App, neue Quelle eingerichtet, Passwort geändert, Server neu gestartet, nichts.
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: Diagnose vom Server
+      description: Auf dem Server `vanta-diagnose` ausführen (optional mit Dienstname, z. B. `vanta-diagnose mail`), `/tmp/vanta-diagnose.txt` lesen, Persönliches entfernen und hier einfügen.
+      render: text
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: Bereich
+      options:
+        - App
+        - Server allgemein
+        - Gesundheit (Apple Health, WHOOP, Labor)
+        - Mail
+        - Kalender
+        - Untis
+        - Nachrichten
+        - KI, Einordnung, Briefing
+        - Weiß nicht
