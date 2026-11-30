@@ -64,6 +64,9 @@ _SOURCES = {
     # Calendar snapshots from the app (server/ingest/calendar.py), level 2. The app uploads
     # on opening and on calendar changes; a day without any upload counts as silence.
     "calendar": (24 * 3600, 2),
+    # Untis connector (server/ingest/untis.py): timetable and substitutions, level 2. Scheduled
+    # at least hourly.
+    "untis": (3600, 2),
 }
 
 HealthMetric = Literal[

@@ -65,6 +65,9 @@ def test_expected_tables_exist() -> None:
         "calendar_events",
         "calendar_changes",
         "calendar_state",
+        "untis_lessons",
+        "untis_changes",
+        "untis_state",
     }
 
 

@@ -617,3 +617,80 @@ class CalendarState(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     last_generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+UNTIS_STATUSES = ("normal", "cancelled", "substitution", "changed")
+
+
+class UntisLesson(Base):
+    """Lesson of the school timetable (level 2), state after the latest retrieval.
+
+    Date, times and status are readable for queries; subject, teachers, rooms, classes and the
+    substitution text are in ``details``, encrypted. ``lesson_key`` is a hash of the WebUntis
+    lesson ID, date and start time. ``deleted_at`` is set when a lesson inside the retrieved
+    period is gone from the answer (the row stays as the basis for the change log).
+    """
+
+    __tablename__ = "untis_lessons"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
+        UniqueConstraint("user_id", "lesson_key"),
+        CheckConstraint("starts_at <= ends_at", name="span_ordered"),
+        CheckConstraint(
+            "status IN ('normal', 'cancelled', 'substitution', 'changed')", name="status_known"
+        ),
+        Index("ix_untis_lessons_date", "user_id", "lesson_date"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    lesson_key: Mapped[bytes] = mapped_column(LargeBinary)
+    lesson_date: Mapped[date] = mapped_column(Date)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+    details: Mapped[bytes] = mapped_column(LargeBinary)
+    raw_item_id: Mapped[int] = mapped_column(BigInteger)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class UntisChange(Base):
+    """Change log of the timetable comparison (technical fields only, no content).
+
+    One row per detected change, so a change is reported exactly once. ``urgent``: the lesson
+    is today or tomorrow, so the change needs an immediate notice.
+    """
+
+    __tablename__ = "untis_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "lesson_id"], ["untis_lessons.user_id", "untis_lessons.id"]
+        ),
+        CheckConstraint("kind IN ('new', 'changed', 'cancelled', 'deleted')", name="kind_known"),
+        Index("ix_untis_changes_detected", "user_id", "detected_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    lesson_id: Mapped[UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(16))
+    urgent: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lesson_date: Mapped[date] = mapped_column(Date)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+
+
+class UntisState(Base):
+    """Per user: hash of the last stored retrieval (skips unchanged answers) and the newest
+    retrieval applied (a late retry of an older one is ignored)."""
+
+    __tablename__ = "untis_state"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_fetch_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
+    last_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
