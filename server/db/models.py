@@ -695,6 +695,127 @@ class MailFolderState(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+MAIL_SORT_LOG_STATUSES = ("pending", "moved", "restore", "restored")
+MAIL_SORT_QUESTION_STATUSES = ("open", "sort", "keep", "expired")
+
+
+class MailSortState(Base):
+    """When the sorting of an account was first seen switched on: start of the trial mode."""
+
+    __tablename__ = "mail_sort_state"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MailSortLog(Base):
+    """One row per mail that was (or is about to be) moved into the sort folder.
+
+    ``status``: ``pending`` (written before the move, so a crash loses nothing), ``moved``,
+    ``restore`` (the user asked to bring it back, not done yet), ``restored``. Sender, subject,
+    Message-ID and the reason are personal and encrypted in ``payload`` (level 2). A row of a
+    restored mail stays: that mail is never moved automatically again.
+    """
+
+    __tablename__ = "mail_sort_log"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "mail_id"], ["mail_messages.user_id", "mail_messages.id"]),
+        CheckConstraint("status IN ('pending', 'moved', 'restore', 'restored')", name="status_known"),
+        CheckConstraint("reason IN ('auto', 'answer')", name="reason_known"),
+        CheckConstraint("confidence BETWEEN 0 AND 100", name="confidence_range"),
+        Index("ix_mail_sort_log_time", "user_id", "moved_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(10))
+    reason: Mapped[str] = mapped_column(String(6))
+    confidence: Mapped[int] = mapped_column(SmallInteger)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    moved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MailSortQuestion(Base):
+    """A mail the model is not sure about: asked in the briefing, answered in the app.
+
+    ``status``: ``open``, ``sort`` (answered: move it), ``keep`` (answered: leave it), ``expired``.
+    A mail has at most one question, so it is never asked twice. Sender, subject and summary
+    are encrypted in ``payload`` (level 2).
+    """
+
+    __tablename__ = "mail_sort_questions"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "mail_id"], ["mail_messages.user_id", "mail_messages.id"]),
+        CheckConstraint("status IN ('open', 'sort', 'keep', 'expired')", name="status_known"),
+        CheckConstraint("confidence BETWEEN 0 AND 100", name="confidence_range"),
+        Index("ix_mail_sort_questions_status", "user_id", "status", "created_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(7))
+    confidence: Mapped[int] = mapped_column(SmallInteger)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MailSortRule(Base):
+    """Explicit rule from an answer: a sender or a domain is always or never sorted out.
+
+    The value is personal and encrypted in ``payload`` (no hash, so it cannot be guessed from
+    the table). Rules are listed and deleted in the app.
+    """
+
+    __tablename__ = "mail_sort_rules"
+    __table_args__ = (
+        CheckConstraint("kind IN ('sender', 'domain')", name="kind_known"),
+        CheckConstraint("verdict IN ('always', 'never')", name="verdict_known"),
+        Index("ix_mail_sort_rules_user", "user_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(6))
+    verdict: Mapped[str] = mapped_column(String(6))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class MailSortLabel(Base):
+    """What the user decided about a mail (training data of the model): advertising or not.
+
+    The features of the mail (tokens) are encrypted in ``payload`` (level 2), so the model can
+    be trained again without reading the mail.
+    """
+
+    __tablename__ = "mail_sort_labels"
+    __table_args__ = (
+        ForeignKeyConstraint(["user_id", "mail_id"], ["mail_messages.user_id", "mail_messages.id"]),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    is_promotional: Mapped[bool] = mapped_column(Boolean)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class MailSortModel(Base):
+    """The model of a user (level 2): counts per feature, a pure function of the labels."""
+
+    __tablename__ = "mail_sort_models"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    label_count: Mapped[int] = mapped_column(Integer)
+    trained_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 CALENDAR_CHANGE_KINDS = ("new", "changed", "deleted")
 
 

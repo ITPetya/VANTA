@@ -1,15 +1,16 @@
-# Mail (IMAP, nur lesend)
+# Mail (IMAP, lesend; Verschieben nur beim Aussortieren)
 
-Der Server holt die Mails der Postfächer des Nutzers ab. Sie sind die Grundlage für Briefings und Dringlichkeitsprüfung (ROADMAP, Meilenstein M3). Start: zwei Postfächer bei IONOS und ein Gmail-Konto. Die Auswertung durch die KI und jede Aktion (Antworten, Löschen, Senden) sind **nicht** Teil dieses Bausteins und kommen nur mit Bestätigung des Nutzers.
+Der Server holt die Mails der Postfächer des Nutzers ab. Sie sind die Grundlage für Briefings und Dringlichkeitsprüfung (ROADMAP, Meilenstein M3). Start: zwei Postfächer bei IONOS und ein Gmail-Konto. Die Auswertung durch die KI ist ein eigener Baustein (docs/EINORDNUNG.md). Jede Aktion (Antworten, Löschen, Senden) ist **nicht** Teil dieses Bausteins und kommt nur mit Bestätigung des Nutzers. Die einzige Ausnahme ist das Verschieben aussortierter Werbung in einen eigenen Ordner (docs/MAIL-SORTIEREN.md).
 
-## Strikt nur lesen
+## Der Abruf ist strikt nur lesend
 
 Das ist an einer Stelle im Code erzwungen (`ReadOnlyImap` in `server/ingest/mail.py`), nicht nur Absicht:
 
 - Ordner werden mit `EXAMINE` geöffnet (schreibgeschützt), nie mit `SELECT`.
 - Inhalte werden mit `BODY.PEEK` geholt. Dadurch setzt der Server kein `\Seen`: **Gelesenes bleibt ungelesen**.
 - Erlaubt sind nur `UID SEARCH` und `UID FETCH <uid> (BODY.PEEK[]...)`. Jeder andere Befehl (`STORE`, `COPY`, `MOVE`, `EXPUNGE`, `APPEND`, `FETCH` ohne PEEK, `RFC822`) wird vor dem Senden mit einem Fehler abgelehnt.
-- Der Connector löscht, verschiebt, markiert und sendet nichts. Er hat auch keinen SMTP-Zugang.
+- Der Abruf löscht, verschiebt, markiert und sendet nichts. Es gibt auch keinen SMTP-Zugang.
+- **Einzige schreibende Ausnahme:** `server/ingest/mail_sort.py` darf Mails zwischen Posteingang und dem VANTA-Ordner verschieben (`UID MOVE`), nur wenn der Nutzer das für das Konto eingeschaltet hat (Standard aus). Eigene, getrennte Verbindung mit eigener Erlaubnisliste; Löschen, Markieren (`STORE`), Kopieren und Anhängen bleiben verboten. Siehe docs/MAIL-SORTIEREN.md.
 - Nur IMAP über TLS (Port 993, Zertifikatsprüfung). Unverschlüsselte Verbindungen gibt es nicht.
 
 Tests (`server/tests/test_mail.py`) prüfen das mit einem IMAP-Ersatz, der jeden Befehl aufzeichnet und bei verbotenen Befehlen scheitert.
@@ -33,6 +34,10 @@ Jeder Nutzer richtet seine Postfächer **in der App** ein (Einrichtung und Endpu
 | `user` | Benutzername, meist die Mailadresse |
 | `folders` | Ordner, Standard `["INBOX"]`, höchstens 20. Nur ASCII-Namen ohne Anführungszeichen und Backslash, z. B. `"[Gmail]/Alle Nachrichten"` ist als Name des Servers einzutragen (Umlaute in Ordnernamen werden noch nicht unterstützt) |
 | aktiv | `false` schaltet das Konto ab |
+| `sort_enabled` | Aussortieren von Werbung, Standard `false` (docs/MAIL-SORTIEREN.md) |
+| `sort_folder` | Name des Ordners für Aussortiertes, Standard `VANTA/Aussortiert` |
+| `sort_trial_days` | Probemodus in Tagen, Standard 7 (0 bis 60) |
+| `sort_daily_limit` | höchstens so viele automatische Verschiebungen pro Tag, Standard 50 (1 bis 500) |
 | Passwort | Geheimnis, nur schreibbar: wird verschlüsselt gespeichert (Stufe 2) und nie wieder ausgegeben |
 
 Unbekannte Felder werden abgelehnt. Mit "Verbindung testen" prüft der Server die Anmeldung einmal (Zeitlimit, höchstens 5 Tests pro Minute). Der Server verbindet sich nur, wenn der Hostname auf öffentliche Adressen zeigt.
@@ -51,7 +56,7 @@ Wer von der Dateikonfiguration (`config/mail.json`) kommt, übernimmt sie einmal
 3. In Gmail unter "Einstellungen", "Weiterleitung und POP/IMAP" den IMAP-Zugriff aktivieren.
 4. Server `imap.gmail.com`, Port `993`, Benutzer ist die Gmail-Adresse. Das App-Passwort wird in der App als Passwort der Quelle eingetragen.
 
-Das App-Passwort kann jederzeit im Google-Konto widerrufen werden. Der Connector kann damit nur lesen, weil er keine Schreibbefehle sendet; Google selbst begrenzt das App-Passwort nicht auf "nur lesen", darum ist der Schutz im Code wichtig.
+Das App-Passwort kann jederzeit im Google-Konto widerrufen werden. Der Abruf kann damit nur lesen, weil er keine Schreibbefehle sendet (das Aussortieren verschiebt nur, wenn es eingeschaltet ist); Google selbst begrenzt das App-Passwort nicht auf "nur lesen", darum ist der Schutz im Code wichtig.
 
 ## Passwörter
 
@@ -90,4 +95,3 @@ Der Dienst `mail` läuft mit dem übrigen Stack. Einzelner Abruf von Hand: `dock
 - IMAP IDLE statt Abfrage alle 5 Minuten (optional, später).
 - Aufbewahrungsfrist für Mails.
 - Umlaute in Ordnernamen (modifiziertes UTF-7).
-- Auswertung durch die KI (eigenes Issue).

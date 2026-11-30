@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     SecretStr,
     StringConstraints,
     TypeAdapter,
@@ -127,6 +128,16 @@ class MailImapSettings(_Strict):
     user: Annotated[str, StringConstraints(pattern=r"^[ -~]{1,254}$")]
     # ASCII folder names without quote and backslash.
     folders: list[Annotated[str, StringConstraints(pattern=r"^[ -!#-\[\]-~]{1,100}$")]] = ["INBOX"]
+    # Sorting out advertising (docs/MAIL-SORTIEREN.md): off by default, per account.
+    sort_enabled: bool = False
+    # Target folder of sorted out mails; "/" stands for the separator of the server.
+    sort_folder: Annotated[str, StringConstraints(pattern=r"^[ -!#-\[\]-~]{1,100}$")] = (
+        "VANTA/Aussortiert"
+    )
+    # Days at the start in which nothing is moved automatically (only asking and learning).
+    sort_trial_days: Annotated[int, Field(ge=0, le=60)] = 7
+    # At most this many automatic moves per 24 hours.
+    sort_daily_limit: Annotated[int, Field(ge=1, le=500)] = 50
 
     @field_validator("host")
     @classmethod
@@ -141,6 +152,14 @@ class MailImapSettings(_Strict):
         if len(set(value)) != len(value):
             raise ValueError("folders must be unique")
         return value
+
+    @model_validator(mode="after")
+    def _sort_folder(self) -> "MailImapSettings":
+        # The target folder must not be read as a source (moved mails would come back as
+        # new mails) and must not be the inbox itself.
+        if self.sort_folder.upper() == "INBOX" or self.sort_folder in self.folders:
+            raise ValueError("sort_folder must differ from INBOX and from the read folders")
+        return self
 
 
 class UntisSettings(_Strict):

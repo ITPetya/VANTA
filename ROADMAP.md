@@ -31,7 +31,7 @@ Diese Regeln gelten für jede Entscheidung im Projekt.
 5. **Datenschutz nach Stufen.** Sensible Daten werden getrennt und verschlüsselt gespeichert. Gesundheitsdaten verlassen den eigenen Server nicht.
 6. **Batch zuerst.** Was warten kann, wird gebündelt und günstig verarbeitet. Echtzeit nur für Dringendes.
 7. **Nachvollziehbarkeit.** Jede Meldung kann begründen, warum sie kommt. Jede Aktion der KI wird protokolliert.
-8. **Nur lesen, nicht handeln.** Aktionen mit Außenwirkung (Senden, Löschen, Antworten) nur nach Bestätigung durch den Nutzer.
+8. **Nur lesen, nicht handeln.** Aktionen mit Außenwirkung (Senden, Löschen, Antworten) nur nach Bestätigung durch den Nutzer. Einzige Ausnahme im Postfach: das **Verschieben** zwischen Posteingang und dem VANTA-Ordner (Aussortieren von Werbung), pro Konto einzeln einschaltbar (Standard aus), immer umkehrbar, nie Löschen, Markieren, Senden oder Antworten (docs/MAIL-SORTIEREN.md).
 9. **Mandantenfähig vorbereitet.** Auch wenn es nur einen Nutzer gibt: Nutzer-ID von Anfang an in jeder Tabelle und jedem Schlüssel.
 
 ---
@@ -129,7 +129,7 @@ flowchart LR
 | Reaktion auf eigene Meldungen | App | bei jeder Meldung | Stufe 2 |
 | Leseverhalten (Artikel, Lesedauer) | App als Nachrichtenleser, Teilen-Erweiterung | bei Nutzung | Stufe 2 |
 | Standortwechsel | App, signifikante Ortswechsel | bei Ortswechsel | Stufe 2 |
-| Mail | Server, IMAP nur lesend (IONOS, Gmail mit App-Passwort) | alle 5 Minuten | Stufe 2 |
+| Mail | Server, IMAP lesend (IONOS, Gmail mit App-Passwort), Verschieben nur für das Aussortieren | alle 5 Minuten | Stufe 2 |
 | Kalender | App über EventKit (alle Kalender auf dem iPhone, auch geteilte) | laufend | Stufe 2 |
 | Stundenplan und Vertretungen | Server, WebUntis | an Schultagen viertelstündlich | Stufe 2 |
 | Nachrichten, Trends | Server, RSS und Nachrichtenquellen | stündlich | Stufe 1 |
@@ -304,6 +304,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ### M3: Mail, Kalender und Morgenbriefing
 
 - [x] Mail-Connector (IMAP nur lesend, IONOS und Gmail; Server, siehe docs/MAIL.md; Test mit echten Postfächern steht aus)
+- [x] Mail: Werbung aussortieren (Verschieben in den Ordner `VANTA/Aussortiert`, nie Löschen; eigenes lokales Modell pro Nutzer, Schutzregeln, Probemodus, Fragen im Briefing, Rückgängig; Server, docs/MAIL-SORTIEREN.md, #111; Test mit echten Postfächern steht aus, App-Ansicht offen)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
 - [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
 - [ ] Wichtig-Liste für Personen und Absender
@@ -379,7 +380,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 - [ ] Exaktes Modell des Mini-PCs (Favorit: gebrauchter ThinkCentre M720q mit i5-8400T)
 - [x] LLM: Claude über das Abo des Nutzers (Claude Code headless, `claude -p`), keine Abrechnung pro Token; Modell pro Aufgabe einstellbar
-- [x] Mail: IMAP nur lesend, auch für Gmail (App-Passwort)
+- [x] Mail: IMAP lesend, auch für Gmail (App-Passwort); schreibend nur das Verschieben beim Aussortieren, pro Konto einzeln einschaltbar (#111)
 - [x] Nachrichten: RSS, Start mit FAZ (Volltext über das Abo des Nutzers im Browser, kein Abruf hinter der Bezahlschranke)
 - [ ] Halbwertszeiten pro Datenkategorie
 - [ ] Schwellwerte für Gesundheitswarnungen
