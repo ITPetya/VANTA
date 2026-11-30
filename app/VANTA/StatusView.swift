@@ -29,6 +29,7 @@ struct StatusView: View {
                     }
                     NavigationLink("Nachrichten") { NewsView(news: news) }
                     NavigationLink("Kalender") { CalendarView(calendar: calendar) }
+                    NavigationLink("Quellen einrichten") { SourcesView(health: health, calendar: calendar) }
                 }
                 Section("Server") {
                     HStack {

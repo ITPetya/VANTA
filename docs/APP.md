@@ -99,6 +99,34 @@ Ob HealthKit und besonders die Hintergrundzustellung mit der SideStore-Signatur 
 
 Hinweis: iOS verrät nicht, ob ein Lesezugriff abgelehnt wurde. Die App erkennt nur "noch nicht angefragt". Bei dauerhaft leeren Werten Zugriff unter Einstellungen > Gesundheit > Datenzugriff prüfen.
 
+## Quellen einrichten
+
+Unter "Quellen einrichten" (Statusliste) richtet der Nutzer alle Datenquellen selbst ein. Die App nutzt dafür die signierten Endpunkte `/v1/sources` (docs/QUELLEN.md).
+
+- **Übersicht:** jede Serverquelle mit Art, Name, Status (verbunden, Fehler, deaktiviert, Passwort fehlt, nicht angemeldet), letztem erfolgreichem Abruf und der Fehlermeldung des Servers. Darunter die Quellen der App selbst (Apple Health, Kalender) mit Berechtigungsstatus und einem Knopf zu den iOS-Einstellungen. Ziehen zum Aktualisieren.
+- **Mail (IMAP):** Vorlagen für IONOS, Gmail, iCloud und Outlook (Host vorbelegt), Benutzer, Passwort, Ordner (durch Komma getrennt). Bei Gmail und iCloud steht der Hinweis auf das App-Passwort mit Link zur Anleitung des Anbieters.
+- **Untis:** die WebUntis-Adresse aus dem Browser einfügen, die App liest Server (`*.webuntis.com`) und Schule aus `?school=...` (auch hinter dem `#`). Dazu Benutzer und Passwort.
+- **Nachrichten:** Feeds der FAZ (Aktuell, Politik, Wirtschaft, Technik und Motor, Wissen) an- und abwählen, eigene Feed-Adressen (nur https) hinzufügen und per Wischen entfernen. Die Adressen der Vorschläge prüft "Speichern und testen" beim ersten Mal.
+- **WHOOP:** "Mit WHOOP verbinden" holt die Anmelde-Adresse vom Server und öffnet sie im Browser. Die Seite des Servers nach der Anmeldung führt nicht in die App zurück, deshalb aktualisiert die App den Status, sobald sie wieder im Vordergrund ist.
+
+### Testen vor dem Speichern
+
+Der Server testet nur gespeicherte Quellen. Die App legt eine neue Quelle deshalb zuerst **deaktiviert** an, testet sie und schaltet sie nur bei Erfolg ein. Schlägt der Test fehl, wird die Quelle wieder gelöscht (es wurde noch nichts abgerufen) und die Meldung steht im Formular. Mit dem Schalter "Auch bei fehlgeschlagenem Test speichern" bleibt sie trotzdem bestehen und wird aktiviert (z. B. wenn der Anbieter nur kurz nicht erreichbar ist). Beim Ändern einer bestehenden Quelle wird zuerst gespeichert und dann getestet, das Ergebnis steht sofort im Formular. Der Server erlaubt 5 Tests pro Minute.
+
+### Passwörter
+
+- Passwortfelder zeigen nie einen gespeicherten Wert. Die Detailansicht zeigt nur "gesetzt" oder "nicht gesetzt", ein neues Passwort ersetzt das alte.
+- Die App speichert **keine** Passwörter, auch nicht im Schlüsselbund. Das Passwort steht nur im Eingabefeld, geht einmal signiert an den Server und wird danach aus dem Feld gelöscht. Es gibt dafür keine Autofill-Zuordnung.
+- Vor dem Speichern und Ersetzen von Zugangsdaten sowie vor dem Löschen einer Quelle fragt die App Face ID oder den Gerätecode ab (`LocalAuthentication`, kein Entitlement, nur `NSFaceIDUsageDescription` in `project.yml`). Ist auf dem Gerät kein Code eingerichtet, werden Zugangsdaten nicht geändert.
+
+### Ändern, Deaktivieren, Löschen
+
+Ändern (Name, Server, Benutzer, Ordner, neues Passwort), Deaktivieren (Schalter "Aktiv") und Löschen. Beim Löschen fragt die App, ob die bisherigen Daten bleiben ("Löschen, bisherige Daten behalten", Standard des Servers) oder mit entfernt werden (`delete_data=true`). Das Passwort wird in jedem Fall gelöscht.
+
+### Offen
+
+Nicht auf einem Mac gebaut und nicht auf dem Gerät getestet (Build über GitHub Actions). Die Feed-Adressen der FAZ-Vorschläge, die Anmeldung bei WHOOP und die Abfrage mit Face ID sind nicht mit echten Konten geprüft.
+
 ## Nachrichten
 
 Unter "Nachrichten" (zweiter Eintrag der Statusliste) zeigt die App die Nachrichtenliste des Servers (`GET /v1/news`, neueste zuerst): Quelle, Rubrik, Überschrift, Anreißer, bei Bezahlinhalten die Markierung "Abo". Antippen öffnet den Link (Safari, oder die FAZ-App, wenn sie Links der Seite übernimmt und das Abo dort angemeldet ist) und meldet `opened`. Wischen nach links blendet den Artikel aus und meldet `dismissed`. Sichtbar gewordene Artikel melden `shown`. Die Ereignisse werden lokal gepuffert (SwiftData) und erst gelöscht, wenn der Server ihre IDs bestätigt hat, ein Verbindungsabbruch verliert also nichts. Details und Format: [NEWS.md](NEWS.md), [SIGNATUR.md](SIGNATUR.md).
