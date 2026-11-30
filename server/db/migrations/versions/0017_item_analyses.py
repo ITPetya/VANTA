@@ -38,7 +38,9 @@ def upgrade() -> None:
             "item_type in ('mail', 'news')", name=op.f("ck_item_analyses_item_type_known")
         ),
         sa.CheckConstraint("depth in ('quick', 'full')", name=op.f("ck_item_analyses_depth_known")),
-        sa.CheckConstraint("method in ('llm', 'rules')", name=op.f("ck_item_analyses_method_known")),
+        sa.CheckConstraint(
+            "method in ('llm', 'rules')", name=op.f("ck_item_analyses_method_known")
+        ),
         sa.CheckConstraint(
             "urgency in ('now', 'next_window', 'background')",
             name=op.f("ck_item_analyses_urgency_known"),

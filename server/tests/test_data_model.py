@@ -54,6 +54,7 @@ def test_expected_tables_exist() -> None:
         "rejected_requests",
         "oauth_tokens",
         "insights",
+        "item_analyses",
         "lab_documents",
         "lab_results",
         "llm_usage",

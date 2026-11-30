@@ -80,7 +80,8 @@ TASK_FULL_MAIL = (
     "Analyse each item (a mail). Return one result per item with the same id. "
     "summary: one or two sentences in German. "
     "topics: up to 5 normalized keywords in German, lower case, singular, one to three words each. "
-    "persons, places, organizations: names that the mail mentions (sender included), no invented ones. "
+    "persons, places, organizations: names that the mail mentions (sender included), "
+    "no invented ones. "
     "urgency: 'now' if the user should see it immediately (an answer or action is needed today "
     "or a deadline is within 48 hours; when in doubt choose 'now'), 'next_window' for normal "
     "mail, 'background' for advertising and pure notifications. "
@@ -288,9 +289,7 @@ async def mail_candidates(
     return result
 
 
-async def news_candidates(
-    session: AsyncSession, *, user_id: int, limit: int
-) -> list[Candidate]:
+async def news_candidates(session: AsyncSession, *, user_id: int, limit: int) -> list[Candidate]:
     query = (
         select(NewsArticle, RawItem.sensitivity)
         .join(
@@ -444,7 +443,9 @@ async def _ask(
         candidate = asked.get(key)
         if candidate is None or entry.id in found:
             continue
-        found[entry.id] = _clean_result(Analysis(**entry.model_dump(exclude={"id"})), candidate, depth)
+        found[entry.id] = _clean_result(
+            Analysis(**entry.model_dump(exclude={"id"})), candidate, depth
+        )
     return found
 
 
@@ -593,7 +594,9 @@ async def _count_remaining(
             session, encryptor, settings, user_id=user_id, depth=depth, limit=100_000, since=since
         )
         news = (
-            await news_candidates(session, user_id=user_id, limit=100_000) if depth == "full" else []
+            await news_candidates(session, user_id=user_id, limit=100_000)
+            if depth == "full"
+            else []
         )
     return sum(1 for c in [*mails, *news] if c.rules is None)
 

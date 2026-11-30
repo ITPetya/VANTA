@@ -252,6 +252,30 @@ services:
     networks:
       - internal
 
+  # Classification of mails and articles by the LLM (docs/EINORDNUNG.md): urgency check of new
+  # mails every 15 minutes, batch before the cut-off of the time windows. No published port.
+  # Needs the LLM image and token like the `llm` service; without model access the items wait.
+  classify:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.llm
+    image: vanta-llm:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_LLM_TOKEN_PATH: /run/secrets/llm_token
+    command: ["python", "-m", "server.processing.classify_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
 networks:
   internal:
 
