@@ -300,7 +300,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 - [x] Mail-Connector (IMAP nur lesend, IONOS und Gmail; Server, siehe docs/MAIL.md; Test mit echten Postfächern steht aus)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
-- [ ] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden)
+- [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
 - [ ] Wichtig-Liste für Personen und Absender
 - [ ] Prioritätsklassen und Dringlichkeitsprüfung
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
