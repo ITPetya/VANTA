@@ -80,3 +80,77 @@ def scan_pdf(lines: list[str] = REPORT_LINES) -> bytes:
     pdf.drawImage(ImageReader(scan_image(lines)), 20, 300, width=550, height=400)
     pdf.save()
     return buffer.getvalue()
+
+
+def positioned_pdf(
+    pages: list[list[tuple[float, float, str]]], *, invisible: bool = False
+) -> bytes:
+    """PDF with text at given positions ``(x, y, text)``, one list per page (y from the bottom)."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    for items in pages:
+        text = pdf.beginText()
+        if invisible:
+            text.setTextRenderMode(3)  # invisible, like the text layer of a scan app
+        text.setFont("Helvetica", 11)
+        for x, y, line in items:
+            text.setTextOrigin(x, y)
+            text.textOut(line)
+        pdf.drawText(text)
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def column_items(
+    left: list[str], right: list[str], *, top: float = 780, step: float = 18
+) -> list[tuple[float, float, str]]:
+    """Two tables side by side, as on a wide lab report."""
+    items = [(40.0, top + step, "Beispiellabor Testhausen (kuenstliches Testdokument)")]
+    for i, line in enumerate(left):
+        items.append((40.0, top - i * step, line))
+    for i, line in enumerate(right):
+        items.append((320.0, top - i * step, line))
+    return items
+
+
+def scan_app_pdf(hidden: list[tuple[float, float, str]], lines: list[str] = REPORT_LINES) -> bytes:
+    """Full-page picture plus an invisible text layer, like a scan app (Adobe Scan) creates."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    pdf.drawImage(ImageReader(scan_image(lines)), 0, 0, width=595.27, height=841.89)
+    text = pdf.beginText()
+    text.setTextRenderMode(3)
+    text.setFont("Helvetica", 11)
+    for x, y, line in hidden:
+        text.setTextOrigin(x, y)
+        text.textOut(line)
+    pdf.drawText(text)
+    pdf.save()
+    return buffer.getvalue()
+
+
+def ocr_data(rows: list[list[tuple[int, str]]]) -> dict[str, list[object]]:
+    """What ``pytesseract.image_to_data`` returns for rows of cells ``(x, text)``."""
+    data: dict[str, list[object]] = {
+        k: [] for k in ("text", "conf", "left", "top", "width", "height")
+    }
+    for index, cells in enumerate(rows):
+        for x, cell in cells:
+            for k, word in enumerate(cell.split()):
+                data["text"].append(word)
+                data["conf"].append(91)
+                data["left"].append(x + k * 90)
+                data["top"].append(40 + index * 50)
+                data["width"].append(80)
+                data["height"].append(30)
+    # Tesseract also reports empty boxes for blocks and lines.
+    data["text"].append("")
+    data["conf"].append(-1)
+    for key in ("left", "top", "width", "height"):
+        data[key].append(0)
+    return data
+
+
+def single_column_rows(lines: list[str]) -> list[list[tuple[int, str]]]:
+    return [[(50, line)] for line in lines]

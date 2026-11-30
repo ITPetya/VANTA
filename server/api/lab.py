@@ -27,7 +27,7 @@ from server.ingest.lab import (
     list_results,
     store_document,
 )
-from server.processing.lab_parser import PARAMETERS
+from server.processing.lab_parser import CUSTOM_PREFIX, GROUP_LABELS, PARAMETERS
 
 router = APIRouter(prefix="/v1/lab", tags=["public"])
 
@@ -86,7 +86,11 @@ async def results(
     parameter: Annotated[str | None, Query(max_length=50)] = None,
 ) -> LabResultsResponse:
     """Confirmed lab values over the years, newest first, optionally for one parameter."""
-    if parameter is not None and parameter not in PARAMETERS:
+    if (
+        parameter is not None
+        and parameter not in PARAMETERS
+        and not (parameter.startswith(CUSTOM_PREFIX) and parameter.isascii())
+    ):
         raise HTTPException(status_code=422, detail="unknown parameter")
     return LabResultsResponse(
         results=await list_results(session, user_id=device.user_id, parameter=parameter)
@@ -100,7 +104,13 @@ async def parameters(
     """Known parameters with unified name and usual unit (for manual entry in the app)."""
     return LabParametersResponse(
         parameters=[
-            LabParameterInfo(parameter=key, label=p.label, unit=p.unit)
+            LabParameterInfo(
+                parameter=key,
+                label=p.label,
+                unit=p.unit,
+                group=p.group,
+                group_label=GROUP_LABELS[p.group],
+            )
             for key, p in PARAMETERS.items()
         ]
     )

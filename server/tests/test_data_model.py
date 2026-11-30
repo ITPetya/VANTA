@@ -60,6 +60,8 @@ def test_expected_tables_exist() -> None:
         "briefings",
         "lab_documents",
         "lab_results",
+        "lab_document_pages",
+        "lab_synonyms",
         "llm_usage",
         "news_articles",
         "news_events",
