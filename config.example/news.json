@@ -1,0 +1,39 @@
+{
+  "feeds": [
+    {
+      "key": "faz_aktuell",
+      "name": "FAZ",
+      "section": "Aktuell",
+      "url": "https://www.faz.net/rss/aktuell/",
+      "paywall_markers": ["FAZ+", "F+"]
+    },
+    {
+      "key": "faz_politik",
+      "name": "FAZ",
+      "section": "Politik",
+      "url": "https://www.faz.net/rss/aktuell/politik/",
+      "paywall_markers": ["FAZ+", "F+"]
+    },
+    {
+      "key": "faz_wirtschaft",
+      "name": "FAZ",
+      "section": "Wirtschaft",
+      "url": "https://www.faz.net/rss/aktuell/wirtschaft/",
+      "paywall_markers": ["FAZ+", "F+"]
+    },
+    {
+      "key": "faz_technik",
+      "name": "FAZ",
+      "section": "Technik und Motor",
+      "url": "https://www.faz.net/rss/aktuell/technik-motor/",
+      "paywall_markers": ["FAZ+", "F+"]
+    },
+    {
+      "key": "faz_wissen",
+      "name": "FAZ",
+      "section": "Wissen",
+      "url": "https://www.faz.net/rss/aktuell/wissen/",
+      "paywall_markers": ["FAZ+", "F+"]
+    }
+  ]
+}

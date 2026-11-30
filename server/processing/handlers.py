@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from server.crypto import Encryptor
 from server.db.models import Feedback, Measurement, RawItem
 from server.ingest.lab import LAB_JOB
+from server.ingest.news import NEWS_JOB
+from server.ingest.news_events import EVENT_JOB as NEWS_EVENT_JOB
 from server.ingest.uploads import (
     DAILY_JOB,
     FEEDBACK_JOB,
@@ -28,6 +30,7 @@ from server.ingest.uploads import (
 from server.ingest.whoop import WHOOP_JOB
 from server.processing import queue
 from server.processing.lab import handle_lab
+from server.processing.news import handle_news, handle_news_event
 from server.processing.whoop import handle_whoop
 
 logger = logging.getLogger("vanta.processing")
@@ -166,6 +169,8 @@ HANDLERS = {
     FEEDBACK_JOB: handle_feedback,
     WHOOP_JOB: handle_whoop,
     LAB_JOB: handle_lab,
+    NEWS_JOB: handle_news,
+    NEWS_EVENT_JOB: handle_news_event,
 }
 
 

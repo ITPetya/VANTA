@@ -99,6 +99,10 @@ Ob HealthKit und besonders die Hintergrundzustellung mit der SideStore-Signatur 
 
 Hinweis: iOS verrät nicht, ob ein Lesezugriff abgelehnt wurde. Die App erkennt nur "noch nicht angefragt". Bei dauerhaft leeren Werten Zugriff unter Einstellungen > Gesundheit > Datenzugriff prüfen.
 
+## Nachrichten
+
+Unter "Nachrichten" (zweiter Eintrag der Statusliste) zeigt die App die Nachrichtenliste des Servers (`GET /v1/news`, neueste zuerst): Quelle, Rubrik, Überschrift, Anreißer, bei Bezahlinhalten die Markierung "Abo". Antippen öffnet den Link (Safari, oder die FAZ-App, wenn sie Links der Seite übernimmt und das Abo dort angemeldet ist) und meldet `opened`. Wischen nach links blendet den Artikel aus und meldet `dismissed`. Sichtbar gewordene Artikel melden `shown`. Die Ereignisse werden lokal gepuffert (SwiftData) und erst gelöscht, wenn der Server ihre IDs bestätigt hat, ein Verbindungsabbruch verliert also nichts. Details und Format: [NEWS.md](NEWS.md), [SIGNATUR.md](SIGNATUR.md).
+
 ## Erkenntnisse und Benachrichtigung
 
 Die App zeigt die Erkenntnisse des Servers (`GET /v1/insights`) unter "Erkenntnisse" ganz oben in der Statusliste: neueste zuerst, mit Schweregrad (Hinweis, deutlich, stark) und dem Begründungstext vom Server. Sensor-Meldungen (fehlende Gesundheitsdaten) stehen getrennt von Trends. Antippen markiert eine Erkenntnis als gesehen (`POST /v1/insights/seen`). Schlägt das fehl, erscheint sie beim nächsten Abruf wieder als neu, nichts geht verloren.

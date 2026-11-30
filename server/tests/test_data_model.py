@@ -57,6 +57,9 @@ def test_expected_tables_exist() -> None:
         "lab_documents",
         "lab_results",
         "llm_usage",
+        "news_articles",
+        "news_events",
+        "news_feed_state",
     }
 
 

@@ -5,6 +5,7 @@ struct StatusView: View {
     @ObservedObject var notifications: NotificationManager
     @ObservedObject var uploader: UploadManager
     @ObservedObject var insights: InsightsManager
+    @ObservedObject var news: NewsManager
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
     @State private var showSettings = false
 
@@ -25,6 +26,7 @@ struct StatusView: View {
                             }
                         }
                     }
+                    NavigationLink("Nachrichten") { NewsView(news: news) }
                 }
                 Section("Server") {
                     HStack {
