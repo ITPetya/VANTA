@@ -7,7 +7,6 @@ docs/EINORDNUNG.md. Database tests need ``VANTA_TEST_DATABASE_URL`` (see test_up
 """
 
 import asyncio
-import hashlib
 import json
 import re
 from datetime import UTC, date, datetime, time, timedelta
@@ -292,7 +291,14 @@ class Rig:
     def add_article(self, title: str = "Testmeldung") -> str:
         self.n += 1
         link = f"https://news.example.invalid/artikel-{self.n}"
-        key = hashlib.sha256(link.encode()).digest()
+        from server.ingest.news import RawEntry, entry_key
+
+        key = entry_key(
+            RawEntry(
+                guid=link, title=title, description=None, link=link, published=None, categories=()
+            )
+        )
+        assert key is not None
         payload = json.dumps(
             {
                 "guid": link,
@@ -329,7 +335,7 @@ class Rig:
         self._run(go())
         from server.processing.news import article_id
 
-        return str(article_id(1, hashlib.sha256(link.encode()).digest()))
+        return str(article_id(1, key))
 
     def quick(self, model: Model, now: datetime | None = None) -> classify.PassResult:
         # Rows get the real time as ``created_at``, so the urgency check runs on real time.
@@ -626,13 +632,13 @@ def test_calls_per_run_are_limited_and_the_rest_waits(rig: Rig) -> None:
     assert len(model.requests) == 2
     assert result.remaining == 1
     # The batch counts as done only when nothing is left.
-    assert rig.sql_one(
-        "SELECT last_success_at IS NULL FROM data_sources WHERE source_key = 'classify_batch'"
+    ok = (
+        "SELECT count(*) FROM data_sources"
+        " WHERE source_key = 'classify_batch' AND last_success_at IS NOT NULL"
     )
+    assert rig.sql_one(ok) == 0
     assert rig.full(Model()).remaining == 0
-    assert not rig.sql_one(
-        "SELECT last_success_at IS NULL FROM data_sources WHERE source_key = 'classify_batch'"
-    )
+    assert rig.sql_one(ok) == 1
 
 
 @db

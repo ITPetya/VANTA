@@ -366,7 +366,7 @@ async def load_analysis(
                 ItemAnalysis.item_type == item_type,
                 ItemAnalysis.item_id == item_id,
             )
-            .order_by(ItemAnalysis.prompt_version.desc(), ItemAnalysis.depth.desc())
+            .order_by(ItemAnalysis.prompt_version.desc(), (ItemAnalysis.depth == "full").desc())
         )
     ).all()
     if not rows:

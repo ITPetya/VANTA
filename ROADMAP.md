@@ -292,6 +292,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] News-Connector (RSS, Start mit FAZ; weitere Feeds richtet der Nutzer in der App ein, docs/NEWS.md und docs/QUELLEN.md)
 - [ ] Nachrichtenleser in der App mit Messung der Lesedauer
 - [ ] Teilen-Erweiterung für Artikel aus anderen Apps
+- [x] Einordnung von Mails und Artikeln durch die KI: Zusammenfassung, Themen, Personen, Orte, Organisationen, Dringlichkeit, bei Mails Handlung, Frist, Werbung; Vorfilter ohne KI, Dringlichkeitsprüfung alle 15 Minuten, Stapel vor dem Annahmeschluss (Server, docs/EINORDNUNG.md, #73; Test mit echtem Modell steht aus)
 - [ ] Embeddings und semantische Suche
 - [ ] Themenliste mit automatischer Folgesuche
 - [ ] Gemeinsame Analyse pro Artikel, Relevanz pro Nutzer
