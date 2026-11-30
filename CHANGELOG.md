@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Briefing: `briefing_cli preview` zeigt das Morgenbriefing von morgen nach jetzigem Stand auf der Konsole, ohne es zu speichern
+
 ### Behoben
 - App: keine "Testbriefing"-Mitteilungen mehr zur Pausen- und Abendzeit; geplant wird nur das Morgenbriefing, bis Pausen- und Abendbriefing auf dem Server existieren
 

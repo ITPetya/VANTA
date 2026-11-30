@@ -911,6 +911,55 @@ async def compose(
     return result
 
 
+@dataclass
+class Preview:
+    """A briefing as it would look at a given moment. Nothing is stored."""
+
+    day: date
+    at: datetime
+    overview: str | None
+    sections: list[BriefingSection]
+    health: BriefingSection | None
+    failed: list[str]
+
+
+async def preview(
+    factory: async_sessionmaker[AsyncSession],
+    encryptor: Encryptor,
+    settings: Settings,
+    *,
+    user_id: int,
+    day: date,
+    with_overview: bool = True,
+    runner: Runner = run_cli,
+) -> Preview:
+    """The briefing of ``day`` as it would be composed at its compose time, from what is known
+    now (appointments, timetable, mails, news, insights). Stores no briefing. The model only
+    sees the level 2 parts, as in ``compose``."""
+    moment, _, _ = window_times(day, settings)
+    moment = moment.astimezone(UTC)
+    gathered = await gather(factory, encryptor, settings, user_id=user_id, day=day, now=moment)
+    overview = None
+    if with_overview:
+        overview = await _overview(
+            factory,
+            settings,
+            gathered.sections,
+            user_id=user_id,
+            runner=runner,
+            now=datetime.now(UTC),
+            result=ComposeResult(status="created", parts=len(gathered.sections)),
+        )
+    return Preview(
+        day=day,
+        at=moment,
+        overview=overview,
+        sections=gathered.sections,
+        health=gathered.health,
+        failed=gathered.failed,
+    )
+
+
 async def _report_run(
     factory: async_sessionmaker[AsyncSession], user_id: int, result: ComposeResult
 ) -> None:

@@ -3,6 +3,8 @@
 python -m server.processing.briefing_cli once     compose now or check an existing one
 python -m server.processing.briefing_cli run      scheduled run (loop, times from .env)
 python -m server.processing.briefing_cli status   today's briefing (no model call)
+python -m server.processing.briefing_cli preview  tomorrow's briefing from what is known now
+                                                   (--day YYYY-MM-DD, --no-ai), stores nothing
 
 No public port. Output never contains content.
 """
@@ -10,7 +12,8 @@ No public port. Output never contains content.
 import argparse
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
@@ -72,6 +75,45 @@ async def status(settings: Settings) -> None:
                 )
 
 
+async def show_preview(settings: Settings, day: date | None, with_overview: bool) -> None:
+    """Prints the briefing of ``day`` (default tomorrow) on the server console only."""
+    factory = get_session_factory()
+    encryptor = get_encryptor()
+    target = day or briefing.local_day(datetime.now(UTC), settings) + timedelta(days=1)
+    tz = ZoneInfo(settings.vanta_timezone)
+    async with factory() as session:
+        user_ids = await all_user_ids(session)
+    for user_id in user_ids:
+        result = await briefing.preview(
+            factory, encryptor, settings, user_id=user_id, day=target, with_overview=with_overview
+        )
+        print(
+            f"=== Nutzer {user_id}: Vorschau Morgenbriefing {target:%d.%m.%Y} "
+            f"(Stand jetzt, berechnet für {result.at.astimezone(tz):%H:%M}) ==="
+        )
+        if result.overview:
+            print(f"\n{result.overview}")
+        elif with_overview:
+            print("\n(Keine KI-Übersicht, das Briefing käme als Liste.)")
+        sections = list(result.sections) + ([result.health] if result.health else [])
+        for section in sections:
+            print(f"\n## {section.title}")
+            if section.summary:
+                print(section.summary)
+            for item in section.items:
+                when = f"{item.at.astimezone(tz):%H:%M} " if item.at else ""
+                flag = " [!]" if item.flag != "normal" else ""
+                print(f"- {when}{item.text}{flag}")
+                if item.detail:
+                    print(f"  {item.detail}")
+                if item.reason:
+                    print(f"  Warum: {item.reason}")
+        if not sections:
+            print("\n(Keine Abschnitte: aus den Quellen kam nichts für diesen Tag.)")
+        if result.failed:
+            print(f"\nNicht lesbar: {', '.join(result.failed)}")
+
+
 async def run_forever(settings: Settings) -> None:
     """Compose from the compose time on, check once shortly before the window. Without model
     access the briefing is made as a list; it is not retried later for a text (the check
@@ -103,7 +145,9 @@ async def run_forever(settings: Settings) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m server.processing.briefing_cli")
-    parser.add_argument("command", choices=["once", "run", "status"])
+    parser.add_argument("command", choices=["once", "run", "status", "preview"])
+    parser.add_argument("--day", type=date.fromisoformat, default=None)
+    parser.add_argument("--no-ai", action="store_true", help="preview without model call")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
@@ -111,6 +155,8 @@ def main() -> int:
         asyncio.run(once(settings))
     elif args.command == "status":
         asyncio.run(status(settings))
+    elif args.command == "preview":
+        asyncio.run(show_preview(settings, args.day, not args.no_ai))
     else:
         asyncio.run(run_forever(settings))
     return 0
