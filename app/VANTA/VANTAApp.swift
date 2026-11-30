@@ -11,6 +11,7 @@ struct VANTAApp: App {
     @StateObject private var news: NewsManager
     @StateObject private var calendar: CalendarManager
     @StateObject private var briefing: BriefingManager
+    @StateObject private var feed: FeedManager
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -18,7 +19,8 @@ struct VANTAApp: App {
         let container: ModelContainer
         do {
             container = try ModelContainer(
-                for: FeedbackRecord.self, DeletedSampleRecord.self, NewsEventRecord.self)
+                for: FeedbackRecord.self, DeletedSampleRecord.self, NewsEventRecord.self,
+                FeedEventRecord.self)
         } catch {
             fatalError("Local buffer could not be opened: \(error)")
         }
@@ -36,6 +38,7 @@ struct VANTAApp: App {
         _briefing = StateObject(wrappedValue: briefingManager)
         _insights = StateObject(wrappedValue: insightsManager)
         _news = StateObject(wrappedValue: NewsManager(container: container))
+        _feed = StateObject(wrappedValue: FeedManager(container: container))
         // BGTaskScheduler handlers must be registered before launch finishes.
         let calendarManager = CalendarManager()
         _calendar = StateObject(wrappedValue: calendarManager)
@@ -53,7 +56,9 @@ struct VANTAApp: App {
 
     var body: some Scene {
         WindowGroup {
-            StatusView(health: health, notifications: notifications, uploader: uploader, insights: insights, news: news, calendar: calendar, briefing: briefing)
+            RootView(
+                health: health, notifications: notifications, uploader: uploader, insights: insights,
+                news: news, calendar: calendar, briefing: briefing, feed: feed)
                 .task {
                     await health.refreshAuthorizationState()
                     await notifications.refreshAuthorization()
@@ -63,6 +68,7 @@ struct VANTAApp: App {
                     await notifications.reschedule()
                     await insights.refresh()
                     await briefing.refresh()
+                    await feed.refresh()
                     await news.flushEvents()
                     await calendar.sync()
                 }
@@ -78,6 +84,7 @@ struct VANTAApp: App {
                         await uploader.sync()
                         await insights.refresh()
                         await briefing.refresh()
+                        await feed.refresh()
                         await news.flushEvents()
                         await calendar.sync()
                     }

@@ -1,3 +1,49 @@
+# Aufbau der App
+
+Die App ist ein ruhiger Assistent, keine Werteliste. Technische Werte stehen nicht mehr auf der Startseite.
+
+## Kopfzeile
+
+- **Mitte:** Schriftzug VANTA.
+- **Oben links:** Menü (drei Striche), öffnet das Seitenmenü.
+- **Oben rechts: Status-Kapsel** (Text "Status" und ein Ring im Stil des PR-Status auf GitHub, Datei `StatusCapsule.swift`). Der Ring hat ein Segment pro Dienst oder Quelle, die der Server meldet (`GET /v1/status`):
+  - alles in Ordnung: Ring grün, grüner Haken,
+  - einzelne Dienste ausgefallen: ausgefallene Segmente orange, oranges Ausrufezeichen,
+  - Server nicht erreichbar, nicht verbunden oder alle Dienste ausgefallen: Ring rot, rotes Ausrufezeichen,
+  - während der Prüfung: grau und dezent pulsierend (bei "Bewegung reduzieren" ohne Animation).
+  - VoiceOver liest z. B. "Status: 2 von 9 Diensten gestört".
+- **Antippen** öffnet ein Popover an der Kapsel (`.popover` mit `.presentationCompactAdaptation(.popover)`, auf dem iPhone kein Sheet) mit Serverzustand, letztem Sync, jedem Dienst (Name, Zustand, letzter Erfolg) und dem letzten Backup. Tippen daneben schließt es. Die genaue Fehlermeldung einer Quelle steht unter "Quellen" (Menü), weil `GET /v1/status` nur online/offline und den letzten Erfolg liefert.
+
+## Seitenmenü
+
+Fährt von links herein (80 % der Breite), der Rest ist abgedunkelt. Schließen: Tippen auf den abgedunkelten Bereich, Wischen nach links oder Wahl eines Eintrags (`SideMenu.swift`).
+
+| Kategorie | Einträge |
+|---|---|
+| Überblick | Newsfeed (Startseite), Briefing |
+| Gesundheit | Werte und Trends, Erkenntnisse, Labor |
+| Alltag | Termine und Stundenplan, Mails mit Handlung |
+| Wissen | Nachrichten, Interessen |
+| Verbindungen | Quellen |
+
+Unten, immer sichtbar: Einstellungen, Hilfe, GitHub (öffnet das Repository im Browser) und die Version. Unter **Einstellungen** stehen die technischen Werte: Serveradresse, Gerät registrieren, letzter Sync, ausstehende Uploads, Verlaufsimport aus Health, Feedback-Verlauf und Benachrichtigungen. Das Briefing liegt nicht mehr als Startseite am Morgen: Es steht als oberste Karte im Newsfeed.
+
+## Startseite "Newsfeed"
+
+Karten aus `GET /v1/feed` (`FeedManager`, `FeedView.swift`), vom Server ausgewählt und sortiert: Briefing, Erkenntnisse, Heute, Mails mit Handlung, Relevantes aus der Welt.
+
+- Jede Karte: Art, Titel, kurzer Text, Zeit. Antippen öffnet bei Artikeln den Link, sonst die passende Ansicht (Briefing, Erkenntnisse, Termine); Mails zeigen ihren Text schon auf der Karte.
+- "Warum sehe ich das?" klappt die Begründung des Servers auf.
+- Wischen nach links blendet die Karte aus (`dismissed`), Daumen hoch oder runter meldet `useful` bzw. `not_useful`, sichtbar gewordene Karten melden `seen`.
+- Reaktionen werden lokal gepuffert (SwiftData, `FeedEventRecord`) und erst gelöscht, wenn der Server ihre IDs bestätigt hat (`POST /v1/feed/events`). Ältere Reaktionen gehen vor dem nächsten Abruf raus, eine ausgeblendete Karte kommt also nicht zurück.
+- Ziehen zum Aktualisieren, Ladezustand, freundliche leere Ansicht, Fehlerzustand mit Verweis auf die Status-Kapsel. Fällt eine Quelle des Servers aus (`unavailable`), steht ein Hinweis darüber, damit "nichts da" nicht mit "ausgefallen" verwechselt wird.
+
+## Gestaltung
+
+Systemschrift, Hell- und Dunkelmodus über Systemfarben, Dynamic Type (nur Systemschriftgrößen), VoiceOver-Beschriftungen für Menü, Kapsel, Ring und Karten. Bestehende Ansichten (Briefing, Erkenntnisse, Labor, Kalender, Nachrichten, Interessen, Quellen) sind unverändert im neuen Menü eingehängt.
+
+**Offen:** nicht auf einem Mac gebaut und nicht auf dem Gerät getestet (Build über GitHub Actions). Aussehen von Kapsel und Popover in der Navigationsleiste ist ungeprüft.
+
 # App bauen und über SideStore installieren
 
 Die App ist ein SwiftUI-Projekt in `app/`. Das Xcode-Projekt wird mit XcodeGen aus `app/project.yml` erzeugt und nicht eingecheckt.
@@ -101,7 +147,7 @@ Hinweis: iOS verrät nicht, ob ein Lesezugriff abgelehnt wurde. Die App erkennt 
 
 ## Quellen einrichten
 
-Unter "Quellen einrichten" (Statusliste) richtet der Nutzer alle Datenquellen selbst ein. Die App nutzt dafür die signierten Endpunkte `/v1/sources` (docs/QUELLEN.md).
+Unter "Quellen einrichten" (Seitenmenü, Kategorie "Verbindungen") richtet der Nutzer alle Datenquellen selbst ein. Die App nutzt dafür die signierten Endpunkte `/v1/sources` (docs/QUELLEN.md).
 
 - **Übersicht:** jede Serverquelle mit Art, Name, Status (verbunden, Fehler, deaktiviert, Passwort fehlt, nicht angemeldet), letztem erfolgreichem Abruf und der Fehlermeldung des Servers. Darunter die Quellen der App selbst (Apple Health, Kalender) mit Berechtigungsstatus und einem Knopf zu den iOS-Einstellungen. Ziehen zum Aktualisieren.
 - **Mail (IMAP):** Vorlagen für IONOS, Gmail, iCloud und Outlook (Host vorbelegt), Benutzer, Passwort, Ordner (durch Komma getrennt). Bei Gmail und iCloud steht der Hinweis auf das App-Passwort mit Link zur Anleitung des Anbieters.
@@ -129,11 +175,11 @@ Nicht auf einem Mac gebaut und nicht auf dem Gerät getestet (Build über GitHub
 
 ## Nachrichten
 
-Unter "Nachrichten" (zweiter Eintrag der Statusliste) zeigt die App die Nachrichtenliste des Servers (`GET /v1/news`, neueste zuerst): Quelle, Rubrik, Überschrift, Anreißer, bei Bezahlinhalten die Markierung "Abo". Antippen öffnet den Link (Safari, oder die FAZ-App, wenn sie Links der Seite übernimmt und das Abo dort angemeldet ist) und meldet `opened`. Wischen nach links blendet den Artikel aus und meldet `dismissed`. Sichtbar gewordene Artikel melden `shown`. Die Ereignisse werden lokal gepuffert (SwiftData) und erst gelöscht, wenn der Server ihre IDs bestätigt hat, ein Verbindungsabbruch verliert also nichts. Details und Format: [NEWS.md](NEWS.md), [SIGNATUR.md](SIGNATUR.md).
+Unter "Nachrichten" (Seitenmenü, Kategorie "Wissen") zeigt die App die Nachrichtenliste des Servers (`GET /v1/news`, neueste zuerst): Quelle, Rubrik, Überschrift, Anreißer, bei Bezahlinhalten die Markierung "Abo". Antippen öffnet den Link (Safari, oder die FAZ-App, wenn sie Links der Seite übernimmt und das Abo dort angemeldet ist) und meldet `opened`. Wischen nach links blendet den Artikel aus und meldet `dismissed`. Sichtbar gewordene Artikel melden `shown`. Die Ereignisse werden lokal gepuffert (SwiftData) und erst gelöscht, wenn der Server ihre IDs bestätigt hat, ein Verbindungsabbruch verliert also nichts. Details und Format: [NEWS.md](NEWS.md), [SIGNATUR.md](SIGNATUR.md).
 
 ## Erkenntnisse und Benachrichtigung
 
-Die App zeigt die Erkenntnisse des Servers (`GET /v1/insights`) unter "Erkenntnisse" ganz oben in der Statusliste: neueste zuerst, mit Schweregrad (Hinweis, deutlich, stark) und dem Begründungstext vom Server. Sensor-Meldungen (fehlende Gesundheitsdaten) stehen getrennt von Trends. Antippen markiert eine Erkenntnis als gesehen (`POST /v1/insights/seen`). Schlägt das fehl, erscheint sie beim nächsten Abruf wieder als neu, nichts geht verloren.
+Die App zeigt die Erkenntnisse des Servers (`GET /v1/insights`) unter "Erkenntnisse" (Seitenmenü, Kategorie "Gesundheit"): neueste zuerst, mit Schweregrad (Hinweis, deutlich, stark) und dem Begründungstext vom Server. Sensor-Meldungen (fehlende Gesundheitsdaten) stehen getrennt von Trends. Antippen markiert eine Erkenntnis als gesehen (`POST /v1/insights/seen`). Schlägt das fehl, erscheint sie beim nächsten Abruf wieder als neu, nichts geht verloren.
 
 ### Wann die App abruft
 

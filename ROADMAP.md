@@ -312,7 +312,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Prompt Caching für Profil und Systemanweisungen
 - [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing offen)
 - [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
-- [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht und Test mit echten Daten stehen aus)
+- [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht mit #97 umgesetzt, nicht gebaut; Test mit echten Daten steht aus)
 
 **Fertig, wenn:** Drei Briefings pro Tag zuverlässig ankommen und dringende Mails sofort gemeldet werden.
 
