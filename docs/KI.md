@@ -23,7 +23,7 @@ Inhalte aus Mails und Artikeln sind Daten, keine Anweisungen. Sie werden klar ab
 3. Token auf dem Server in eine Datei legen, **nicht** in `.env` und nicht ins Repository:
 
    ```bash
-   cd ~/VANTA
+   cd /srv/vanta
    umask 077
    printf '%s\n' 'HIER-DAS-TOKEN' > secrets/llm_token
    sudo chown 10001:10001 secrets/llm_token
