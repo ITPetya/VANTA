@@ -133,6 +133,30 @@ services:
     networks:
       - internal
 
+  # LLM access through Claude Code with the subscription (docs/KI.md). No published port.
+  # Image with Node and the CLI; the token is read from secrets/llm_token (output of
+  # `claude setup-token`). The default command only shows the state and makes no call; a test
+  # call: docker compose ... run --rm llm python -m server.processing.llm_cli check
+  llm:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.llm
+    image: vanta-llm:local
+    restart: "no"
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_LLM_TOKEN_PATH: /run/secrets/llm_token
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
 networks:
   internal:
 

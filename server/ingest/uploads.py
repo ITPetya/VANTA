@@ -50,6 +50,9 @@ _SOURCES = {
     "trends": (3600, 3),
     # Sensor monitoring (server/monitoring/sensors.py): runs together with the trend run.
     "sensors": (3600, 3),
+    # LLM access (server/processing/llm.py): no fixed schedule, callers come with the
+    # connectors of later milestones. Reports only error classes, never content.
+    "llm": (30 * 24 * 3600, 2),
 }
 
 HealthMetric = Literal[
