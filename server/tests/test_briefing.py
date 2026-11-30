@@ -600,3 +600,46 @@ def test_feedback_per_item_is_accepted_and_unknown_events_are_not(env: Env) -> N
     assert post(env, device, "/v1/feedback", {"entries": [entry("loved")]}).status_code == 422
     rows = env.sql(f"SELECT reaction FROM feedback WHERE message_id = '{item_id}' ORDER BY 1")  # noqa: S608 - test value
     assert rows == [("not_useful",), ("useful",)]
+
+
+@db
+def test_preview_shows_tomorrow_without_storing(day: Day) -> None:
+    day.mail(action_required=True)
+    day.insight("Geheimer Gesundheitswert 4711.")
+    model = SummaryModel(lambda: _summary_answer("Morgen wird ruhig."))
+    tomorrow = briefing.local_day(day.now, day.rig.settings) + timedelta(days=1)
+    result = asyncio.run(
+        briefing.preview(
+            day.rig.factory,
+            day.rig.encryptor,
+            day.rig.settings,
+            user_id=1,
+            day=tomorrow,
+            runner=model,
+        )
+    )
+    assert result.day == tomorrow
+    assert result.at == briefing.window_times(tomorrow, day.rig.settings)[0].astimezone(UTC)
+    assert result.overview == "Morgen wird ruhig."
+    assert result.health is not None
+    # Nothing stored, and health never reaches the model.
+    assert day.rows() == []
+    assert "4711" not in " ".join(r.stdin for r in model.requests)
+
+
+@db
+def test_preview_without_model(day: Day) -> None:
+    day.mail(action_required=True)
+    model = SummaryModel(lambda: _summary_answer("nie"))
+    result = asyncio.run(
+        briefing.preview(
+            day.rig.factory,
+            day.rig.encryptor,
+            day.rig.settings,
+            user_id=1,
+            day=briefing.local_day(day.now, day.rig.settings),
+            with_overview=False,
+            runner=model,
+        )
+    )
+    assert result.overview is None and model.requests == []
