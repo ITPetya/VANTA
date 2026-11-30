@@ -7,6 +7,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ### Hinzugefügt
 - Briefing: `briefing_cli preview` zeigt das Morgenbriefing von morgen nach jetzigem Stand auf der Konsole, ohne es zu speichern
+- Feed (#109), Server: `FeedCard.feedback` liefert die letzte Bewertung (hoch oder runter) je Karte, neuer signierter Endpunkt `GET /v1/feed/cards/{card_id}` mit den Details einer Karte (Mail: Absender, Betreff, Zeit, Einordnung, Anfang des Textes bis 3000 Zeichen, bei fehlender KI-Einordnung ein sichtbarer Hinweis; Artikel; Erkenntnis; Stundenplan und Termin; Briefing als Verweis). Strenges Schema, fremde Karten geben 404, kaputte Kennungen 422. Keine neue Tabelle, keine neue Abhängigkeit, kein KI-Aufruf. Eine erneute Bewertung mit demselben Wert aktualisiert den Zeitpunkt, damit der Wechsel hoch, runter, hoch stimmt
+- Feed (#109), App: Antippen einer Karte öffnet immer eine Detailansicht (Ausnahme Briefing), sie sendet `opened`; der Daumen-Zustand kommt vom Server, unbestätigte lokale Bewertungen haben Vorrang. Nicht auf einem Mac gebaut
+
+### Behoben
+- Feed: Bewertungen gingen nach dem Neustart der App verloren (#109)
 
 ### Behoben
 - App: keine "Testbriefing"-Mitteilungen mehr zur Pausen- und Abendzeit; geplant wird nur das Morgenbriefing, bis Pausen- und Abendbriefing auf dem Server existieren

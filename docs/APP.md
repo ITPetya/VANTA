@@ -34,9 +34,10 @@ Unten, immer sichtbar: Einstellungen, Hilfe, GitHub (öffnet das Repository im B
 
 Karten aus `GET /v1/feed` (`FeedManager`, `FeedView.swift`), vom Server ausgewählt und sortiert: Briefing, Erkenntnisse, Heute, Mails mit Handlung, Relevantes aus der Welt.
 
-- Jede Karte: Art, Titel, kurzer Text, Zeit. Antippen öffnet bei Artikeln den Link, sonst die passende Ansicht (Briefing, Erkenntnisse, Termine); Mails zeigen ihren Text schon auf der Karte.
+- Jede Karte: Art, Titel, kurzer Text, Zeit. Antippen öffnet **immer** die Detailansicht (`FeedDetailView.swift`) per Navigation mit Zurück-Knopf, nur die Briefing-Karte öffnet wie bisher das Briefing.
+- Detailansicht: baut sich aus `GET /v1/feed/cards/{id}` auf. Kopf mit Titel und Zeit, die Felder als Liste, darunter der Text (`body`), bei Artikeln der Knopf "Artikel öffnen", "Warum sehe ich das?" und Daumen hoch oder runter. Beim Öffnen geht das Ereignis `opened` raus (die Karte gilt als gelesen). Lässt sich die Detailansicht nicht laden, steht der Kartentext mit Hinweis und "Erneut versuchen" da.
 - "Warum sehe ich das?" klappt die Begründung des Servers auf.
-- Wischen nach links blendet die Karte aus (`dismissed`), Daumen hoch oder runter meldet `useful` bzw. `not_useful`, sichtbar gewordene Karten melden `seen`.
+- Wischen nach links blendet die Karte aus (`dismissed`), Daumen hoch oder runter meldet `useful` bzw. `not_useful` (der Zustand kommt aus `feedback` des Servers und bleibt nach dem Neustart erhalten; eine eigene Bewertung, die der Server noch nicht zurückmeldet, hat Vorrang, bis er sie bestätigt; erneutes Tippen auf die gezeigte Bewertung tut nichts), sichtbar gewordene Karten melden `seen`.
 - Reaktionen werden lokal gepuffert (SwiftData, `FeedEventRecord`) und erst gelöscht, wenn der Server ihre IDs bestätigt hat (`POST /v1/feed/events`). Ältere Reaktionen gehen vor dem nächsten Abruf raus, eine ausgeblendete Karte kommt also nicht zurück.
 - Ziehen zum Aktualisieren, Ladezustand, freundliche leere Ansicht, Fehlerzustand mit Verweis auf die Status-Kapsel. Fällt eine Quelle des Servers aus (`unavailable`), steht ein Hinweis darüber, damit "nichts da" nicht mit "ausgefallen" verwechselt wird.
 
