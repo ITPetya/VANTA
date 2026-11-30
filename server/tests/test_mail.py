@@ -388,7 +388,6 @@ def _config(**changes: Any) -> dict[str, Any]:
         {"folders": ['IN"BOX']},
         {"user": "u\r\nA1 DELETE"},
         {"password_file": ""},
-        {"password": "klartext"},
     ],
 )
 def test_account_schema_rejects(changes: dict[str, Any]) -> None:

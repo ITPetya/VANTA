@@ -525,7 +525,7 @@ class Rig:
         method: str,
         path: str,
         payload: dict[str, Any] | bytes | None = None,
-    ) -> httpx.Response:
+    ) -> Any:
         signer, device = (self.env, self.device_a) if who == "a" else (self.env_b, self.device_b)
         body = (
             b""
@@ -535,12 +535,10 @@ class Rig:
         headers = signer.signed(device, method=method, path=path, body=body)
         if body:
             headers["Content-Type"] = "application/json"
-        response: httpx.Response = self.env.client.request(
-            method, path, content=body, headers=headers
-        )
+        response = self.env.client.request(method, path, content=body, headers=headers)
         return response
 
-    def create(self, who: str = "a", **changes: Any) -> httpx.Response:
+    def create(self, who: str = "a", **changes: Any) -> Any:
         payload = {
             "kind": "mail_imap",
             "key": "konto_a",
@@ -934,9 +932,8 @@ def test_whoop_start_without_configuration_is_unavailable(
     assert rig.env.sql("SELECT count(*) FROM oauth_states") == [(0,)]
 
 
-def _callback(rig: Rig, query: str) -> httpx.Response:
-    response: httpx.Response = rig.env.client.get(f"/whoop/callback{query}")
-    return response
+def _callback(rig: Rig, query: str) -> Any:
+    return rig.env.client.get(f"/whoop/callback{query}")
 
 
 @db
