@@ -52,7 +52,9 @@ def upgrade() -> None:
             ["user_id"], ["users.id"], name=op.f("fk_untis_lessons_user_id_users")
         ),
         sa.PrimaryKeyConstraint("user_id", "id", name=op.f("pk_untis_lessons")),
-        sa.UniqueConstraint("user_id", "lesson_key", name=op.f("uq_untis_lessons_user_id_lesson_key")),
+        sa.UniqueConstraint(
+            "user_id", "lesson_key", name=op.f("uq_untis_lessons_user_id_lesson_key")
+        ),
     )
     op.create_index("ix_untis_lessons_date", "untis_lessons", ["user_id", "lesson_date"])
     op.create_table(
@@ -90,7 +92,9 @@ def upgrade() -> None:
         sa.Column(
             "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_untis_state_user_id_users")),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name=op.f("fk_untis_state_user_id_users")
+        ),
         sa.PrimaryKeyConstraint("user_id", name=op.f("pk_untis_state")),
     )
 

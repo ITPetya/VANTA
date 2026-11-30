@@ -69,7 +69,9 @@ class UntisConfig:
     def from_settings(cls, settings: Settings) -> "UntisConfig":
         server = settings.untis_server.strip()
         if not server or not settings.untis_school.strip() or not settings.untis_user.strip():
-            raise UntisError("Untis ist nicht eingerichtet (UNTIS_SERVER, UNTIS_SCHOOL, UNTIS_USER)")
+            raise UntisError(
+                "Untis ist nicht eingerichtet (UNTIS_SERVER, UNTIS_SCHOOL, UNTIS_USER)"
+            )
         if settings.untis_password_file is None:
             raise UntisError("Passwortdatei fehlt (UNTIS_PASSWORD_FILE)")
         if not _HOST_RE.match(server):
@@ -125,7 +127,9 @@ class UntisClient:
                 timeout=self._config.timeout,
             )
         except httpx.HTTPError as exc:
-            raise UntisError(f"Verbindung zu WebUntis fehlgeschlagen ({type(exc).__name__})") from None
+            raise UntisError(
+                f"Verbindung zu WebUntis fehlgeschlagen ({type(exc).__name__})"
+            ) from None
         if response.status_code != 200:
             raise UntisError(f"WebUntis antwortet mit Status {response.status_code}")
         if len(response.content) > MAX_RESPONSE_BYTES:

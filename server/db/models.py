@@ -636,7 +636,9 @@ class UntisLesson(Base):
         ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
         UniqueConstraint("user_id", "lesson_key"),
         CheckConstraint("starts_at <= ends_at", name="span_ordered"),
-        CheckConstraint("status IN ('normal', 'cancelled', 'substitution', 'changed')", name="status_known"),
+        CheckConstraint(
+            "status IN ('normal', 'cancelled', 'substitution', 'changed')", name="status_known"
+        ),
         Index("ix_untis_lessons_date", "user_id", "lesson_date"),
     )
 

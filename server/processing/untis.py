@@ -260,7 +260,12 @@ async def apply_timetable(
         changed = was_deleted or encryptor.decrypt(user_id, SENSITIVITY, row.details) != plain
         if not changed:
             continue
-        row.lesson_date, row.starts_at, row.ends_at, row.status = lesson.day, starts, ends, lesson.status
+        row.lesson_date, row.starts_at, row.ends_at, row.status = (
+            lesson.day,
+            starts,
+            ends,
+            lesson.status,
+        )
         row.details = encryptor.encrypt(user_id, SENSITIVITY, plain)
         row.raw_item_id = raw_item_id
         row.updated_at = datetime.now(UTC)
