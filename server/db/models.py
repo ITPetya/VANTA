@@ -467,6 +467,33 @@ class LabResult(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class LabSynonym(Base):
+    """A spelling from a lab report that the user assigned to a parameter (level 3).
+
+    The reader applies it to every later report of this user. ``parameter`` is a key of
+    ``PARAMETERS`` or a ``custom_`` key of ``lab_custom_parameters``.
+    """
+
+    __tablename__ = "lab_synonyms"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    # Normalised spelling: lower case, single spaces.
+    text: Mapped[str] = mapped_column(String(100), primary_key=True)
+    parameter: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class LabCustomParameter(Base):
+    """A parameter the user named himself (not in the built-in list). Level 3."""
+
+    __tablename__ = "lab_custom_parameters"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    parameter: Mapped[str] = mapped_column(String(50), primary_key=True)
+    label: Mapped[str] = mapped_column(String(100))
+    unit: Mapped[str] = mapped_column(String(32))
+
+
 INSIGHT_KINDS = ("spike", "streak", "trend")
 INSIGHT_STATUSES = ("new", "seen")
 

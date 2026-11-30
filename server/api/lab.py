@@ -23,11 +23,12 @@ from server.ingest.lab import (
     LabParametersResponse,
     LabResultsResponse,
     confirm_results,
+    custom_parameters,
     get_document,
     list_results,
     store_document,
 )
-from server.processing.lab_parser import PARAMETERS
+from server.processing.lab_parameters import PARAMETERS
 
 router = APIRouter(prefix="/v1/lab", tags=["public"])
 
@@ -41,7 +42,8 @@ async def upload_document(
     processor: Annotated[Processor, Depends(get_processor)],
     background: BackgroundTasks,
 ) -> LabDocumentResponse:
-    """Store a lab report (PDF or photo, at most 8 MiB) and start reading it locally."""
+    """Store a lab report (PDF, or one or several photos, at most 8 MiB in total) and start
+    reading it locally."""
     document_id = await store_document(session, encryptor, user_id=device.user_id, upload=body)
     await session.commit()
     background.add_task(processor, device.user_id)
@@ -87,7 +89,9 @@ async def results(
 ) -> LabResultsResponse:
     """Confirmed lab values over the years, newest first, optionally for one parameter."""
     if parameter is not None and parameter not in PARAMETERS:
-        raise HTTPException(status_code=422, detail="unknown parameter")
+        own = await custom_parameters(session, user_id=device.user_id)
+        if parameter not in own:
+            raise HTTPException(status_code=422, detail="unknown parameter")
     return LabResultsResponse(
         results=await list_results(session, user_id=device.user_id, parameter=parameter)
     )
@@ -95,12 +99,20 @@ async def results(
 
 @router.get("/parameters", response_model=LabParametersResponse)
 async def parameters(
-    _device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> LabParametersResponse:
-    """Known parameters with unified name and usual unit (for manual entry in the app)."""
+    """Known parameters and the user's own ones with name and usual unit (manual entry)."""
+    own = await custom_parameters(session, user_id=device.user_id)
     return LabParametersResponse(
         parameters=[
-            LabParameterInfo(parameter=key, label=p.label, unit=p.unit)
-            for key, p in PARAMETERS.items()
+            *(
+                LabParameterInfo(parameter=key, label=p.label, unit=p.unit, group=p.group)
+                for key, p in PARAMETERS.items()
+            ),
+            *(
+                LabParameterInfo(parameter=key, label=row.label, unit=row.unit)
+                for key, row in own.items()
+            ),
         ]
     )

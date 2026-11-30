@@ -12,24 +12,55 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.config import get_settings
 from server.crypto import Encryptor
-from server.db.models import LabDocument, RawItem
-from server.ingest.lab import LAB_SENSITIVITY, LabProposal, ProposedValue
+from server.db.models import LabCustomParameter, LabDocument, LabSynonym, RawItem
+from server.ingest.lab import (
+    LAB_SENSITIVITY,
+    MAX_UNRECOGNIZED,
+    MAX_VALUES,
+    LabProposal,
+    ProposedPage,
+    ProposedUnrecognized,
+    ProposedValue,
+)
+from server.processing.lab_parameters import PARAMETERS, Parameter
 from server.processing.lab_parser import (
-    PARAMETERS,
     ParsedReport,
     UnreadableDocumentError,
+    UserCatalog,
     read_document,
 )
 
+# Own parameters have no known range: everything is plausible.
+CUSTOM_RANGE = (0.0, 1_000_000.0)
+
+
+async def load_catalog(session: AsyncSession, user_id: int) -> UserCatalog:
+    """The spellings and own parameters this user taught the reader."""
+    synonyms = {
+        row.text: row.parameter
+        for row in await session.scalars(select(LabSynonym).where(LabSynonym.user_id == user_id))
+    }
+    custom = {
+        row.parameter: Parameter(row.label, row.unit, CUSTOM_RANGE, (), "Eigene")
+        for row in await session.scalars(
+            select(LabCustomParameter).where(LabCustomParameter.user_id == user_id)
+        )
+    }
+    # A spelling pointing to a parameter that no longer exists is not used.
+    usable = {t: k for t, k in synonyms.items() if k in PARAMETERS or k in custom}
+    return UserCatalog(synonyms=usable, custom=custom)
+
 
 def to_proposal(report: ParsedReport) -> LabProposal:
+    values = report.values[:MAX_VALUES]
+    unrecognized = report.unrecognized[:MAX_UNRECOGNIZED]
     return LabProposal(
         method=report.method,
         collected_on=report.collected_on,
         values=[
             ProposedValue(
                 parameter=v.parameter,
-                label=PARAMETERS[v.parameter].label,
+                label=v.label,
                 value=v.value,
                 unit=v.unit,
                 reference_low=v.reference_low,
@@ -37,8 +68,35 @@ def to_proposal(report: ParsedReport) -> LabProposal:
                 uncertain=v.uncertain,
                 note=v.note,
             )
-            for v in report.values
+            for v in values
         ],
+        unrecognized=[
+            ProposedUnrecognized(
+                text=u.text,
+                label=u.label,
+                value=u.value,
+                unit=u.unit,
+                reference_low=u.reference_low,
+                reference_high=u.reference_high,
+                qualifier=u.qualifier,
+                page=u.page,
+                suggested_key=u.suggested_key,
+            )
+            for u in unrecognized
+        ],
+        pages=[
+            ProposedPage(
+                number=p.number,
+                method=p.method,
+                lines=p.lines,
+                recognized=p.recognized,
+                unrecognized=p.unrecognized,
+                scan_app=p.scan_app,
+            )
+            for p in report.pages
+        ],
+        pages_total=report.pages_total,
+        truncated=len(values) < len(report.values) or len(unrecognized) < len(report.unrecognized),
     )
 
 
@@ -60,10 +118,11 @@ async def handle_lab(
     if doc.status != "pending":
         return
     data = encryptor.decrypt(user_id, raw.sensitivity, raw.payload)
+    catalog = await load_catalog(session, user_id)
     try:
         # Text recognition is CPU heavy and blocking: keep it off the event loop.
         report = await asyncio.to_thread(
-            read_document, data, raw.content_type, get_settings().vanta_ocr_language
+            read_document, data, raw.content_type, get_settings().vanta_ocr_language, catalog
         )
     except UnreadableDocumentError:
         await session.execute(
