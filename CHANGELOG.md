@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Behoben
+- App: keine "Testbriefing"-Mitteilungen mehr zur Pausen- und Abendzeit; geplant wird nur das Morgenbriefing, bis Pausen- und Abendbriefing auf dem Server existieren
+
 ### Hinzugefügt
 - App-Erneuerung über WLAN: `deploy/vanta-app-refresh.sh` mit systemd-Zeitplan und netmuxd signiert und installiert die App automatisch neu, wenn sie älter als 4 Tage ist und das iPhone im Heimnetz ist (docs/APP-PER-WLAN.md). Die App zeigt unter Einstellungen, bis wann die Signatur gilt, und erinnert einen Tag vor Ablauf
 

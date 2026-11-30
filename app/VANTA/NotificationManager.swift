@@ -63,16 +63,16 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         let enabled = defaults.object(forKey: SettingsKey.notificationsEnabled) as? Bool ?? true
         guard enabled, authorization == .authorized || authorization == .provisional else { return }
 
+        // Only the morning briefing exists so far. Break and evening briefings are later
+        // ROADMAP items; until the server builds them, nothing is scheduled for those slots
+        // (they used to send placeholder "Testbriefing" notifications).
         let slots: [(String, Int)] = [
             ("morning", Self.minutes(SettingsKey.morningMinutes, SettingsDefault.morningMinutes)),
-            ("break", Self.minutes(SettingsKey.breakMinutes, SettingsDefault.breakMinutes)),
-            ("evening", Self.minutes(SettingsKey.eveningMinutes, SettingsDefault.eveningMinutes)),
         ]
         let quiet = QuietHours(
             startMinutes: Self.minutes(SettingsKey.quietStartMinutes, SettingsDefault.quietStartMinutes),
             endMinutes: Self.minutes(SettingsKey.quietEndMinutes, SettingsDefault.quietEndMinutes)
         )
-        let body = testBriefingBody()
         let calendar = Calendar.current
         let idFormat = DateFormatter()
         idFormat.dateFormat = "yyyyMMddHHmm"
@@ -86,14 +86,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 parts.minute = minutes % 60
                 guard let fire = calendar.date(from: parts), fire > now else { continue }
                 let content = UNMutableNotificationContent()
-                if name == "morning" {
-                    // Neutral on the lock screen: the details stay in the app.
-                    content.title = "VANTA"
-                    content.body = "Dein Briefing ist bereit"
-                } else {
-                    content.title = "Testbriefing"
-                    content.body = body
-                }
+                // Neutral on the lock screen: the details stay in the app.
+                content.title = "VANTA"
+                content.body = "Dein Briefing ist bereit"
                 content.sound = .default
                 content.categoryIdentifier = Self.categoryID
                 let id = "\(Self.idPrefix)-\(name)-\(idFormat.string(from: fire))"
@@ -113,10 +108,6 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
     /// Test content. Health values are no longer buffered locally (HealthKit is
     /// the buffer), so the test briefing carries no personal values.
-    private func testBriefingBody() -> String {
-        "Dies ist ein Testbriefing."
-    }
-
     /// Neutral text only: details stay in the app. One notification per fetch;
     /// the ID of the newest insight makes a repeat for the same insight replace
     /// the earlier one. Returns false if nothing was posted (will be retried).
