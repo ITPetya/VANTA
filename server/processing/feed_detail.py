@@ -14,6 +14,7 @@ passed on, nothing here reads them as commands.
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from email.utils import parseaddr
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -205,7 +206,13 @@ async def _article(
     if analysis is not None:
         draft.add("Zusammenfassung", analysis.summary)
         draft.add("Themen", ", ".join(analysis.topics))
-    return _cut(article.title, 300) or "Artikel", article.published_at, draft.fields, None, article.link
+    return (
+        _cut(article.title, 300) or "Artikel",
+        article.published_at,
+        draft.fields,
+        None,
+        article.link,
+    )
 
 
 async def _insight(
@@ -317,8 +324,12 @@ async def _event(
         return None
     draft = _Draft()
     draft.add("Titel", event.title or "(ohne Titel)")
-    draft.add("Beginn", "ganztägig am " + event.start.astimezone(tz).strftime("%d.%m.%Y")
-              if event.all_day else _when(event.start, tz))
+    draft.add(
+        "Beginn",
+        "ganztägig am " + event.start.astimezone(tz).strftime("%d.%m.%Y")
+        if event.all_day
+        else _when(event.start, tz),
+    )
     if not event.all_day:
         draft.add("Ende", _when(event.end, tz))
     draft.add("Ort", event.location)
@@ -369,7 +380,10 @@ async def build_detail(
         kind = "today"
         found = await _lesson(session, encryptor, tz, user_id=user_id, item_id=item_id, now=now)
     elif prefix == "event":
-        kind, found = "today", await _event(session, encryptor, tz, user_id=user_id, item_id=item_id)
+        kind, found = (
+            "today",
+            await _event(session, encryptor, tz, user_id=user_id, item_id=item_id),
+        )
     elif prefix == "briefing":
         kind = "briefing"
         view = await load_latest(session, encryptor, user_id=user_id)

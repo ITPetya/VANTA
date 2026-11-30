@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -17,7 +18,7 @@ from server.api.feed import FeedEvent, FeedEventUpload
 from server.api.uploads import get_upload_encryptor
 from server.config import Settings
 from server.db.models import Insight, NewsArticle
-from server.processing import feed
+from server.processing import feed, feed_detail
 from server.processing.briefing import MailInfo
 from server.processing.classify import Analysis
 from server.processing.feed import (
@@ -301,6 +302,73 @@ def test_windows_page_back_in_time() -> None:
     assert second.contains(second.lower) and not second.contains(second.upper)
 
 
+def test_ratings_ride_on_the_cards_and_unrated_stay_empty() -> None:
+    rated, plain = _card("news"), _card("news")
+    result = select_cards([rated, plain], {}, ratings={rated.id: "not_useful", "other": "useful"})
+    by_id = {c.id: c for c in result}
+    assert by_id[rated.id].feedback == "not_useful"
+    assert by_id[plain.id].feedback is None
+    with pytest.raises(ValidationError):
+        _card("news", feedback="great")
+
+
+def test_mail_detail_names_the_missing_classification() -> None:
+    from server.ingest.mail import MailRecord
+
+    record = MailRecord(
+        account_key="konto1",
+        folder="INBOX",
+        uid_validity=1,
+        uid=1,
+        sender="Absender Eins <absender@example.invalid>",
+        subject="Testbetreff",
+        text="Text",
+        fetched_at=NOW,
+    )
+    tz = ZoneInfo("Europe/Berlin")
+    empty = {f.label: f.value for f in feed_detail.mail_fields(record, NOW, None, tz)}
+    assert empty["Einordnung"] == "Keine KI-Einordnung vorhanden"
+    assert empty["Absender"] == "Absender Eins (absender@example.invalid)"
+    assert "Handlung nötig" not in empty
+    blank = feed_detail.mail_fields(record, NOW, _analysis(summary=""), tz)
+    assert "Einordnung" in {f.label for f in blank}
+    full = {
+        f.label: f.value
+        for f in feed_detail.mail_fields(
+            record,
+            NOW,
+            _analysis(action_required=True, deadline=date(2030, 3, 9), topics=["klima"]),
+            tz,
+        )
+    }
+    assert full["Handlung nötig"] == "Ja" and full["Frist"] == "09.03.2030"
+    assert full["Themen"] == "klima" and "Einordnung" not in full
+
+
+def test_detail_body_is_cut_and_schema_is_strict() -> None:
+    assert feed_detail._body("   \n ") is None
+    long = feed_detail._body("a" * 5000)
+    assert long is not None and len(long) == feed_detail.BODY_LIMIT and long.endswith("...")
+    base: dict[str, Any] = {
+        "id": f"mail:{uuid.uuid4()}",
+        "kind": "mail",
+        "title": "T",
+        "at": NOW,
+        "fields": [{"label": "A", "value": "B"}],
+        "read": False,
+    }
+    assert feed_detail.CardDetail(**base).feedback is None
+    for bad in (
+        {"extra": 1},
+        {"fields": [{"label": "A", "value": "B", "x": 1}]},
+        {"fields": [{"label": "", "value": "B"}]},
+        {"id": "mail:kaputt"},
+        {"body": "x" * 3001},
+    ):
+        with pytest.raises(ValidationError):
+            feed_detail.CardDetail(**{**base, **bad})
+
+
 # --- With a database ---------------------------------------------------------------------
 
 
@@ -348,7 +416,7 @@ def test_feed_collects_all_kinds_sorted_and_without_the_mail_subject(
     assert by_kind["mail"]["title"] == "Absender Eins"
     assert all(c["reason"] and c["read"] is False for c in cards)
     assert set(by_kind["mail"]) == {
-        "id", "kind", "title", "text", "at", "priority", "reason", "target", "read"
+        "id", "kind", "title", "text", "at", "priority", "reason", "target", "read", "feedback"
     }  # fmt: skip
 
 
@@ -500,3 +568,124 @@ def test_timetable_changes_and_moved_appointments_are_today_cards(
     assert card.kind == "today" and card.id.startswith("lesson:")
     assert card.priority == 3 and "entfällt" in card.text
     assert card.reason and card.target.type == "lesson"
+
+
+def _detail(env_: Env, device: int, card_id: str) -> Any:
+    path = f"/v1/feed/cards/{card_id}"
+    return env_.client.get(path, headers=env_.signed(device, method="GET", path=path))
+
+
+@db
+def test_rating_survives_a_reload_and_can_change_back_and_forth(
+    env: Env,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    from server.processing.handlers import process_pending
+
+    day = _own_day(env, tmp_path)
+    article = day.article(["klima"])
+    day.pin("klima")
+    device = env.register()
+    card_id = f"news:{article}"
+
+    def rate(event: str, minutes: int) -> None:
+        when = (datetime.now(UTC) - timedelta(minutes=minutes)).isoformat()
+        sent = post(
+            env,
+            device,
+            "/v1/feed/events",
+            {"entries": [_event(card_id=card_id, event=event, event_date=when)]},
+        )
+        assert sent.status_code == 200, sent.text
+        asyncio.run(process_pending(day.rig.factory, day.rig.encryptor, user_id=1))
+
+    def current() -> Any:
+        cards = {c["id"]: c for c in _get(env, device).json()["cards"]}
+        return cards[card_id]["feedback"]
+
+    assert current() is None
+    rate("useful", 30)
+    assert current() == "useful"
+    rate("not_useful", 20)
+    assert current() == "not_useful"
+    rate("useful", 10)  # back again: the newer time of the same reaction counts
+    assert current() == "useful"
+    assert _detail(env, device, card_id).json()["feedback"] == "useful"
+
+
+@db
+def test_details_of_every_kind_and_the_limits_of_the_endpoint(
+    env: Env,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    day = _own_day(env, tmp_path)
+    mail = day.mail(action_required=True)
+    article = day.article(["klima"])
+    day.insight("Ruhepuls seit drei Tagen erhöht.")
+    day.pin("klima")
+    day.compose()
+    device = env.register()
+    cards = {c["kind"]: c for c in _get(env, device).json()["cards"]}
+
+    found = _detail(env, device, f"mail:{mail}")
+    assert found.status_code == 200, found.text
+    body = found.json()
+    fields = {f["label"]: f["value"] for f in body["fields"]}
+    assert fields["Absender"] == "Absender Eins (absender@example.invalid)"
+    assert fields["Betreff"].startswith("Testbetreff")
+    assert fields["Handlung nötig"] == "Ja"
+    assert body["body"].startswith("Testtext") and body["title"].startswith("Testbetreff")
+
+    found = _detail(env, device, f"news:{article}").json()
+    assert found["link"].startswith("https://") and found["kind"] == "news"
+
+    found = _detail(env, device, cards["insight"]["id"]).json()
+    assert found["body"] == "Ruhepuls seit drei Tagen erhöht."
+
+    found = _detail(env, device, cards["briefing"]["id"]).json()
+    assert found["kind"] == "briefing" and found["fields"] == []
+
+    # Opening makes the detail read.
+    sent = post(
+        env,
+        device,
+        "/v1/feed/events",
+        {"entries": [_event(card_id=f"mail:{mail}", event="opened")]},
+    )
+    assert sent.status_code == 200
+    from server.processing.handlers import process_pending
+
+    asyncio.run(process_pending(day.rig.factory, day.rig.encryptor, user_id=1))
+    assert _detail(env, device, f"mail:{mail}").json()["read"] is True
+
+    # Unknown, malformed and unsigned requests.
+    assert _detail(env, device, f"mail:{uuid.uuid4()}").status_code == 404
+    assert _detail(env, device, f"lesson:{uuid.uuid4()}").status_code == 404
+    assert _detail(env, device, f"event:{uuid.uuid4()}").status_code == 404
+    assert _detail(env, device, "mail:kaputt").status_code == 422
+    assert _detail(env, device, f"secret:{uuid.uuid4()}").status_code == 422
+    assert env.client.get(f"/v1/feed/cards/mail:{mail}").status_code == 401
+
+
+@db
+def test_details_of_other_users_are_not_found(env: Env, tmp_path: Path) -> None:  # noqa: F811
+    day = _own_day(env, tmp_path)
+    mail = day.mail(action_required=True)
+    article = day.article(["klima"])
+    day.insight("Nur für Nutzer A.")
+    cards = {c["kind"]: c for c in _get(env, env.register()).json()["cards"]}
+    insight_id = cards["insight"]["id"]
+    env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    env.sql(
+        "DO $$ BEGIN "
+        "SET LOCAL session_replication_role = replica; "
+        "UPDATE mail_messages SET user_id = 2; "
+        "UPDATE raw_items SET user_id = 2; "
+        "UPDATE insights SET user_id = 2; "
+        "UPDATE news_articles SET user_id = 2; "
+        "UPDATE item_analyses SET user_id = 2; "
+        "END $$"
+    )
+    device = env.register()  # belongs to user 1
+    for card_id in (f"mail:{mail}", f"news:{article}", insight_id):
+        assert _detail(env, device, card_id).status_code == 404

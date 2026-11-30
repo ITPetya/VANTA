@@ -27,7 +27,6 @@ Rules:
 
 import logging
 import uuid
-from email.utils import parseaddr
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -43,13 +42,9 @@ from server.crypto import Encryptor
 from server.db.models import (
     Feedback,
     Insight,
-    MailMessage,
     NewsArticle,
     NewsEvent,
-    RawItem,
-    UntisLesson,
 )
-from server.ingest.mail import MailRecord
 from server.processing.briefing import (
     MailInfo,
     _cut,

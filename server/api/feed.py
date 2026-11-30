@@ -27,7 +27,6 @@ from server.ingest.uploads import (
     _check_time,
     store_upload,
 )
-from server.processing.feed_detail import CardDetail, build_detail
 from server.processing.feed import (
     CARD_ID_PATTERN,
     MAX_CARDS,
@@ -36,6 +35,7 @@ from server.processing.feed import (
     build_feed,
     cursor_valid,
 )
+from server.processing.feed_detail import CardDetail, build_detail
 
 router = APIRouter(prefix="/v1/feed", tags=["public"])
 
