@@ -67,6 +67,11 @@ _SOURCES = {
     # Untis connector (server/ingest/untis.py): timetable and substitutions, level 2. Scheduled
     # at least hourly.
     "untis": (3600, 2),
+    # Classification of mails and articles (server/processing/classify.py), level 2. Urgency
+    # check of new mails about every 15 minutes; the batch runs a few times per day (the
+    # longest gap between two batch times is about 10.5 hours).
+    "classify": (900, 2),
+    "classify_batch": (12 * 3600, 2),
 }
 
 HealthMetric = Literal[

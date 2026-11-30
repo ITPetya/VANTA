@@ -333,6 +333,44 @@ class LlmUsage(Base):
     __table_args__ = (CheckConstraint("calls >= 0", name="calls_not_negative"),)
 
 
+ANALYSIS_ITEM_TYPES = ("mail", "news")
+ANALYSIS_DEPTHS = ("quick", "full")
+ANALYSIS_METHODS = ("llm", "rules")
+ANALYSIS_URGENCIES = ("now", "next_window", "background")
+
+
+class ItemAnalysis(Base):
+    """Result of the classification of a mail or an article (server/processing/classify.py).
+
+    One row per item, version of the instruction and depth: ``quick`` is the urgency check of
+    new mails (headers and start of the text), ``full`` the analysis in the batch. A repeated
+    run changes nothing (the primary key). Summary, topics, names and the rest are encrypted
+    in ``payload`` with the level of the source; only ``urgency`` (a processing class without
+    personal content) is readable, so the delivery can find urgent items without decrypting.
+    """
+
+    __tablename__ = "item_analyses"
+    __table_args__ = (
+        CheckConstraint(SENSITIVITY_CHECK, name="sensitivity_range"),
+        CheckConstraint("item_type in ('mail', 'news')", name="item_type_known"),
+        CheckConstraint("depth in ('quick', 'full')", name="depth_known"),
+        CheckConstraint("method in ('llm', 'rules')", name="method_known"),
+        CheckConstraint("urgency in ('now', 'next_window', 'background')", name="urgency_known"),
+        Index("ix_item_analyses_urgency", "user_id", "urgency", "created_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    item_type: Mapped[str] = mapped_column(String(10), primary_key=True)
+    item_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    prompt_version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    depth: Mapped[str] = mapped_column(String(5), primary_key=True)
+    method: Mapped[str] = mapped_column(String(5))
+    sensitivity: Mapped[int] = mapped_column(SmallInteger)
+    urgency: Mapped[str] = mapped_column(String(12))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
 
 
