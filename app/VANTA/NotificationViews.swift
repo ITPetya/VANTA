@@ -37,8 +37,6 @@ struct NotificationSettingsSection: View {
     @ObservedObject var manager: NotificationManager
     @AppStorage(SettingsKey.notificationsEnabled) private var enabled = true
     @AppStorage(SettingsKey.morningMinutes) private var morning = SettingsDefault.morningMinutes
-    @AppStorage(SettingsKey.breakMinutes) private var pause = SettingsDefault.breakMinutes
-    @AppStorage(SettingsKey.eveningMinutes) private var evening = SettingsDefault.eveningMinutes
     @AppStorage(SettingsKey.quietStartMinutes) private var quietStart = SettingsDefault.quietStartMinutes
     @AppStorage(SettingsKey.quietEndMinutes) private var quietEnd = SettingsDefault.quietEndMinutes
 
@@ -52,8 +50,6 @@ struct NotificationSettingsSection: View {
             }
             Toggle("Briefings planen", isOn: $enabled)
             timePicker("Morgen", minutes: $morning)
-            timePicker("Pause", minutes: $pause)
-            timePicker("Abend", minutes: $evening)
             timePicker("Ruhezeit ab", minutes: $quietStart)
             timePicker("Ruhezeit bis", minutes: $quietEnd)
             Text("Briefings in der Ruhezeit werden nicht zugestellt.")
@@ -65,8 +61,6 @@ struct NotificationSettingsSection: View {
         }
         .onChange(of: enabled) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: morning) { _, _ in Task { await manager.reschedule() } }
-        .onChange(of: pause) { _, _ in Task { await manager.reschedule() } }
-        .onChange(of: evening) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: quietStart) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: quietEnd) { _, _ in Task { await manager.reschedule() } }
     }
