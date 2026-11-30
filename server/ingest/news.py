@@ -302,6 +302,7 @@ class _Fetched:
     last_modified: str | None
 
 
+REDIRECT_STATUS = frozenset({301, 302, 303, 307, 308})
 MAX_REDIRECTS = 5
 
 
@@ -322,7 +323,9 @@ async def _fetch(client: httpx.AsyncClient, url: str, state: NewsFeedState | Non
         async with client.stream(
             "GET", current, headers=headers, timeout=REQUEST_TIMEOUT, follow_redirects=False
         ) as response:
-            if response.is_redirect:
+            # Not response.is_redirect: depending on the httpx version that also covers
+            # 304 Not Modified, which is the normal answer to a conditional request.
+            if response.status_code in REDIRECT_STATUS:
                 location = response.headers.get("location", "")
                 try:
                     current = validate_feed_url(urljoin(current, location))
