@@ -16,7 +16,9 @@ Die App ist ein ruhiger Assistent, keine Werteliste. Technische Werte stehen nic
 
 ## Seitenmenü
 
-Fährt von links herein (80 % der Breite), der Rest ist abgedunkelt. Schließen: Tippen auf den abgedunkelten Bereich, Wischen nach links oder Wahl eines Eintrags (`SideMenu.swift`).
+Fährt von links herein (80 % der Breite), der Rest ist abgedunkelt. Öffnen: Menü-Knopf oder Wischen vom linken Rand. Schließen: Tippen auf den abgedunkelten Bereich, Wischen nach links oder Wahl eines Eintrags. Das Menü folgt dem Finger und ist immer animiert (`SideMenu.swift`). Der Wechsel zwischen Menüeinträgen blendet weich über. Karten im Newsfeed, die zu Briefing, Erkenntnissen oder Terminen führen, öffnen die Seite per Navigation (mit Zurück-Knopf). Als gelesen (abgeblendet) gilt eine Karte erst, wenn sie geöffnet wurde, nicht schon beim Vorbeiscrollen.
+
+Ab iOS 26 legt die Toolbar jeden Knopf auf eine eigene Glas-Kapsel. Die Status-Kapsel zeichnet dort keinen eigenen Rahmen, sonst wäre er doppelt; auf älteren Systemen bringt sie ihn selbst mit.
 
 | Kategorie | Einträge |
 |---|---|

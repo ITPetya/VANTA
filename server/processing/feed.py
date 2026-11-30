@@ -180,14 +180,18 @@ def sort_key(card: FeedCard) -> tuple[bool, bool, int, float, float, str]:
 def select_cards(
     cards: Sequence[FeedCard], states: dict[str, set[str]], caps: dict[str, int] | None = None
 ) -> list[FeedCard]:
-    """Drop dismissed cards, mark seen and opened ones as read, sort, cut to the caps."""
+    """Drop dismissed cards, mark opened ones as read, sort, cut to the caps.
+
+    Only opening makes a card read. "seen" (the card was on screen) is kept for the
+    feedback, but a card the user scrolled past is still new to them.
+    """
     limits = caps or CAPS
     live: list[FeedCard] = []
     for card in cards:
         state = states.get(card.id, set())
         if "dismissed" in state:
             continue
-        if card.read or state & {"seen", "opened"}:
+        if card.read or "opened" in state:
             card = card.model_copy(update={"read": True})
         live.append(card)
     live.sort(key=sort_key)

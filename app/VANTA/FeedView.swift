@@ -114,11 +114,11 @@ struct FeedCardView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     Text(card.title)
                         .font(.headline)
-                        .foregroundStyle(card.read ? .secondary : .primary)
+                        .foregroundStyle(.primary)
                         .multilineTextAlignment(.leading)
                     if !card.text.isEmpty {
                         Text(card.text)
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.primary.opacity(0.8))
                             .lineLimit(4)
                             .multilineTextAlignment(.leading)
                     }
@@ -150,5 +150,8 @@ struct FeedCardView: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+        // Only opened cards are read; they fade back so new ones stand out.
+        .opacity(card.read ? 0.55 : 1)
+        .animation(.easeInOut(duration: 0.2), value: card.read)
     }
 }

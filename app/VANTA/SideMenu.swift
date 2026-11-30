@@ -143,48 +143,87 @@ struct SideMenuView: View {
     }
 }
 
-/// Slides in from the left (80 % of the width), dims the rest. Closes on tap on the dimmed
-/// area, on swipe to the left and after choosing an entry.
+/// Slides in from the left (80 % of the width), dims the rest. Opens with the menu button or
+/// a swipe from the left edge, follows the finger, closes on tap on the dimmed area, on a
+/// swipe to the left and after choosing an entry. Always animated: the menu stays in the
+/// view hierarchy and only its offset changes.
 struct SideMenuContainer<Content: View, Menu: View>: View {
     @Binding var isOpen: Bool
     @ViewBuilder let content: () -> Content
     @ViewBuilder let menu: () -> Menu
+    /// Horizontal finger movement of a running drag (positive = to the right).
     @State private var drag: CGFloat = 0
+    @State private var dragging = false
+
+    /// Width of the strip at the left edge in which a swipe opens the menu.
+    private let edgeWidth: CGFloat = 24
 
     var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width * 0.8
-            // Only moves to the left while open; never beyond the closed position.
-            let offset = isOpen ? min(0, drag) : -width
+            let base: CGFloat = isOpen ? 0 : -width
+            let offset = min(0, max(-width, base + drag))
+            let progress = 1 + offset / width  // 0 closed ... 1 open
             ZStack(alignment: .leading) {
                 content()
                     .accessibilityHidden(isOpen)
-                if isOpen {
-                    Color.black
-                        .opacity(0.4 * (1 + Double(offset) / Double(width)))
-                        .ignoresSafeArea()
-                        .onTapGesture { close() }
-                        .accessibilityLabel("Menü schließen")
-                        .accessibilityAddTraits(.isButton)
-                    menu()
-                        .frame(width: width)
-                        .frame(maxHeight: .infinity)
-                        .shadow(radius: 8)
-                        .offset(x: offset)
-                        .gesture(
-                            DragGesture()
-                                .onChanged { drag = $0.translation.width }
-                                .onEnded { value in
-                                    if value.translation.width < -width / 4 { close() }
-                                    withAnimation(.easeOut(duration: 0.2)) { drag = 0 }
-                                })
-                        .transition(.move(edge: .leading))
-                }
+                    .simultaneousGesture(isOpen ? nil : edgeGesture(width: width))
+                Color.black
+                    .opacity(0.4 * progress)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(isOpen)
+                    .onTapGesture { setOpen(false) }
+                    .gesture(isOpen ? closeGesture(width: width) : nil)
+                    .accessibilityHidden(!isOpen)
+                    .accessibilityLabel("Menü schließen")
+                    .accessibilityAddTraits(.isButton)
+                menu()
+                    .frame(width: width)
+                    .frame(maxHeight: .infinity)
+                    .shadow(radius: progress > 0 ? 8 : 0)
+                    .offset(x: offset)
+                    .gesture(isOpen ? closeGesture(width: width) : nil)
+                    .accessibilityHidden(!isOpen)
+                    .allowsHitTesting(isOpen)
             }
         }
     }
 
-    private func close() {
-        withAnimation(.easeInOut(duration: 0.25)) { isOpen = false }
+    /// Swipe from the left edge to the right opens the menu.
+    private func edgeGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                guard value.startLocation.x <= edgeWidth || dragging else { return }
+                guard value.translation.width > 0 else { return }
+                dragging = true
+                drag = value.translation.width
+            }
+            .onEnded { value in
+                guard dragging else { return }
+                dragging = false
+                let open = value.predictedEndTranslation.width > width / 3
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+                    drag = 0
+                    if open { isOpen = true }
+                }
+            }
     }
+
+    /// Swipe to the left while open closes the menu.
+    private func closeGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in drag = min(0, value.translation.width) }
+            .onEnded { value in
+                let close = value.predictedEndTranslation.width < -width / 3
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+                    drag = 0
+                    if close { isOpen = false }
+                }
+            }
+    }
+
+    private func setOpen(_ open: Bool) {
+        withAnimation(.easeInOut(duration: 0.25)) { isOpen = open }
+    }
+
 }
