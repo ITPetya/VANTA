@@ -56,6 +56,15 @@ final class CalendarManager: ObservableObject {
     }
     private func clamp(_ days: Int) -> Int { min(max(days, 1), 365) }
 
+    /// iOS shows the permission prompt only once. Until then nothing appears under
+    /// VANTA in the iOS settings, so the app asks on start as long as nothing was decided.
+    var canAsk: Bool { EKEventStore.authorizationStatus(for: .event) == .notDetermined }
+
+    func requestAccessIfUndecided() async {
+        guard canAsk else { return }
+        await requestAccess()
+    }
+
     func requestAccess() async {
         do {
             authorized = try await store.requestFullAccessToEvents()

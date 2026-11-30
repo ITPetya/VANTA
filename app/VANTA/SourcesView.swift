@@ -55,6 +55,11 @@ struct SourcesView: View {
                     Text(calendar.authorized ? "erlaubt" : "Berechtigung fehlt")
                         .foregroundStyle(calendar.authorized ? .green : .orange)
                 }
+                if calendar.canAsk {
+                    Button("Kalenderzugriff erlauben", systemImage: "calendar") {
+                        Task { await calendar.requestAccess() }
+                    }
+                }
                 Button("iOS-Einstellungen öffnen", systemImage: "gearshape") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
