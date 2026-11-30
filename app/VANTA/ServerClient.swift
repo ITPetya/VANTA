@@ -168,6 +168,12 @@ struct ServerClient {
         return Set(seen.compactMap { UUID(uuidString: $0) })
     }
 
+    /// Newest first, dismissed articles left out. Server default limit (50) applies.
+    func fetchNews() async throws -> [NewsItem] {
+        let data = try await signedRequest(method: "GET", path: "/v1/news")
+        return try Self.makeDecoder().decode(NewsResponse.self, from: data).news
+    }
+
     func fetchStatus() async throws -> AppStatus {
         let data = try await signedRequest(method: "GET", path: "/v1/status")
         let decoder = Self.makeDecoder()
