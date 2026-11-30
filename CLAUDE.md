@@ -78,6 +78,7 @@ Abweichungen von dieser Struktur im Pull Request begründen.
 - Vor dem Start einer Aufgabe den aktuellen Stand von `main` verwenden.
 - **Zwischenstände früh committen und pushen**, spätestens wenn der Code geschrieben ist und bevor Abhängigkeiten installiert oder Tests gestartet werden. Bricht ein Lauf ab, ist die Arbeit sonst verloren.
 - **Keine Befehle starten, die nicht von selbst enden** (Server wie `uvicorn`, `docker compose up` ohne `-d`, Watch-Modi, interaktive Abfragen). Befehle mit möglicher langer Laufzeit mit `timeout` begrenzen, z. B. `timeout 300 pytest`.
+- **Neue Tabelle:** immer auch in die Liste in `server/tests/test_data_model.py` (`test_expected_tables_exist`) eintragen. Das wurde mehrfach vergessen und lässt die CI scheitern.
 - Neue Logik bekommt Tests. Besonders wichtig: Schemas der Schnittstelle (auch abgelehnte Eingaben testen), Idempotenz, Erkennung ausbleibender Sensoren.
 - Docstrings und Kommentare dort, wo das Warum nicht offensichtlich ist.
 
