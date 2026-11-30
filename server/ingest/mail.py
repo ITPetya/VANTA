@@ -650,6 +650,51 @@ async def _save_state(
     )
 
 
+async def store_fetched(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    settings: Settings,
+    account: MailAccount,
+    *,
+    folder: str,
+    uid_validity: int,
+    fetched: list[tuple[int, bytes | None]],
+    user_id: int,
+    raw_source_id: int,
+    now: datetime,
+) -> list[tuple[MailRecord, bool]]:
+    """Parse and store fetched mails (raw item and job in the caller's transaction). Returns
+    each stored mail with ``True`` if it was known already. Shared by the regular retrieval
+    and the one-time tidy-up of the older inbox (``server/ingest/mail_backfill.py``)."""
+    stored: list[tuple[MailRecord, bool]] = []
+    for uid, raw in fetched:
+        if raw is None:
+            continue  # deleted by the user between search and fetch
+        record = parse_message(
+            raw,
+            account_key=account.key,
+            folder=folder,
+            uid_validity=uid_validity,
+            uid=uid,
+            max_chars=settings.mail_max_body_chars,
+            fetched_at=now,
+            cut=len(raw) >= MAX_FETCH_BYTES,
+        )
+        result = await ingest_raw_item(
+            session,
+            user_id=user_id,
+            source_id=raw_source_id,
+            content_type=MAIL_CONTENT_TYPE,
+            payload=encryptor.encrypt(user_id, SENSITIVITY, record.model_dump_json().encode()),
+            sensitivity=SENSITIVITY,
+            job_type=MAIL_JOB,
+            occurred_at=record.sent_at,
+            content_hash=message_key(record),
+        )
+        stored.append((record, result.duplicate))
+    return stored
+
+
 async def _sync_folder(
     factory: async_sessionmaker[AsyncSession],
     encryptor: Encryptor,
@@ -681,36 +726,20 @@ async def _sync_folder(
         for uid in chunk:
             fetched.append((uid, await asyncio.to_thread(imap.fetch, uid)))
         async with factory() as session:
-            for uid, raw in fetched:
-                if raw is None:
-                    continue  # deleted by the user between search and fetch
-                record = parse_message(
-                    raw,
-                    account_key=account.key,
-                    folder=folder,
-                    uid_validity=info.uid_validity,
-                    uid=uid,
-                    max_chars=settings.mail_max_body_chars,
-                    fetched_at=now,
-                    cut=len(raw) >= MAX_FETCH_BYTES,
-                )
-                result = await ingest_raw_item(
-                    session,
-                    user_id=user_id,
-                    source_id=raw_source_id,
-                    content_type=MAIL_CONTENT_TYPE,
-                    payload=encryptor.encrypt(
-                        user_id, SENSITIVITY, record.model_dump_json().encode()
-                    ),
-                    sensitivity=SENSITIVITY,
-                    job_type=MAIL_JOB,
-                    occurred_at=record.sent_at,
-                    content_hash=message_key(record),
-                )
-                if result.duplicate:
-                    known += 1
-                else:
-                    new += 1
+            stored = await store_fetched(
+                session,
+                encryptor,
+                settings,
+                account,
+                folder=folder,
+                uid_validity=info.uid_validity,
+                fetched=fetched,
+                user_id=user_id,
+                raw_source_id=raw_source_id,
+                now=now,
+            )
+            new += sum(1 for _, duplicate in stored if not duplicate)
+            known += sum(1 for _, duplicate in stored if duplicate)
             last_uid = max(last_uid, chunk[-1])
             await _save_state(
                 session,

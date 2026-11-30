@@ -818,6 +818,101 @@ class MailSortModel(Base):
     trained_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+MAIL_CLEANUP_JOB_STATUSES = ("running", "done", "cancelled")
+MAIL_CLEANUP_ITEM_STATUSES = ("new", "proposed", "skipped", "sort", "keep")
+
+
+class MailCleanupJob(Base):
+    """The one-time tidy-up of the older inbox of an account (docs/MAIL-SORTIEREN.md).
+
+    One row per account. ``days`` is the window that is read back, ``per_run`` how many mails
+    one stage reads. ``status``: ``running``, ``done``, ``cancelled`` (the user stopped it).
+    ``error`` is a fixed text without mail content.
+    """
+
+    __tablename__ = "mail_cleanup_jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'done', 'cancelled')", name="status_known"),
+        CheckConstraint("days BETWEEN 1 AND 1095", name="days_range"),
+        CheckConstraint("per_run BETWEEN 1 AND 5000", name="per_run_range"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    status: Mapped[str] = mapped_column(String(10))
+    days: Mapped[int] = mapped_column(Integer)
+    per_run: Mapped[int] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(300))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MailCleanupFolder(Base):
+    """How far the older mails of one folder are read: the highest UID done (UIDs of a folder
+    are read in ascending order) and how many mails the window held when it was first looked
+    at. A new UIDVALIDITY starts the folder again (the mails are known by identity)."""
+
+    __tablename__ = "mail_cleanup_folders"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    folder: Mapped[str] = mapped_column(String(100), primary_key=True)
+    uid_validity: Mapped[int] = mapped_column(BigInteger)
+    last_uid: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    total: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    fetched: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    is_sent: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    done: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+
+class MailCleanupGroup(Base):
+    """A group of old mails of one sender domain that the user confirms together. The domain
+    and a display name are personal and encrypted in ``payload`` (level 2, no hash, so the
+    table does not reveal who writes to the user)."""
+
+    __tablename__ = "mail_cleanup_groups"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class MailCleanupItem(Base):
+    """One old inbox mail in the tidy-up. Registered when it is read, before its index row
+    exists (so the ongoing sorting and the classification leave it alone from the start;
+    therefore no foreign key to ``mail_messages``).
+
+    ``status``: ``new`` (not rated yet), ``proposed`` (belongs to a group, waits for the
+    answer), ``skipped`` (protected, not advertising, or not movable), ``sort`` (the user said
+    sort it out: the next run moves it), ``keep``. ``ai_at`` is set when the mail was given to
+    the language model (own daily limit).
+    """
+
+    __tablename__ = "mail_cleanup_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "group_id"], ["mail_cleanup_groups.user_id", "mail_cleanup_groups.id"]
+        ),
+        CheckConstraint(
+            "status IN ('new', 'proposed', 'skipped', 'sort', 'keep')", name="status_known"
+        ),
+        CheckConstraint("confidence BETWEEN 0 AND 100", name="confidence_range"),
+        Index("ix_mail_cleanup_items_status", "user_id", "account_key", "status"),
+        Index("ix_mail_cleanup_items_group", "user_id", "group_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(8))
+    group_id: Mapped[UUID | None] = mapped_column(Uuid)
+    confidence: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    ai_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
 CALENDAR_CHANGE_KINDS = ("new", "changed", "deleted")
 
 
