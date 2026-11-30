@@ -120,6 +120,7 @@ struct SourceRow: View {
 struct SourceDetailView: View {
     @ObservedObject var manager: SourcesManager
     @StateObject private var sort = MailSortManager()
+    @StateObject private var cleanup = MailCleanupManager()
     let sourceKey: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -148,6 +149,7 @@ struct SourceDetailView: View {
                     }
                     if source.kind == SourceKindName.mail {
                         MailSortSettingsSection(sources: manager, sort: sort, source: source)
+                        MailCleanupSection(cleanup: cleanup, source: source)
                     }
                     Section {
                         Toggle("Aktiv", isOn: Binding(

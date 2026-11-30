@@ -106,6 +106,39 @@ Alle Endpunkte liegen unter `/v1/mail-sort`, der Nutzer kommt immer aus dem veri
 
 `POST /sorted/{mail_id}/restore` verschiebt die Mail zurück in den Posteingang. Sie zählt fürs Lernen als "keine Werbung" und wird **nie wieder automatisch verschoben** (ihr Protokolleintrag bleibt). Ist der Mailserver nicht erreichbar, bleibt die Bitte gespeichert und der nächste Lauf holt die Mail zurück. Hat der Nutzer die Mail schon selbst zurückgeschoben, gilt sie als erledigt.
 
+## Älteren Posteingang einmalig aufräumen (Altbestand)
+
+Das laufende Aussortieren betrachtet nur Mails, die höchstens `MAIL_SORT_CANDIDATE_DAYS` (14) Tage in VANTA liegen. Den älteren Posteingang räumt man **einmalig** und **mit Bestätigung** auf. Umsetzung: `server/ingest/mail_backfill.py` (Abruf), `server/processing/mail_cleanup.py` (Bewertung, Gruppen, Antworten), `server/api/mail_cleanup.py` (Schnittstelle), Verschieben in `server/processing/mail_sort.py` (`_cleanup_moves`).
+
+**Ablauf**
+
+1. **Starten:** in der App unter Quellen > Konto > "Älteren Posteingang aufräumen" (Zeitraum wählbar: 3 Monate bis 3 Jahre, Startwert 365 Tage, höchstens 1095), oder von Hand: `docker compose --env-file .env -f deploy/docker-compose.yml run --rm mail python -m server.ingest.mail_cli cleanup-start --account <Konto> --days 365`. Das Aufräumen setzt voraus, dass das Aussortieren für das Konto eingeschaltet ist (die bestätigten Mails verschiebt es). Ein erneuter Start beginnt den Abruf von vorn, schon Gefundenes bleibt.
+2. **Abrufen in Etappen:** der Dienst `mail` liest bei jedem Lauf (alle 5 Minuten) höchstens `MAIL_CLEANUP_PER_RUN` (500) Mails. Nur **Posteingang und Gesendet-Ordner** (Ordner der Kontoliste mit `sent` oder `gesendet` im Namen), strikt lesend wie der normale Abruf (`EXAMINE`, `BODY.PEEK`). Der Gesendet-Ordner kommt zuerst, damit die Schutzregeln "dem Absender schon geschrieben" und "eigener Verlauf" vollständig sind, bevor bewertet wird. Pro Ordner merkt sich VANTA die höchste gelesene UID: Wiederholen oder Unterbrechen kostet nichts und doppelt nichts (idempotent, eine Mail ist über Konto und Message-ID eindeutig). Ändert der Server die UIDVALIDITY, beginnt der Ordner von vorn.
+3. **Abbrechen:** jederzeit in der App ("Abbrechen") oder mit `mail_cli cleanup-cancel --account <Konto>`. Der Abruf stoppt vor der nächsten Etappe; was gefunden wurde, bleibt zur Bestätigung stehen.
+4. **Eigene Kandidatengruppe:** gelesene Posteingangs-Mails des Altbestands werden schon beim Lesen als Aufräum-Einträge vorgemerkt (Tabelle `mail_cleanup_items`). Das laufende Aussortieren (`MAIL_SORT_CANDIDATE_DAYS`, Fragen im Briefing, automatisches Verschieben) und die KI-Einordnung des Servers ignorieren sie. Es gibt keine Verdrängung der laufenden Sortierung in beide Richtungen.
+5. **Bewerten ohne KI für den Bestand:** nur Merkmale, Regeln und das gelernte Modell, mit denselben Schutzregeln wie sonst (Nie-Liste, Nutzer hat geschrieben, eigener Verlauf, und Handlung nötig oder Frist, soweit eine Einordnung vorliegt). **Für Altbestand liegt meist keine KI-Einordnung vor, darum werden die Schutzregeln "Handlung nötig" und "Frist" dort nur geprüft, wenn eine Einordnung existiert. Das ist der Grund, warum nie automatisch verschoben wird, sondern erst nach deiner Bestätigung.** Offensichtliche Newsletter (List-Unsubscribe, noreply) ordnet die Regelstufe ohne KI ein.
+6. **KI nur für Unsichere:** Mails ohne Einordnung, die nicht offensichtlich sind, aber ab `MAIL_CLEANUP_AI_MIN_CONFIDENCE` (30 Prozent) liegen, gehen in Stapeln von `MAIL_CLEANUP_AI_BATCH` (10) an die KI, höchstens `MAIL_CLEANUP_AI_DAILY_LIMIT` (50) Mails pro 24 Stunden (0 schaltet die KI hier aus). Mails, die auf die KI warten, stehen in der Fortschrittsanzeige ("wartet auf KI") und werden am nächsten Tag weitergeführt. Ist die KI nicht erreichbar, läuft alles andere weiter und der Fehler steht am Konto. Stufe-3-Daten gehen nie an die KI (gilt wie überall).
+7. **Gruppen, dann fragen:** alles, was nach Werbung aussieht (ab `MAIL_SORT_ASK_THRESHOLD`, also auch das, was beim laufenden Aussortieren automatisch verschoben würde), wird nach **Absender-Domain** gruppiert ("Shop X: 84 Mails, Sicherheit 96 Prozent"). **Nichts wird ohne Bestätigung verschoben.** Pro Gruppe: "Alle aussortieren", "Behalten", "Einzeln ansehen" (Wischen pro Mail). Das Menü bietet dazu "Domain immer aussortieren" bzw. "nie". Jede Antwort ist für das Modell ein Beispiel (trainiert nach der Antwort neu).
+8. **Verschieben in Etappen:** nach "aussortieren" verschiebt der nächste Lauf des Dienstes `mail` höchstens `MAIL_CLEANUP_MOVE_BATCH` (100) Mails pro Etappe. Vorher werden die Schutzregeln noch einmal geprüft (hat der Nutzer dem Absender inzwischen geschrieben, bleibt die Mail liegen). Jede Verschiebung steht im Protokoll (Grund `answer`) und lässt sich wie beim laufenden Aussortieren in der Liste "Aussortiert" zurückholen; zurückgeholte Mails werden nie wieder verschoben. Das tägliche Limit des laufenden Aussortierens zählt hier nicht (der Nutzer hat entschieden), das Etappenlimit schon.
+
+**Schnittstelle** (signiert, strenge Schemas, unter `/v1/mail-cleanup`, der Nutzer kommt aus dem Gerät, fremde Kennungen 404, unbekannte Felder 422):
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /jobs` | Fortschritt je Konto (Phase `reading`, `rating`, `waiting_ai`, `done`, `cancelled`, gelesen von gesamt, wartend, zu verschieben, verschoben) |
+| `POST /start` | `account_key`, optional `days` (1 bis 1095). 404 für unbekannte Konten, 409 ohne eingeschaltetes Aussortieren |
+| `POST /cancel` | `account_key` |
+| `GET /groups` | Gruppen mit wartenden Mails, die größten zuerst |
+| `GET /groups/{id}/mails` | die wartenden Mails einer Gruppe (höchstens 100) |
+| `POST /groups/{id}/answer` | `answer` = `sort` oder `keep`, optional `remember` (Regel für die Domain). Antwort `pending` (Verschieben folgt in Etappen) oder `done`. Gleiche Antwort nochmal ändert nichts |
+| `POST /groups/{id}/mails/{mail_id}/answer` | dasselbe für eine einzelne Mail, die andere Antwort gibt 409 |
+
+Die Anfrage selbst spricht nie mit dem Mailserver: Lesen und Verschieben macht der Dienst `mail` in den nächsten Minuten. Die Quelle `mail_cleanup.<Konto>` meldet jeden Lauf an die Selbstüberwachung, aber nur, solange das Aufräumen läuft (danach wird sie nicht mehr überwacht). Von Hand: `mail_cli cleanup` (eine Etappe), `mail_cli cleanup-status`.
+
+**Werte** (`.env`, Vorlage `.env.example`): `MAIL_CLEANUP_DEFAULT_DAYS` (365), `MAIL_CLEANUP_PER_RUN` (500), `MAIL_CLEANUP_MOVE_BATCH` (100), `MAIL_CLEANUP_AI_MIN_CONFIDENCE` (30), `MAIL_CLEANUP_AI_BATCH` (10), `MAIL_CLEANUP_AI_DAILY_LIMIT` (50).
+
+Daten: Tabellen `mail_cleanup_jobs`, `mail_cleanup_folders`, `mail_cleanup_groups`, `mail_cleanup_items` (Migration 0022, alle mit Nutzer-ID). Domain und Anzeigename einer Gruppe stehen verschlüsselt (Stufe 2) in der Tabelle, kein Hash.
+
 ## Typische Meldungen
 
 | Meldung | Ursache und Abhilfe |
@@ -113,9 +146,12 @@ Alle Endpunkte liegen unter `/v1/mail-sort`, der Nutzer kommt immer aus dem veri
 | Der Server von Konto X kann kein MOVE | Der Server meldet `MOVE` nicht in `CAPABILITY`. Das Aussortieren bleibt für dieses Konto aus |
 | Ordner ... konnte nicht angelegt werden | Name des Ordners prüfen (`sort_folder`), manche Server verlangen z. B. `INBOX/VANTA` |
 | Es wird nie automatisch verschoben | Gesendet-Ordner fehlt in der Ordnerliste, Probemodus läuft noch, oder die Einordnung durch die KI fehlt |
+| Aufräumen: Ordner ... nicht lesbar | Der Gesendet-Ordner der Kontoliste heißt auf dem Server anders. Name in der Kontoliste prüfen; solange ein Gesendet-Ordner fehlt, wird nicht bewertet (die Schutzregeln wären unvollständig) |
+| Aufräumen: "KI nicht verfügbar" | Die KI ist nicht erreichbar oder das Kontingent ist aufgebraucht (docs/KI.md). Alles andere läuft weiter, unsichere Mails warten |
 
 ## Offen
 
+- Aufräumen des Altbestands in der App (Quellen > Konto) ist gebaut, aber nicht auf einem Mac gebaut und nicht auf dem Gerät getestet.
 - Ansicht in der App ist gebaut (docs/APP.md, Abschnitt "Aussortieren"), aber nicht auf einem Mac gebaut und nicht auf dem Gerät getestet.
 - Umlaute in Ordnernamen (modifiziertes UTF-7).
 - Test mit echten Postfächern (IONOS, Gmail).

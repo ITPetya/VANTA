@@ -300,8 +300,11 @@ async def rate_items(
             )
             unavailable = outcome.unavailable_until is not None
             result.error = outcome.error
+            # Obvious newsletters are decided by rules alone and cost no quota of the model.
+            asked_model = [c.item_id for c in candidates if c.rules is None]
         except Exception as exc:  # noqa: BLE001 - the model must not stop the tidy-up
             unavailable = True
+            asked_model = []
             result.error = type(exc).__name__
         if unavailable:
             # Try again in a later stage; these mails keep waiting.
@@ -311,7 +314,7 @@ async def rate_items(
         async with factory() as session:
             await session.execute(
                 update(MailCleanupItem)
-                .where(MailCleanupItem.user_id == user_id, MailCleanupItem.mail_id.in_(ids))
+                .where(MailCleanupItem.user_id == user_id, MailCleanupItem.mail_id.in_(asked_model))
                 .values(ai_at=now)
             )
             await session.commit()
@@ -530,18 +533,15 @@ async def job_overview(
                 )
             )
         ).all()
-        counts = dict(
-            (
-                await session.execute(
-                    select(MailCleanupItem.status, func.count())
-                    .where(
-                        MailCleanupItem.user_id == user_id,
-                        MailCleanupItem.account_key == job.account_key,
-                    )
-                    .group_by(MailCleanupItem.status)
-                )
-            ).tuples()
+        count_rows = await session.execute(
+            select(MailCleanupItem.status, func.count())
+            .where(
+                MailCleanupItem.user_id == user_id,
+                MailCleanupItem.account_key == job.account_key,
+            )
+            .group_by(MailCleanupItem.status)
         )
+        counts: dict[str, int] = {status: int(count) for status, count in count_rows.all()}
         moved = await session.scalar(
             select(func.count())
             .select_from(MailCleanupItem)

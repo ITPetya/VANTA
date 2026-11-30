@@ -306,6 +306,7 @@ async def fetch_stage(
     """One stage: read up to ``per_run`` more mails of the window. Never raises for account
     problems (``error`` is set instead). Does nothing unless the job of the account runs."""
     result = FetchResult()
+    errors: list[str] = []
     imap: ReadOnlyImap | None = None
     try:
         async with factory() as session:
@@ -353,21 +354,24 @@ async def fetch_stage(
             if budget <= 0 or result.cancelled:
                 break
             before = result.fetched
-            await _fetch_folder(
-                factory,
-                encryptor,
-                settings,
-                imap,
-                account,
-                folder,
-                is_sent,
-                user_id=user_id,
-                raw_source_id=raw_source_id,
-                days=job.days,
-                budget=budget,
-                now=now,
-                result=result,
-            )
+            try:
+                await _fetch_folder(
+                    factory,
+                    encryptor,
+                    settings,
+                    imap,
+                    account,
+                    folder,
+                    is_sent,
+                    user_id=user_id,
+                    raw_source_id=raw_source_id,
+                    days=job.days,
+                    budget=budget,
+                    now=now,
+                    result=result,
+                )
+            except Exception as exc:  # noqa: BLE001 - the other folders still run
+                errors.append(str(exc) if isinstance(exc, MailError) else type(exc).__name__)
             budget -= result.fetched - before
         if not result.cancelled:
             async with factory() as session:
@@ -380,8 +384,10 @@ async def fetch_stage(
                 done = {row.folder for row in rows if row.done}
             result.finished = all(folder in done for folder, _ in plan)
     except Exception as exc:  # noqa: BLE001 - one broken account must not stop the others
-        result.error = str(exc) if isinstance(exc, MailError) else type(exc).__name__
+        errors.append(str(exc) if isinstance(exc, MailError) else type(exc).__name__)
     finally:
         if imap is not None:
             await asyncio.to_thread(imap.logout)
+    if errors:
+        result.error = "; ".join(dict.fromkeys(errors))
     return result
