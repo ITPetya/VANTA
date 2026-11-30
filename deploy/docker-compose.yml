@@ -134,8 +134,9 @@ services:
     networks:
       - internal
 
-  # Mail connector: reads the IMAP mailboxes (read-only) every 5 minutes (docs/MAIL.md). Has no
-  # published port. The accounts and passwords come from the sources the users set up in the
+  # Mail connector: reads the IMAP mailboxes (read-only) every 5 minutes (docs/MAIL.md) and, for
+  # accounts that switched it on, moves advertising into the VANTA folder (docs/MAIL-SORTIEREN.md,
+  # the only write action). Has no published port. The accounts and passwords come from the sources the users set up in the
   # app (docs/QUELLEN.md); the run covers all users.
   mail:
     build:

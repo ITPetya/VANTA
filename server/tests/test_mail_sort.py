@@ -958,7 +958,7 @@ def test_protections_always_hold(sort_rig: SortRig) -> None:
     rig.add_sent(
         promo_mail(50, sender="Ich <ich@example.invalid>", to="noreply@writer.example.invalid")
     )
-    rig.add_inbox(promo_mail(1, sender="Writer <noreply@writer.example.invalid>"))
+    writer = rig.add_inbox(promo_mail(1, sender="Writer <noreply@writer.example.invalid>"))
     rig.add_sent(
         promo_mail(
             51,
@@ -967,16 +967,16 @@ def test_protections_always_hold(sort_rig: SortRig) -> None:
             headers={"In-Reply-To": "<promo-2@shop.example.invalid>"},
         )
     )
-    rig.add_inbox(promo_mail(2))
-    rig.add_inbox(promo_mail(3))
-    rig.add_inbox(promo_mail(4))
-    rig.add_inbox(promo_mail(6, sender="VIP <noreply@vip.example.invalid>"))
+    thread = rig.add_inbox(promo_mail(2))
+    action = rig.add_inbox(promo_mail(3))
+    deadline = rig.add_inbox(promo_mail(4))
+    vip = rig.add_inbox(promo_mail(6, sender="VIP <noreply@vip.example.invalid>"))
     rig.fetch(account)
-    for n in (1, 2, 6):
-        rig.classify(rig.mail_id(n), promotional=True, action_required=False)
-    rig.classify(rig.mail_id(3), promotional=True, action_required=True, urgency="now")
+    for uid in (writer, thread, vip):
+        rig.classify(rig.mail_id(uid), promotional=True, action_required=False)
+    rig.classify(rig.mail_id(action), promotional=True, action_required=True, urgency="now")
     rig.classify(
-        rig.mail_id(4), promotional=True, action_required=False, deadline=date(2030, 1, 20)
+        rig.mail_id(deadline), promotional=True, action_required=False, deadline=date(2030, 1, 20)
     )
 
     async def never() -> None:
@@ -994,13 +994,16 @@ def test_protections_always_hold(sort_rig: SortRig) -> None:
     asyncio.run(never())
     result = rig.sort(account)
     assert result.moved == 0 and result.asked == 0, result
-    assert sorted(rig.inbox_uids()) == [1, 2, 3, 4, 5]  # the five mails of the inbox stay
-    # Too recent: the same mail is left alone right after it arrived.
-    rig.add_inbox(promo_mail(7))
+    assert rig.inbox_uids() == [writer, thread, action, deadline, vip]  # all five stay
+    # Too recent: a sure advertisement is left alone right after it arrived.
+    recent = rig.add_inbox(promo_mail(7))
     rig.fetch(account)
-    rig.classify(rig.mail_id(7), promotional=True, action_required=False)
+    rig.classify(rig.mail_id(recent), promotional=True, action_required=False)
     fresh = rig.sort(account, now=datetime.now(UTC) + timedelta(minutes=2))
-    assert fresh.moved == 0 and 6 in rig.inbox_uids() or 7 not in rig.sort_folder_uids()
+    assert fresh.moved == 0 and rig.sort_folder_uids() == []
+    assert recent in rig.inbox_uids()
+    # Ten minutes later the same mail is moved: only the age protected it.
+    assert rig.sort(account, now=datetime.now(UTC) + timedelta(minutes=30)).moved == 1
 
 
 @db
@@ -1045,14 +1048,12 @@ def test_answers_move_train_and_set_rules(sort_rig: SortRig) -> None:
     mail_id = rig.mail_id(1)
     rig.classify(mail_id, promotional=True, action_required=False)
     rig.sort(account)
-    before = rig.env.sql("SELECT count(*) FROM mail_sort_models")
     api = _Api(rig)
     answer = api.answer(mail_id, {"answer": "sort", "always_sender": True})
     assert answer.status_code == 200 and answer.json() == {"status": "done"}, answer.text
     assert rig.inbox_uids() == [] and len(rig.sort_folder_uids()) == 1
     assert rig.env.sql("SELECT status FROM mail_sort_questions") == [("sort",)]
     assert rig.env.sql("SELECT is_promotional FROM mail_sort_labels") == [(True,)]
-    assert before == [(1,)] or before == [(0,)]
     assert rig.env.sql("SELECT label_count FROM mail_sort_models") == [(1,)]
     assert rig.env.sql("SELECT kind, verdict FROM mail_sort_rules") == [("sender", "always")]
     assert api.answer(mail_id, {"answer": "sort"}).status_code == 200  # repeated: harmless
@@ -1087,7 +1088,7 @@ def test_answer_while_the_server_is_unreachable_is_kept_and_done_later(sort_rig:
     rig.classify(mail_id, promotional=True, action_required=False)
     rig.sort(account)
     rig.servers["test_a"].unreachable = True
-    api = _Api(rig, with_source=True)
+    api = _Api(rig)
     answer = api.answer(mail_id, {"answer": "sort"})
     assert answer.status_code == 200 and answer.json() == {"status": "pending"}
     assert rig.inbox_uids() == [1]
@@ -1236,14 +1237,11 @@ async def _log_rows(rig: SortRig) -> list[MailSortLog]:
 
 
 class _Api:
-    def __init__(self, rig: SortRig, *, with_source: bool = False) -> None:
+    def __init__(self, rig: SortRig) -> None:
         self.rig = rig
         self.env = rig.env
         self.device = rig.env.register()
-        if with_source:
-            asyncio.run(self._source())
-        else:
-            asyncio.run(self._source())
+        asyncio.run(self._source())
 
     async def _source(self) -> None:
         async with self.rig.factory() as session:
