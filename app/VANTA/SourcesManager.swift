@@ -205,6 +205,26 @@ final class SourcesManager: ObservableObject {
         await refresh()
     }
 
+    /// Switches the sorting out of advertising for a mail account. Switching on asks for Face ID
+    /// (the one write action on a mailbox, docs/MAIL-SORTIEREN.md), switching off does not.
+    /// The other settings of the account stay as they are. Returns an error text or nil.
+    func setMailSort(_ source: ServerSource, enabled: Bool) async -> String? {
+        do {
+            if enabled {
+                try await BiometricGate.authorize(
+                    reason: "Aussortieren für \(source.name) einschalten")
+            }
+            var settings = source.settings
+            settings["sort_enabled"] = .bool(enabled)
+            try await client.changeSource(key: source.key, settings: settings)
+            await refresh()
+            return nil
+        } catch {
+            await refresh()
+            return error.localizedDescription
+        }
+    }
+
     func delete(_ source: ServerSource, deleteData: Bool) async -> Bool {
         do {
             try await BiometricGate.authorize(reason: "\(source.name) löschen")

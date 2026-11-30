@@ -1292,6 +1292,7 @@ def test_endpoints_need_a_signature(env: Env) -> None:  # noqa: F811
         ("get", "/v1/mail-sort/questions"),
         ("get", "/v1/mail-sort/sorted"),
         ("get", "/v1/mail-sort/rules"),
+        ("get", "/v1/mail-sort/trials"),
         ("post", f"/v1/mail-sort/questions/{uuid.uuid4()}/answer"),
         ("post", f"/v1/mail-sort/sorted/{uuid.uuid4()}/restore"),
         ("delete", f"/v1/mail-sort/rules/{uuid.uuid4()}"),
@@ -1376,6 +1377,19 @@ def test_foreign_ids_give_404_and_nothing_is_visible(sort_rig: SortRig) -> None:
     assert api.post(f"/v1/mail-sort/sorted/{mail_id}/restore").status_code == 404
     assert api.answer(mail_id, {"answer": "sort"}).status_code == 404
     assert rig.inbox_uids() == [] and len(rig.sort_folder_uids()) == 1
+
+
+@db
+def test_trial_start_is_listed_for_the_own_user_only(sort_rig: SortRig) -> None:
+    rig = sort_rig
+    rig.sort(rig.sort_account())  # the first run with sorting on records the start
+    api = _Api(rig)
+    trials = api.get("/v1/mail-sort/trials").json()["trials"]
+    assert [t["account_key"] for t in trials] == ["test_a"]
+    assert trials[0]["started_at"]
+    rig.env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    rig.env.sql("UPDATE devices SET user_id = 2")
+    assert api.get("/v1/mail-sort/trials").json() == {"trials": []}
 
 
 @db

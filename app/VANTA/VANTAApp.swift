@@ -12,6 +12,7 @@ struct VANTAApp: App {
     @StateObject private var calendar: CalendarManager
     @StateObject private var briefing: BriefingManager
     @StateObject private var feed: FeedManager
+    @StateObject private var mailSort = MailSortManager()
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -58,7 +59,7 @@ struct VANTAApp: App {
         WindowGroup {
             RootView(
                 health: health, notifications: notifications, uploader: uploader, insights: insights,
-                news: news, calendar: calendar, briefing: briefing, feed: feed)
+                news: news, calendar: calendar, briefing: briefing, feed: feed, mailSort: mailSort)
                 .task {
                     await health.refreshAuthorizationState()
                     await notifications.refreshAuthorization()
@@ -70,6 +71,7 @@ struct VANTAApp: App {
                     await insights.refresh()
                     await briefing.refresh()
                     await feed.refresh()
+                    await mailSort.refreshQuestions()
                     await news.flushEvents()
                     await calendar.requestAccessIfUndecided()
                     await calendar.sync()
@@ -87,6 +89,8 @@ struct VANTAApp: App {
                         await insights.refresh()
                         await briefing.refresh()
                         await feed.refresh()
+                        await mailSort.refreshQuestions()
+                    await mailSort.refreshQuestions()
                         await news.flushEvents()
                         await calendar.sync()
                     }

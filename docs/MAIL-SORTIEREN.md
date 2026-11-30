@@ -96,6 +96,7 @@ Alle Endpunkte liegen unter `/v1/mail-sort`, der Nutzer kommt immer aus dem veri
 |---|---|
 | `GET /questions` | offene Fragen (höchstens 50) |
 | `POST /questions/{mail_id}/answer` | Antwort: `answer` = `sort` oder `keep`, optional `always_sender` (nur mit `sort`) oder `never_sender` (nur mit `keep`), dazu `scope` = `sender` (Standard) oder `domain`. Antwort `{"status": "done"}` oder `{"status": "pending"}` (gespeichert, der nächste Lauf verschiebt, z. B. weil der Mailserver nicht erreichbar war). Dieselbe Antwort nochmal ändert nichts, die andere Antwort gibt 409 |
+| `GET /trials` | Start des Probemodus je Konto (`started_at`), die Länge steht in `sort_trial_days` der Quelle |
 | `GET /sorted` | aussortierte Mails der letzten 30 Tage |
 | `POST /sorted/{mail_id}/restore` | zurückholen |
 | `GET /rules` | die Regeln des Nutzers |
@@ -115,6 +116,6 @@ Alle Endpunkte liegen unter `/v1/mail-sort`, der Nutzer kommt immer aus dem veri
 
 ## Offen
 
-- Ansicht in der App (Fragen beantworten, Liste, Regeln, Einstellungen).
+- Ansicht in der App ist gebaut (docs/APP.md, Abschnitt "Aussortieren"), aber nicht auf einem Mac gebaut und nicht auf dem Gerät getestet.
 - Umlaute in Ordnernamen (modifiziertes UTF-7).
 - Test mit echten Postfächern (IONOS, Gmail).

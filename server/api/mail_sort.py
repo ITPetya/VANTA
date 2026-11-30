@@ -21,7 +21,7 @@ from server.api.auth import AuthenticatedDevice, require_device
 from server.api.uploads import get_upload_encryptor
 from server.config import Settings, get_settings
 from server.crypto import Encryptor
-from server.db.models import MailSortLog
+from server.db.models import MailSortLog, MailSortState
 from server.db.session import get_session, get_session_factory
 from server.ingest.user_sources import mail_accounts
 from server.processing import mail_sort
@@ -116,6 +116,20 @@ class RulesResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rules: list[RuleOut] = Field(max_length=mail_sort.MAX_RULES)
+
+
+class TrialOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    account_key: str = Field(max_length=40)
+    # When the sorting of the account was first seen switched on: start of the trial mode.
+    started_at: datetime
+
+
+class TrialsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    trials: list[TrialOut] = Field(max_length=50)
 
 
 class StatusResponse(BaseModel):
@@ -322,6 +336,24 @@ async def restore(
     )
     await session.rollback()  # read only: end the snapshot, the run committed on its own
     return MoveResponse(status="done" if status == "restored" else "pending")
+
+
+@router.get("/trials", response_model=TrialsResponse)
+async def read_trials(
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> TrialsResponse:
+    """Start of the trial mode per account (own user), so the app can show the days left.
+    The length comes from the setting ``sort_trial_days`` of the source."""
+    rows = await session.execute(
+        select(MailSortState.account_key, MailSortState.started_at)
+        .where(MailSortState.user_id == device.user_id)
+        .order_by(MailSortState.account_key)
+        .limit(50)
+    )
+    return TrialsResponse(
+        trials=[TrialOut(account_key=key, started_at=started) for key, started in rows.all()]
+    )
 
 
 @router.get("/rules", response_model=RulesResponse)

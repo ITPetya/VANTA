@@ -24,7 +24,7 @@ Ab iOS 26 legt die Toolbar jeden Knopf auf eine eigene Glas-Kapsel. Für die Sta
 |---|---|
 | Überblick | Newsfeed (Startseite), Briefing |
 | Gesundheit | Werte und Trends, Erkenntnisse, Labor |
-| Alltag | Termine und Stundenplan, Mails mit Handlung |
+| Alltag | Termine und Stundenplan, Mails mit Handlung, Aussortiert |
 | Wissen | Nachrichten, Interessen |
 | Verbindungen | Quellen |
 
@@ -40,6 +40,15 @@ Karten aus `GET /v1/feed` (`FeedManager`, `FeedView.swift`), vom Server ausgewä
 - Wischen nach links blendet die Karte aus (`dismissed`), Daumen hoch oder runter meldet `useful` bzw. `not_useful` (der Zustand kommt aus `feedback` des Servers und bleibt nach dem Neustart erhalten; eine eigene Bewertung, die der Server noch nicht zurückmeldet, hat Vorrang, bis er sie bestätigt; erneutes Tippen auf die gezeigte Bewertung tut nichts), sichtbar gewordene Karten melden `seen`.
 - Reaktionen werden lokal gepuffert (SwiftData, `FeedEventRecord`) und erst gelöscht, wenn der Server ihre IDs bestätigt hat (`POST /v1/feed/events`). Ältere Reaktionen gehen vor dem nächsten Abruf raus, eine ausgeblendete Karte kommt also nicht zurück.
 - Ziehen zum Aktualisieren, Ladezustand, freundliche leere Ansicht, Fehlerzustand mit Verweis auf die Status-Kapsel. Fällt eine Quelle des Servers aus (`unavailable`), steht ein Hinweis darüber, damit "nichts da" nicht mit "ausgefallen" verwechselt wird.
+
+## Aussortieren (Mail)
+
+Gegenstück zu docs/MAIL-SORTIEREN.md (Dateien `MailSortManager.swift`, `MailSortViews.swift`, `MailSortModels.swift`). Die App hält nichts davon lokal, der Server hat alles.
+
+- **Quellen > Mail-Konto:** Abschnitt "Aussortieren" mit dem Schalter "Werbung aussortieren" (Standard aus), einem kurzen Hinweis (nur Verschieben in den Ordner "VANTA/Aussortiert", nie Löschen) und dem Probemodus mit Restdauer ("noch 5 Tage", Start per `GET /v1/mail-sort/trials`, Länge aus `sort_trial_days`). **Einschalten fragt Face ID oder den Code**, Ausschalten nicht. Die übrigen Einstellungen des Kontos bleiben beim Schalten und beim Ändern des Kontos erhalten.
+- **Fragen:** im Briefing (Abschnitt "Aussortieren?") und als Karte oben im Newsfeed. Pro Mail Absender, Betreff, Kurzfassung und die Knöpfe "Aussortieren" und "Behalten", über das Menü (drei Punkte) "Absender immer aussortieren" und "Absender nie aussortieren". Die Fragen kommen live von `GET /v1/mail-sort/questions`; eine beantwortete verschwindet animiert, bei `pending` steht ein Hinweis, dass der nächste Lauf des Servers die Mail verschiebt. Antwortet ein anderes Gerät zuerst (409), wird die Liste neu geladen.
+- **Seite "Aussortiert"** (Menü, Alltag): oben die Zähler "Heute" und "Diese Woche" (aus der Liste berechnet, zurückgeholte Mails zählen nicht), darunter die letzten 30 Tage mit Absender, Betreff, Grund (automatisch mit Sicherheit oder auf Antwort) und Datum. "Zurück in den Posteingang" als Knopf oder durch Wischen nach links. Ist der Mailserver gerade nicht erreichbar, steht "Kommt beim nächsten Lauf zurück".
+- **Regeln ansehen** (unten auf der Seite "Aussortiert"): die gelernten Regeln, getrennt nach "Immer aussortieren" und "Nie aussortieren", Löschen durch Wischen.
 
 ## Gestaltung
 

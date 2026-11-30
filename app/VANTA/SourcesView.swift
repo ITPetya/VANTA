@@ -119,6 +119,7 @@ struct SourceRow: View {
 
 struct SourceDetailView: View {
     @ObservedObject var manager: SourcesManager
+    @StateObject private var sort = MailSortManager()
     let sourceKey: String
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -144,6 +145,9 @@ struct SourceDetailView: View {
                             Text(source.hasSecret ? "gesetzt" : "nicht gesetzt")
                                 .foregroundStyle(source.hasSecret ? Color.primary : Color.red)
                         }
+                    }
+                    if source.kind == SourceKindName.mail {
+                        MailSortSettingsSection(sources: manager, sort: sort, source: source)
                     }
                     Section {
                         Toggle("Aktiv", isOn: Binding(
@@ -304,7 +308,7 @@ struct MailFormView: View {
             "port": .number(993),
             "user": .string(user.trimmingCharacters(in: .whitespaces)),
             "folders": .array(folderList.map { .string($0) }),
-        ]
+        ].merging(SortSettings.kept(from: existing?.settings ?? [:])) { new, _ in new }
         let title = name.trimmingCharacters(in: .whitespaces).isEmpty ? user : name
         Task {
             let result: SaveOutcome
