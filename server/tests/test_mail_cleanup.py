@@ -82,7 +82,7 @@ class CleanupRig(SortRig):
     def use_settings(self, **changes: Any) -> None:
         self.settings = _settings(**changes)
 
-    def server(self) -> Any:
+    def server(self) -> FakeServer:
         server = self.servers.setdefault("test_a", mail_server())
         server.folders.setdefault("Sent", FakeFolder(uid_validity=3000))
         return server
