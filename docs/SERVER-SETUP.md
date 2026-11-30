@@ -275,11 +275,11 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 50 migra
 
 ### 13b. WHOOP anbinden (optional)
 
-Eigene Entwickler-App anlegen, Zugangsdaten eintragen und einmalig anmelden: siehe [WHOOP.md](WHOOP.md). Der Dienst `whoop` startet mit dem übrigen Stack und holt die Daten stündlich.
+Eigene Entwickler-App anlegen und die Zugangsdaten der App in `.env` eintragen: siehe [WHOOP.md](WHOOP.md). Die Anmeldung des Nutzers läuft über die App ([QUELLEN.md](QUELLEN.md)). Der Dienst `whoop` startet mit dem übrigen Stack und holt die Daten stündlich.
 
 ### 13c. Nachrichten (optional)
 
-Feed-Liste anlegen (`mkdir -p config && cp config.example/news.json config/news.json`), danach `docker compose ... up -d --build`. Der Dienst `news` holt die Feeds alle 30 Minuten. Details: [NEWS.md](NEWS.md).
+Die Feeds richtet jeder Nutzer in der App ein ([QUELLEN.md](QUELLEN.md)). Der Dienst `news` startet mit dem übrigen Stack und holt die Feeds alle 30 Minuten. Details: [NEWS.md](NEWS.md). Wer von der alten Dateikonfiguration kommt, übernimmt sie einmalig mit `python -m server.sources_cli import` (siehe QUELLEN.md).
 
 ### 13a. Zugang der App über Tailscale
 

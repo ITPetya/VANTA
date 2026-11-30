@@ -22,54 +22,45 @@ Alles Persönliche liegt verschlüsselt im Rohdatum (`raw_items`, Stufe 2, Schl�
 
 ## Konten einrichten
 
-```bash
-mkdir -p config secrets && cp config.example/mail.json config/mail.json
-```
-
-Eintrag pro Konto in `config/mail.json`:
+Jeder Nutzer richtet seine Postfächer **in der App** ein (Einrichtung und Endpunkte: docs/QUELLEN.md). Pro Postfach eine Quelle der Art `mail_imap`:
 
 | Feld | Bedeutung |
 |---|---|
-| `key` | stabiler Name, nur `a-z`, `0-9`, `_`, bis 40 Zeichen, eindeutig. Wird zum Überwachungsschlüssel `mail.<key>` |
-| `name` | Anzeigename für Meldungen |
-| `host`, `port` | IMAP-Server und Port (Standard 993) |
+| Schlüssel (`key`) | stabiler Name, nur `a-z`, `0-9`, `_`, bis 40 Zeichen, pro Nutzer eindeutig. Wird zum Überwachungsschlüssel `mail.<key>` |
+| Name | Anzeigename für Meldungen |
+| `host` | IMAP-Server, nur ein öffentlicher Hostname (keine IP-Adresse, keine lokale oder private Adresse, kein Port im Namen) |
+| `port` | nur `993` (IMAP über TLS), jeder andere Port wird abgelehnt |
 | `user` | Benutzername, meist die Mailadresse |
-| `password_file` | Pfad der Passwortdatei (im Container `/run/secrets/<datei>`), **nie das Passwort selbst** |
-| `folders` | Ordner, Standard `["INBOX"]`. Nur ASCII-Namen ohne Anführungszeichen und Backslash, z. B. `"[Gmail]/Alle Nachrichten"` ist als Name des Servers einzutragen (Umlaute in Ordnernamen werden noch nicht unterstützt) |
-| `enabled` | `false` schaltet das Konto ab |
+| `folders` | Ordner, Standard `["INBOX"]`, höchstens 20. Nur ASCII-Namen ohne Anführungszeichen und Backslash, z. B. `"[Gmail]/Alle Nachrichten"` ist als Name des Servers einzutragen (Umlaute in Ordnernamen werden noch nicht unterstützt) |
+| aktiv | `false` schaltet das Konto ab |
+| Passwort | Geheimnis, nur schreibbar: wird verschlüsselt gespeichert (Stufe 2) und nie wieder ausgegeben |
 
-Unbekannte Felder und ein Feld `password` werden abgelehnt. Die Datei `config/` ist in `.gitignore` und kommt nie ins Repository.
+Unbekannte Felder werden abgelehnt. Mit "Verbindung testen" prüft der Server die Anmeldung einmal (Zeitlimit, höchstens 5 Tests pro Minute). Der Server verbindet sich nur, wenn der Hostname auf öffentliche Adressen zeigt.
+
+Wer von der Dateikonfiguration (`config/mail.json`) kommt, übernimmt sie einmalig mit `python -m server.sources_cli import` (docs/QUELLEN.md). Danach werden diese Datei, die Passwortdateien und `VANTA_MAIL_CONFIG_PATH` nicht mehr gelesen.
 
 ### IONOS
 
 - Server `imap.ionos.de`, Port `993`, Benutzer ist die vollständige Mailadresse, Passwort ist das Postfach-Passwort.
-- Pro Postfach ein eigener Eintrag und eine eigene Passwortdatei (`ionos_a`, `ionos_b`).
+- Pro Postfach eine eigene Quelle mit eigenem Passwort (z. B. Schlüssel `ionos_a`, `ionos_b`).
 
 ### Gmail
 
 1. Im Google-Konto die Bestätigung in zwei Schritten (2FA) aktivieren.
 2. Unter "Sicherheit", "App-Passwörter" ein App-Passwort für VANTA erzeugen (16 Zeichen). Das normale Passwort funktioniert für IMAP nicht.
 3. In Gmail unter "Einstellungen", "Weiterleitung und POP/IMAP" den IMAP-Zugriff aktivieren.
-4. Server `imap.gmail.com`, Port `993`, Benutzer ist die Gmail-Adresse.
+4. Server `imap.gmail.com`, Port `993`, Benutzer ist die Gmail-Adresse. Das App-Passwort wird in der App als Passwort der Quelle eingetragen.
 
 Das App-Passwort kann jederzeit im Google-Konto widerrufen werden. Der Connector kann damit nur lesen, weil er keine Schreibbefehle sendet; Google selbst begrenzt das App-Passwort nicht auf "nur lesen", darum ist der Schutz im Code wichtig.
 
-## Passwortdateien anlegen
+## Passwörter
 
-Eine Datei pro Konto in `secrets/`, nur das Passwort, eine Zeile, **ohne Leerzeichen** (bei Gmail die 16 Zeichen ohne die Leerzeichen der Anzeige). Rechte wie bei den Schlüsseln: Die Datei muss dem Dienstkonto des Containers (uid 10001) gehören, sonst meldet der Dienst "Permission denied":
-
-```bash
-umask 077
-printf '%s' 'HIER-DAS-PASSWORT' > secrets/mail_ionos_a
-sudo chown 10001:10001 secrets/mail_ionos_a
-sudo chmod 400 secrets/mail_ionos_a
-```
-
-Der Ordner `secrets/` ist in `.gitignore`. Passwörter stehen nie in `.env`, nie im Log und nie in einer Fehlermeldung. Dienstkonten und Rechte wie in docs/VERSCHLUESSELUNG.md.
+Passwörter trägt der Nutzer in der App ein. Sie landen verschlüsselt (eigener Schlüsselzweck `source-secret`) in der Tabelle `source_secrets`, nie in `.env`, nie in einer Datei, nie im Log und nie in einer Fehlermeldung. Kein Endpunkt gibt ein Passwort zurück, auch nicht teilweise. Ersetzen geht jederzeit über "Passwort setzen". Dienstkonten und Schlüsselrechte des Servers: docs/VERSCHLUESSELUNG.md.
 
 ## Einstellungen (`.env`)
 
-- `VANTA_MAIL_CONFIG_PATH`: Pfad der Konten-Liste. Im Docker-Betrieb setzt `deploy/docker-compose.yml` ihn auf `/run/config/mail.json`.
+Hier stehen nur globale Werte (alle Nutzer):
+
 - `MAIL_FETCH_INTERVAL_SECONDS`: Abstand zwischen zwei Abrufen, 60 bis 3600, Standard 300 (5 Minuten).
 - `MAIL_INITIAL_DAYS`: Rückblick beim ersten Abruf eines Ordners, Standard 30 Tage.
 - `MAIL_MAX_BODY_CHARS`: Obergrenze des gespeicherten Textes, Standard 20000.
@@ -79,11 +70,11 @@ Der Dienst `mail` läuft mit dem übrigen Stack. Einzelner Abruf von Hand: `dock
 
 ## Ablauf und Eigenschaften
 
-1. Pro Konto eine Verbindung, nacheinander. Pro Ordner: öffnen (EXAMINE), UIDVALIDITY lesen, neue Mails suchen.
+1. Der Dienst durchläuft alle Nutzer mit aktiven Postfächern. Pro Konto eine Verbindung, nacheinander. Pro Ordner: öffnen (EXAMINE), UIDVALIDITY lesen, neue Mails suchen.
 2. **Erster Abruf** eines Ordners: Mails der letzten `MAIL_INITIAL_DAYS` Tage. Danach nur Mails mit höherer UID als beim letzten Lauf (Tabelle `mail_folder_state`). Wird der Ordner vom Server neu nummeriert (andere UIDVALIDITY), beginnt er wieder mit dem Rückblick; Doppelte entstehen dabei nicht.
 3. Jede Mail wird zuerst als verschlüsseltes Rohdatum gespeichert, mit einem Job in der Warteschlange. Der Job legt die Zeile in `mail_messages` an. Eine nicht lesbare Mail geht nicht verloren, sie wird als "nicht lesbar" mit ihrer Position gespeichert.
-4. **Idempotent:** Identität ist Konto plus Message-ID, ohne Message-ID Ordner, UIDVALIDITY und UID. Dieselbe Mail in zwei Ordnern (z. B. Gmail "Alle Nachrichten") wird einmal ausgewertet, ein wiederholter Lauf ändert nichts. Dieselbe Message-ID in zwei verschiedenen Konten sind zwei Mails.
-5. **Selbstüberwachung:** Jedes Konto meldet seinen letzten erfolgreichen Lauf unter `mail.<key>` (still nach 15 Minuten gilt als Fehler), die Gesamtquelle `mail` ist in Ordnung, solange mindestens ein Konto läuft. Ein Fehler in einem Konto oder Ordner (Anmeldung, Verbindung, unbekannter Ordner) wird mit verständlicher Meldung eingetragen und stoppt die anderen nicht.
+4. **Idempotent:** Identität ist Konto plus Message-ID, ohne Message-ID Ordner, UIDVALIDITY und UID. Dieselbe Mail in zwei Ordnern (z. B. Gmail "Alle Nachrichten") wird einmal ausgewertet, ein wiederholter Lauf ändert nichts. Dieselbe Message-ID in zwei verschiedenen Konten sind zwei Mails. Nutzer sind vollständig getrennt.
+5. **Selbstüberwachung:** Jedes Konto meldet pro Nutzer seinen letzten erfolgreichen Lauf unter `mail.<key>` (still nach 15 Minuten gilt als Fehler), die Gesamtquelle `mail` ist in Ordnung, solange mindestens ein Konto läuft. Ein Fehler in einem Konto, Ordner oder bei einem Nutzer (Anmeldung, Verbindung, unbekannter Ordner) wird mit verständlicher Meldung eingetragen und stoppt die anderen nicht.
 
 ### Typische Meldungen
 
@@ -91,7 +82,7 @@ Der Dienst `mail` läuft mit dem übrigen Stack. Einzelner Abruf von Hand: `dock
 |---|---|
 | Anmeldung bei Konto X fehlgeschlagen | Benutzer oder Passwort falsch. Bei Gmail: App-Passwort verwenden, IMAP aktivieren |
 | Verbindung zu host:port fehlgeschlagen | Server, Port oder Netz prüfen |
-| Passwortdatei für Konto X nicht lesbar oder leer | Datei und Rechte prüfen (Abschnitt Passwortdateien) |
+| Passwort für Konto X fehlt oder nicht lesbar | In der App das Passwort neu setzen |
 | Ordner Y in Konto X nicht lesbar | Name des Ordners prüfen (genau wie beim Server, auch Groß- und Kleinschreibung) |
 
 ## Offen

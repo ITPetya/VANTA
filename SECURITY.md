@@ -44,6 +44,18 @@ iPhone-App  ->  Cloudflare Tunnel  ->  Gateway-Container  ->  API-Container  -> 
 7. **Kein Weg ins Heimnetz.** Der VANTA-Server steht in einem eigenen Netzsegment (VLAN), oder die Host-Firewall sperrt alle Verbindungen ins Heimnetz. Erlaubt sind nur ausgehende Verbindungen zu den benötigten Diensten (LLM-API, Mail, Nachrichtenquellen, Cloudflare).
 8. **Alles Abgelehnte wird protokolliert** und erscheint im Status der App.
 
+### Datenquellen und Geheimnisse
+
+Nutzer richten ihre Quellen (Mail, Untis, Nachrichten, WHOOP) über signierte Endpunkte `/v1/sources` in der App ein (docs/QUELLEN.md). Dafür gelten zusätzlich:
+
+1. **Geheimnisse sind nur schreibbar.** Passwörter werden verschlüsselt gespeichert (Stufe 2, eigener Schlüsselzweck `source-secret` im HKDF). Kein Endpunkt gibt sie zurück, auch nicht teilweise, und sie stehen nie in Log, Fehlermeldung oder Prüfprotokoll. Das Claude-Token bleibt Sache des Betreibers im Terminal.
+2. **Der Server darf kein Sprungbrett ins Heimnetz sein.** Adressen, die Nutzer eintragen, werden streng geprüft: nur öffentliche Hostnamen (keine IP-Adressen, keine lokalen oder privaten Namen), Mail nur Port 993, Untis nur `*.webuntis.com`, Feeds nur `https`. Vor dem Verbinden wird der Name aufgelöst und abgelehnt, wenn er auf eine nicht öffentliche Adresse zeigt. Die Host-Firewall (Regel 7) bleibt die zweite Sperre.
+3. **Verbindungstests sind begrenzt:** Zeitlimit und Ratenbegrenzung pro Nutzer.
+4. **Nutzertrennung.** Der Nutzer ergibt sich aus dem signierten Gerät, jede Abfrage filtert danach. Nutzer A sieht und ändert keine Quelle von Nutzer B.
+5. **Prüfprotokoll.** Jede Änderung an Quellen und Geheimnissen wird mit Zeit, Gerät und Art festgehalten, nie mit Inhalt.
+6. **WHOOP-Weiterleitung `/whoop/callback`** ist die einzige öffentliche Route ohne Gerätesignatur (der Browser kann nicht signieren). Sie ist auf GET und die Parameter `code` und `state` beschränkt. Der `state` ist signiert, 10 Minuten gültig, einmal verwendbar und an den Nutzer gebunden. Die Seite zeigt nichts aus der Anfrage.
+7. **Keine Dateien und `.env`-Werte für Nutzerquellen.** Konfigurationsdateien und Passwortdateien für Mail, Untis und Nachrichten werden nicht mehr gelesen, ein einmaliger Import (`python -m server.sources_cli import`) übernimmt sie.
+
 ## Betrieb
 
 - Server: eigener Rechner nur für VANTA, Debian minimal, Docker Compose

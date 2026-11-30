@@ -5,7 +5,7 @@ Dieser Ordner enthält nur Vorlagen. Für den Betrieb wird er nach `config/` kop
 In `config/` gehören zum Beispiel:
 
 - Wichtig-Liste für Personen und Absender
-- Nachrichtenquellen und Themen
+- Themen
 - Schwellwerte für Gesundheitswarnungen
 - Zeitfenster, Push-Budget, Ruhezeiten
 - Registrierte Geräte
@@ -13,7 +13,7 @@ In `config/` gehören zum Beispiel:
 Vorhandene Vorlagen:
 
 - `sensors.json`: erwartete Frequenz pro Messart (docs/SENSOREN.md)
-- `news.json`: Feed-Liste des News-Connectors (docs/NEWS.md)
-- `mail.json`: Postfächer des Mail-Connectors, ohne Passwörter (docs/MAIL.md)
+
+Mail, Untis, Nachrichten und WHOOP stehen nicht mehr hier: Jeder Nutzer richtet sie in der App ein (docs/QUELLEN.md).
 
 Weitere Vorlagen folgen mit den jeweiligen Meilensteinen.

@@ -276,6 +276,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Lokale Benachrichtigungen: planbare Meldungen werden vorab terminiert (Test auf dem Gerät steht aus)
 - [x] Feedback-Erfassung für eigene Meldungen (zugestellt, geöffnet, weggewischt, Reaktionszeit; Test auf dem Gerät steht aus)
 - [x] WHOOP-Connector auf dem Server: OAuth, verschlüsselte Tokens, stündlicher Abruf, Rohdaten, Warteschlange, Messwerte (siehe docs/WHOOP.md; Test mit echter WHOOP-API steht aus)
+- [x] Quellen pro Nutzer in der Datenbank, Einrichtung über signierte Endpunkte `/v1/sources` und WHOOP-OAuth über die App; Connectoren laufen mehrnutzerfähig, Übernahme der alten Dateikonfiguration mit `server.sources_cli import` (Server, docs/QUELLEN.md, #86; Einrichtungsoberfläche in der App folgt im eigenen Issue, Test mit echten Konten steht aus)
 - [x] Einmaliger Import der Health-Historie als Tageswerte (Server und App; Test auf dem Gerät steht aus)
 - [x] Blutbild hochladen, lokal auslesen (PDF-Textebene, Tesseract) und in der App bestätigen, Laborwerte über die Jahre (Server und App, siehe docs/LABOR.md; Test auf dem Gerät und mit echtem Tesseract auf dem Server steht aus)
 - [x] Erste Trendlogik: persönlicher Normalwert und Abweichung für Schlaf und Stress (Server, siehe docs/TRENDS.md; Anzeige und Benachrichtigung in der App folgen im eigenen Issue)
@@ -287,7 +288,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ### M2: Nachrichten und Themenverfolgung
 
 - [x] KI-Anbindung über Claude Code mit dem Abo (Server, `server/processing/llm.py`, docs/KI.md)
-- [x] News-Connector (RSS, Start mit FAZ; weitere Quellen ohne Codeänderung über `config/news.json`, docs/NEWS.md)
+- [x] News-Connector (RSS, Start mit FAZ; weitere Feeds richtet der Nutzer in der App ein, docs/NEWS.md und docs/QUELLEN.md)
 - [ ] Nachrichtenleser in der App mit Messung der Lesedauer
 - [ ] Teilen-Erweiterung für Artikel aus anderen Apps
 - [ ] Embeddings und semantische Suche

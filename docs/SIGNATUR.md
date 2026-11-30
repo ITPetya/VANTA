@@ -76,6 +76,7 @@ Wiederholung einer Anfrage nach einem Verbindungsabbruch: neue Nonce und neuer Z
 
 - Der Pfad, den der Server sieht, muss dem signierten Pfad entsprechen. Das Gateway darf Pfad und Query-String nicht umschreiben.
 - Das Gateway reicht nur Pfade unter `/v1/` durch. `/internal/` bleibt unerreichbar.
+- **Einzige Ausnahme ohne Signatur:** `GET /whoop/callback` (Weiterleitung nach der WHOOP-Anmeldung, der Browser des Nutzers kann nicht signieren). Nur GET, nur die Parameter `code` und `state`. Geschützt durch einen signierten, 10 Minuten gültigen, einmal verwendbaren und an den Nutzer gebundenen `state` (docs/QUELLEN.md).
 
 ## Upload-Endpunkte
 
@@ -187,3 +188,58 @@ Der Endpunkt verlangt eine gültige Signatur. Die App liest alle Kalender des iP
 - Antwort: `{"accepted_ids": ["<snapshot_id>"]}`. Die App merkt sich den Stand erst nach dieser Bestätigung. Dieselbe `snapshot_id` erneut zu senden bleibt folgenlos und wird bestätigt.
 
 Ablauf auf dem Server: Momentaufnahme verschlüsselt als Rohdatum speichern (Stufe 2), Job in die Warteschlange, dann Vergleich mit dem gespeicherten Stand des Fensters: neu (`new`), anders (`changed`) oder im Fenster nicht mehr enthalten (`deleted`). Änderungen an Terminen, die in den nächsten 24 Stunden beginnen oder laufen, sind `urgent`. Jeder erfolgreiche Upload meldet die Quelle `calendar` an die Selbstüberwachung (erwartet: täglich).
+
+## Quellen
+
+Alle Endpunkte verlangen eine gültige Signatur und gelten nur für den Nutzer, dem das Gerät gehört. Hintergrund, Arten und Regeln für Adressen: docs/QUELLEN.md. **Geheimnisse sind nur schreibbar:** keine Antwort enthält je ein Passwort, auch nicht teilweise. Unbekannte Felder, falsche Typen, Werte außerhalb der Bereiche und nicht erlaubte Adressen (private oder lokale Adressen, IP-Adressen, falscher Port, `http`, fremde Untis-Domäne) führen zu `422`, und es wird nichts gespeichert. Fremde oder unbekannte Schlüssel ergeben `404`.
+
+`GET /v1/sources`
+
+```json
+{"sources": [{"kind": "mail_imap|untis|rss|whoop", "key": "<a-z, 0-9, _, max. 40 Zeichen>", "name": "<max. 100 Zeichen>", "active": true, "settings": {}, "status": "ok|error|pending|inactive|needs_secret|not_connected", "has_secret": false, "last_success_at": "<ISO 8601 oder null>", "last_error": "<max. 500 Zeichen oder null, ohne Geheimnisse>"}]}
+```
+
+`POST /v1/sources` (Antwort `201` mit der Quelle wie oben, `409` bei vorhandenem Schlüssel, bei einer Art, die nur einmal erlaubt ist, oder ab 50 Quellen)
+
+```json
+{"kind": "mail_imap|untis|rss|whoop", "key": "<a-z, 0-9, _, max. 40 Zeichen>", "name": "<1 bis 100 Zeichen>", "settings": {}, "active": true, "secret": "<optional, 1 bis 200 Zeichen, eine Zeile>"}
+```
+
+`settings` hängt von der Art ab (`extra="forbid"`):
+
+- `mail_imap`: `{"host": "<öffentlicher Hostname>", "port": 993, "user": "<max. 254 Zeichen>", "folders": ["INBOX"]}`
+- `untis`: `{"server": "<name>.webuntis.com", "school": "<max. 100 Zeichen>", "user": "<max. 100 Zeichen>"}`
+- `rss`: `{"feeds": [{"key": "<wie oben>", "name": "<1 bis 100 Zeichen>", "section": "<optional>", "url": "<https-Adresse, max. 2000 Zeichen>", "enabled": true, "paywall_markers": ["<1 bis 50 Zeichen>"]}]}` (höchstens 50 Feeds)
+- `whoop`: `{}`
+
+`secret` ist nur bei `mail_imap` und `untis` erlaubt.
+
+`PATCH /v1/sources/{key}`
+
+```json
+{"name": "<optional>", "settings": {}, "active": true}
+```
+
+Mindestens ein Feld. Antwort: die Quelle. Art und Schlüssel ändern sich nie.
+
+`PUT /v1/sources/{key}/secret`
+
+```json
+{"secret": "<1 bis 200 Zeichen, eine Zeile, ohne Steuerzeichen>"}
+```
+
+Antwort: `{"status": "ok"}` (ohne das Geheimnis).
+
+`DELETE /v1/sources/{key}?delete_data=false`
+
+`delete_data` ist optional und Standard `false`: gespeicherte Daten bleiben. Nur mit `true` werden auch die zugehörigen Rohdaten und abgeleiteten Zeilen gelöscht. Antwort: `{"status": "ok"}`.
+
+`POST /v1/sources/{key}/test` (kein Inhalt)
+
+Antwort: `{"ok": true, "message": "<max. 200 Zeichen, ohne Geheimnisse>"}`. Zeitlimit 20 Sekunden, höchstens 5 Tests pro Minute und Nutzer (danach `429`).
+
+`POST /v1/sources/oauth/whoop/start` (kein Inhalt)
+
+Antwort: `{"url": "<Anmelde-Adresse von WHOOP mit state>", "expires_in": 600}`. Die App öffnet die Adresse im Browser. Danach landet der Nutzer auf `/whoop/callback` (siehe Hinweise für das Gateway) und kehrt zur App zurück. Den Erfolg zeigt `GET /v1/sources` (Status von `ok` oder `pending` statt `not_connected`).
+
+Jede Änderung wird im Prüfprotokoll festgehalten (Zeit, Gerät, Art, ohne Inhalt).

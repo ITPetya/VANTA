@@ -33,4 +33,5 @@ Neue Zeile mit höherer Version an die Datei anhängen, z. B. `2:<neuer Schlüss
 
 - Jeder Wert enthält Schlüsselversion, Nonce und Ciphertext samt Prüfsumme.
 - Der Datenschlüssel wird pro Nutzer aus dem Hauptschlüssel abgeleitet (HKDF), Nutzer-ID und Stufe sind an den Ciphertext gebunden. Daten eines Nutzers lassen sich nicht als Daten eines anderen entschlüsseln.
+- Ein Verwendungszweck (`purpose`) bekommt einen eigenen abgeleiteten Schlüssel und ist an den Ciphertext gebunden: `source-secret` für Passwörter der Quellen (docs/QUELLEN.md), `oauth-state` für den `state` der WHOOP-Anmeldung. Ein Wert für einen Zweck lässt sich nicht als anderer Zweck entschlüsseln. Ohne Zweck bleibt die Ableitung unverändert, bestehende Daten bleiben lesbar.
 - Eigene Schlüsseldateien pro Nutzer (ROADMAP, Abschnitt 13) erfordern nur einen anderen `KeyProvider` in `server/crypto.py`.
