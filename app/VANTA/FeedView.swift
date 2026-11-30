@@ -1,0 +1,154 @@
+import SwiftUI
+
+/// Start page "Newsfeed": cards from `GET /v1/feed`, selected and sorted by the server.
+/// With `kind` set, only cards of that kind are shown (e.g. "mail").
+struct FeedView: View {
+    @ObservedObject var feed: FeedManager
+    var kind: String?
+    var title = "Newsfeed"
+    /// Opens the detail of a card that is not an article (briefing, insight, ...).
+    let onOpenTarget: (FeedCard) -> Void
+    @Environment(\.openURL) private var openURL
+
+    private var cards: [FeedCard] {
+        guard let kind else { return feed.cards }
+        return feed.cards.filter { $0.kind == kind }
+    }
+
+    var body: some View {
+        List {
+            if !feed.unavailable.isEmpty {
+                Text("Nicht verfügbar: \(feed.unavailable.map(kindName).joined(separator: ", ")). Das heißt nicht, dass es nichts Neues gibt.")
+                    .font(.footnote).foregroundStyle(.orange)
+                    .listRowSeparator(.hidden)
+            }
+            if cards.isEmpty {
+                placeholder
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(cards) { card in
+                FeedCardView(
+                    card: card,
+                    rating: feed.ratings[card.id],
+                    onTap: { open(card) },
+                    onRate: { feed.rate(card, $0) })
+                    .onAppear { feed.markSeen(card) }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Ausblenden", systemImage: "eye.slash") { feed.dismiss(card) }
+                            .tint(.gray)
+                    }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(title)
+        .refreshable { await feed.refresh() }
+    }
+
+    @ViewBuilder
+    private var placeholder: some View {
+        if !feed.isRegistered {
+            message("Noch nicht verbunden", "Trage unter Einstellungen die Serveradresse ein und registriere das Gerät.", "link")
+        } else if !feed.hasLoaded || feed.isLoading {
+            HStack {
+                Spacer()
+                ProgressView("Lade ...")
+                Spacer()
+            }
+            .padding(.vertical, 40)
+        } else if feed.lastError != nil {
+            message("Der Feed konnte nicht geladen werden", "Die Status-Kapsel oben rechts zeigt, was gestört ist. Zum Wiederholen nach unten ziehen.", "exclamationmark.triangle")
+        } else {
+            message("Alles ruhig", "Im Moment gibt es nichts Neues für dich. Ziehe nach unten, um zu aktualisieren.", "checkmark.circle")
+        }
+    }
+
+    private func message(_ title: String, _ text: String, _ symbol: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.largeTitle).foregroundStyle(.secondary)
+            Text(title).font(.headline)
+            Text(text).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func open(_ card: FeedCard) {
+        feed.markOpened(card)
+        if card.target.type == "article" {
+            if let url = card.url { openURL(url) }
+        } else {
+            onOpenTarget(card)
+        }
+    }
+
+    private func kindName(_ kind: String) -> String {
+        FeedCard(
+            id: "", kind: kind, title: "", text: "", at: Date(), priority: 1, reason: "",
+            target: FeedTarget(type: "", id: "", link: nil), read: true
+        ).kindTitle
+    }
+}
+
+struct FeedCardView: View {
+    let card: FeedCard
+    let rating: FeedEventKind?
+    let onTap: () -> Void
+    let onRate: (FeedEventKind) -> Void
+    @State private var showReason = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button(action: onTap) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: card.symbol)
+                        Text(card.kindTitle)
+                        Spacer()
+                        Text(card.at, style: .relative)
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    Text(card.title)
+                        .font(.headline)
+                        .foregroundStyle(card.read ? .secondary : .primary)
+                        .multilineTextAlignment(.leading)
+                    if !card.text.isEmpty {
+                        Text(card.text)
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .lineLimit(4)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(card.target.type == "article" ? "Öffnet den Artikel" : "Öffnet die Details")
+            HStack {
+                Button(showReason ? "Weniger" : "Warum sehe ich das?") {
+                    withAnimation { showReason.toggle() }
+                }
+                .font(.caption)
+                Spacer()
+                Button { onRate(.useful) } label: {
+                    Image(systemName: rating == .useful ? "hand.thumbsup.fill" : "hand.thumbsup")
+                }
+                .accessibilityLabel("Nützlich")
+                Button { onRate(.notUseful) } label: {
+                    Image(systemName: rating == .notUseful ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                }
+                .accessibilityLabel("Nicht nützlich")
+            }
+            .buttonStyle(.borderless)
+            if showReason {
+                Text(card.reason).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+    }
+}
