@@ -1,0 +1,69 @@
+"""Server commands for the mail connector (see docs/MAIL.md).
+
+python -m server.ingest.mail_cli sync   one retrieval run of all accounts, then process the mails
+python -m server.ingest.mail_cli run    scheduled retrieval (loop, interval from .env)
+"""
+
+import argparse
+import asyncio
+import logging
+
+from server.config import Settings, get_settings
+from server.crypto import get_encryptor
+from server.db.session import get_session_factory
+from server.ingest import mail
+from server.processing.handlers import process_pending
+
+logger = logging.getLogger("vanta.mail")
+
+
+async def sync_once(settings: Settings) -> mail.SyncResult:
+    accounts = mail.load_accounts(settings.vanta_mail_config_path)
+    factory = get_session_factory()
+    encryptor = get_encryptor()
+    result = await mail.sync(
+        factory, encryptor, settings, accounts, user_id=settings.vanta_user_id
+    )
+    await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
+    return result
+
+
+def _summary(result: mail.SyncResult) -> str:
+    new = sum(account.new for account in result.accounts)
+    return f"{len(result.accounts)} Konten, {new} neue Mails, {len(result.failed)} fehlgeschlagen"
+
+
+async def run_forever(settings: Settings) -> None:
+    while True:
+        try:
+            logger.info("Mail: %s", _summary(await sync_once(settings)))
+        except Exception as exc:  # noqa: BLE001 - failure is reported per account, next run retries
+            logger.error(
+                "Mail run failed: %s",
+                str(exc) if isinstance(exc, mail.MailError) else type(exc).__name__,
+            )
+        await asyncio.sleep(settings.mail_fetch_interval_seconds)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="python -m server.ingest.mail_cli")
+    parser.add_argument("command", choices=["sync", "run"])
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    settings = get_settings()
+    try:
+        if args.command == "sync":
+            result = asyncio.run(sync_once(settings))
+            print(_summary(result))
+            for account in result.failed:
+                print(f"Fehler in {account.key}: {account.error}")
+            return 1 if result.failed else 0
+        asyncio.run(run_forever(settings))
+    except mail.MailError as exc:
+        print(f"Fehler: {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

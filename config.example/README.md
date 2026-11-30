@@ -14,5 +14,6 @@ Vorhandene Vorlagen:
 
 - `sensors.json`: erwartete Frequenz pro Messart (docs/SENSOREN.md)
 - `news.json`: Feed-Liste des News-Connectors (docs/NEWS.md)
+- `mail.json`: Postfächer des Mail-Connectors, ohne Passwörter (docs/MAIL.md)
 
 Weitere Vorlagen folgen mit den jeweiligen Meilensteinen.
