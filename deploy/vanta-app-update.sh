@@ -31,4 +31,7 @@ fi
 
 echo "Signiere und installiere $(basename "$IPA") ..."
 xtool install "$IPA"
+# Same stamp as the Wi-Fi refresh (vanta-app-refresh.sh), so it does not repeat this too early.
+STATE_DIR="${VANTA_REFRESH_STATE_DIR:-$HOME/.local/state/vanta}"
+mkdir -p "$STATE_DIR" && date -Iseconds > "$STATE_DIR/app_refreshed_at"
 echo "Fertig. VANTA ist installiert und 7 Tage gültig."

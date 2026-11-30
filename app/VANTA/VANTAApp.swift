@@ -66,6 +66,7 @@ struct VANTAApp: App {
                     await health.refreshDisplay()
                     await uploader.sync()
                     await notifications.reschedule()
+                    await AppSignature.scheduleReminder()
                     await insights.refresh()
                     await briefing.refresh()
                     await feed.refresh()

@@ -1,0 +1,11 @@
+# Instance name = Linux user that ran "xtool auth", e.g. vanta-app-refresh@jonas.service
+[Unit]
+Description=VANTA-App über WLAN neu signieren (%i)
+After=netmuxd.service network-online.target
+Wants=netmuxd.service
+
+[Service]
+Type=oneshot
+User=%i
+ExecStart=/srv/vanta/deploy/vanta-app-refresh.sh
+TimeoutStartSec=1200

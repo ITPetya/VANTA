@@ -11,6 +11,18 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+                Section("App-Signatur") {
+                    if let expiry = AppSignature.expiresAt {
+                        LabeledContent("Gültig bis") {
+                            Text(expiry.formatted(date: .abbreviated, time: .shortened))
+                                .foregroundStyle(expiry.timeIntervalSinceNow < 2 * 86400 ? .orange : .secondary)
+                        }
+                        Text("Der Server erneuert die Signatur automatisch über das Heim-WLAN. Einen Tag vor Ablauf kommt eine Erinnerung.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Text("Kein Ablaufdatum gefunden.").foregroundStyle(.secondary)
+                    }
+                }
                 Section("Server") {
                     TextField("https://", text: $serverURL)
                         .keyboardType(.URL)
