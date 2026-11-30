@@ -54,6 +54,7 @@ from server.monitoring.reporting import report_failure, report_success
 from server.processing.calendar import changes_since as calendar_changes
 from server.processing.calendar import events_for_period
 from server.processing.classify import Analysis
+from server.processing.mail_sort import OpenQuestion, moved_count_since, open_questions
 from server.processing.interests import (
     Profile,
     is_sent_folder,
@@ -99,11 +100,12 @@ CHANGE_LOOKBACK = timedelta(hours=24)
 MODEL_TEXT_CHARS = 150
 
 Flag = Literal["normal", "changed", "canceled", "urgent"]
-SectionKey = Literal["today", "mails", "news", "health"]
+SectionKey = Literal["today", "mails", "sort", "news", "health"]
 
 TITLES: dict[str, str] = {
     "today": "Heute",
     "mails": "Wichtige Mails",
+    "sort": "Aussortieren?",
     "news": "Nachrichten",
     "health": "Gesundheit",
 }
@@ -156,7 +158,7 @@ class StoredContent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     overview: str | None = Field(default=None, max_length=MAX_OVERVIEW_LENGTH)
-    sections: list[BriefingSection] = Field(default_factory=list, max_length=3)
+    sections: list[BriefingSection] = Field(default_factory=list, max_length=4)
 
 
 class OverviewAnswer(BaseModel):
@@ -354,6 +356,30 @@ def mail_part(
     elif rest > 1:
         summary = f"Außerdem {rest} weitere neue Mails ohne Handlung"
     return _section("mails", items, summary)
+
+
+def sort_part(
+    questions: Sequence[OpenQuestion], *, moved_today: int, count: int
+) -> BriefingSection | None:
+    """Mails the model is unsure about (the user answers them in the app) and how many mails
+    were sorted out today. The id is the mail id, so the app can answer with it."""
+    items = []
+    for question in list(questions)[:count]:
+        detail = ": ".join(part for part in (_sender_name(question.sender), question.summary) if part)
+        detail = f"{detail} (Sicherheit {question.confidence} Prozent)" if detail else (
+            f"Sicherheit {question.confidence} Prozent"
+        )
+        items.append(
+            BriefingItem(
+                id=f"mail:{question.mail_id}",
+                text=_cut(question.subject or "(ohne Betreff)", 300),
+                detail=_cut(detail, 300),
+            )
+        )
+    summary = None
+    if moved_today:
+        summary = f"Heute aussortiert: {moved_today}. Die Liste steht in der App."
+    return _section("sort", items, summary)
 
 
 @dataclass(frozen=True)
@@ -642,6 +668,19 @@ async def gather(
         )
     try:
         async with factory() as session:
+            questions = await open_questions(
+                session, encryptor, user_id=user_id, limit=settings.mail_sort_max_questions
+            )
+            start = datetime.combine(day, time.min, tzinfo=tz)
+            moved = await moved_count_since(session, user_id=user_id, since=start)
+        parts.append(
+            sort_part(questions, moved_today=moved, count=settings.mail_sort_max_questions)
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("briefing: sorting not readable: %s", type(exc).__name__)
+        result.failed.append("sort")
+    try:
+        async with factory() as session:
             profile = await load_profile(session, encryptor, user_id=user_id)
             candidates = await _news_candidates(
                 session,
@@ -654,7 +693,7 @@ async def gather(
     except Exception as exc:  # noqa: BLE001
         logger.error("briefing: news not readable: %s", type(exc).__name__)
         result.failed.append("news")
-    order = {"today": 0, "mails": 1, "news": 2}
+    order = {"today": 0, "mails": 1, "sort": 2, "news": 3}
     result.sections = sorted((p for p in parts if p is not None), key=lambda p: order[p.key])
     try:
         async with factory() as session:
@@ -686,6 +725,8 @@ def overview_input(sections: Sequence[BriefingSection], tz: ZoneInfo) -> str:
         raise ValueError("the health part never goes to the model")
     body = []
     for section in sections:
+        if section.key == "sort":
+            continue  # questions about advertising say nothing about the day
         entries = []
         for item in section.items:
             entry: dict[str, str] = {"text": _cut(item.text, MODEL_TEXT_CHARS)}

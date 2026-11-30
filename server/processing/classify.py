@@ -76,6 +76,11 @@ _AUTOMATIC_SENDER = re.compile(
     re.I,
 )
 
+def is_automatic_sender(sender: str | None) -> bool:
+    """Sender part marks automatic mail (noreply, newsletter, mailer-daemon)."""
+    return sender is not None and _AUTOMATIC_SENDER.search(sender) is not None
+
+
 TASK_FULL_MAIL = (
     "Analyse each item (a mail). Return one result per item with the same id. "
     "summary: one or two sentences in German. "
@@ -173,7 +178,7 @@ def prefilter_mail(record: MailRecord) -> Analysis | None:
     """
     if record.unreadable:
         return Analysis(urgency="next_window", action_required=None)
-    automatic = record.sender is not None and _AUTOMATIC_SENDER.search(record.sender) is not None
+    automatic = is_automatic_sender(record.sender)
     if not (record.bulk or automatic):
         return None
     return Analysis(

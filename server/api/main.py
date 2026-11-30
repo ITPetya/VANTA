@@ -25,6 +25,7 @@ from server.api.health import router as health_router
 from server.api.insights import router as insights_router
 from server.api.interests import router as interests_router
 from server.api.lab import router as lab_router
+from server.api.mail_sort import router as mail_sort_router
 from server.api.news import router as news_router
 from server.api.public import router as public_router
 from server.api.sources import router as sources_router
@@ -41,6 +42,7 @@ PUBLIC_ROUTERS: tuple[APIRouter, ...] = (
     lab_router,
     insights_router,
     interests_router,
+    mail_sort_router,
     briefings_router,
     feed_router,
     news_router,

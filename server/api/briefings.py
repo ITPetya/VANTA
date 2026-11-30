@@ -37,7 +37,7 @@ class BriefingOut(BaseModel):
     generated_at: datetime
     updated_at: datetime | None
     overview: str | None = Field(max_length=MAX_OVERVIEW_LENGTH)
-    sections: list[BriefingSection] = Field(max_length=4)
+    sections: list[BriefingSection] = Field(max_length=5)
 
 
 class LatestResponse(BaseModel):

@@ -183,6 +183,19 @@ class Settings(BaseSettings):
     # Timeout of the IMAP connection in seconds.
     mail_timeout_seconds: int = Field(default=30, ge=5, le=300)
 
+    # Sorting out advertising (see docs/MAIL-SORTIEREN.md). Per account switch, folder, trial
+    # mode and daily limit are set in the app; these values hold for all accounts.
+    # A mail younger than this is left alone (time for the classification).
+    mail_sort_min_age_minutes: int = Field(default=10, ge=1, le=1440)
+    # Confidence (0 to 100) from which a mail is moved automatically ...
+    mail_sort_auto_threshold: int = Field(default=90, ge=50, le=100)
+    # ... and from which it becomes a question in the briefing (below: nothing happens).
+    mail_sort_ask_threshold: int = Field(default=60, ge=1, le=99)
+    # Questions in one briefing at most.
+    mail_sort_max_questions: int = Field(default=10, ge=1, le=20)
+    # Only mails of the inbox from the last days are looked at.
+    mail_sort_candidate_days: int = Field(default=14, ge=1, le=90)
+
     # Optional override of the dump command (e.g. "docker compose ... exec -T db pg_dump ...").
     vanta_backup_dump_command: str = ""
     # Uptime Kuma push URLs (secret tokens inside). Empty means no push for that source.
@@ -194,6 +207,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_trend_window(self) -> "Settings":
+        if self.mail_sort_ask_threshold >= self.mail_sort_auto_threshold:
+            raise ValueError("MAIL_SORT_ASK_THRESHOLD must be below MAIL_SORT_AUTO_THRESHOLD")
         if self.trend_min_days > self.trend_window_days:
             raise ValueError("TREND_MIN_DAYS must not exceed TREND_WINDOW_DAYS")
         if self.untis_school_start_hour >= self.untis_school_end_hour:
