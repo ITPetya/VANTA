@@ -309,8 +309,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Prioritätsklassen und Dringlichkeitsprüfung
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
 - [ ] Prompt Caching für Profil und Systemanweisungen
-- [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten
-- [ ] Aktualitätscheck vor der Zustellung
+- [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing offen)
+- [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
 
 **Fertig, wenn:** Drei Briefings pro Tag zuverlässig ankommen und dringende Mails sofort gemeldet werden.
 

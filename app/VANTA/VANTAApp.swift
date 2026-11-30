@@ -10,6 +10,7 @@ struct VANTAApp: App {
     @StateObject private var insights: InsightsManager
     @StateObject private var news: NewsManager
     @StateObject private var calendar: CalendarManager
+    @StateObject private var briefing: BriefingManager
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -31,13 +32,16 @@ struct VANTAApp: App {
         notificationManager.onNewFeedback = { [weak upload] in await upload?.sync() }
         _notifications = StateObject(wrappedValue: notificationManager)
         let insightsManager = InsightsManager(notifications: notificationManager)
+        let briefingManager = BriefingManager(notifications: notificationManager)
+        _briefing = StateObject(wrappedValue: briefingManager)
         _insights = StateObject(wrappedValue: insightsManager)
         _news = StateObject(wrappedValue: NewsManager(container: container))
         // BGTaskScheduler handlers must be registered before launch finishes.
         let calendarManager = CalendarManager()
         _calendar = StateObject(wrappedValue: calendarManager)
         InsightsManager.registerBackgroundTask(
-            manager: insightsManager, uploader: upload, calendar: calendarManager)
+            manager: insightsManager, uploader: upload, calendar: calendarManager,
+            briefing: briefingManager)
         // Observers must be registered at every launch, also background launches,
         // but only once HealthKit access was decided. Otherwise every query fails
         // with "Authorization not determined".
@@ -49,7 +53,7 @@ struct VANTAApp: App {
 
     var body: some Scene {
         WindowGroup {
-            StatusView(health: health, notifications: notifications, uploader: uploader, insights: insights, news: news, calendar: calendar)
+            StatusView(health: health, notifications: notifications, uploader: uploader, insights: insights, news: news, calendar: calendar, briefing: briefing)
                 .task {
                     await health.refreshAuthorizationState()
                     await notifications.refreshAuthorization()
@@ -58,6 +62,7 @@ struct VANTAApp: App {
                     await uploader.sync()
                     await notifications.reschedule()
                     await insights.refresh()
+                    await briefing.refresh()
                     await news.flushEvents()
                     await calendar.sync()
                 }
@@ -72,6 +77,7 @@ struct VANTAApp: App {
                         await health.refreshDisplay()
                         await uploader.sync()
                         await insights.refresh()
+                        await briefing.refresh()
                         await news.flushEvents()
                         await calendar.sync()
                     }

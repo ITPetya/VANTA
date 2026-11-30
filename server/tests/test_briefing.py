@@ -20,7 +20,7 @@ from sqlalchemy import select
 from server.api.uploads import get_upload_encryptor
 from server.config import Settings
 from server.db.models import Briefing, Insight
-from server.processing import briefing
+from server.processing import briefing, interests
 from server.processing.briefing import (
     BriefingItem,
     BriefingSection,
@@ -315,6 +315,18 @@ class Day:
         )
         return article_id
 
+    def pin(self, topic: str) -> None:
+        """The profile knows the topic (the nightly run is not needed for this)."""
+
+        async def go() -> None:
+            async with self.rig.factory() as session:
+                await interests.set_choice(
+                    session, self.rig.encryptor, user_id=1, topic=topic, state="pinned"
+                )
+                await session.commit()
+
+        asyncio.run(go())
+
     def insight(self, text: str, severity: int = 2) -> None:
         async def go() -> None:
             async with self.rig.factory() as session:
@@ -382,6 +394,7 @@ def _keys(view: briefing.BriefingView | None) -> list[str]:
 def test_a_briefing_with_all_parts_and_the_overview(day: Day) -> None:
     day.mail(action_required=True)
     day.article(["klima"])
+    day.pin("klima")
     day.insight("Ruhepuls seit drei Tagen erhöht.")
     result = day.compose()
     assert result.status == "created" and result.overview == "used"
@@ -439,6 +452,7 @@ def test_without_the_model_the_briefing_is_a_list(day: Day) -> None:
 @db
 def test_missing_sources_drop_their_parts(day: Day) -> None:
     day.article(["klima"])
+    day.pin("klima")
     model = SummaryModel()
     day.compose(model)
     assert _keys(day.latest()) == ["news"]

@@ -7,13 +7,17 @@ struct StatusView: View {
     @ObservedObject var insights: InsightsManager
     @ObservedObject var news: NewsManager
     @ObservedObject var calendar: CalendarManager
+    @ObservedObject var briefing: BriefingManager
     @AppStorage(SettingsKey.serverURL) private var serverURL = ""
     @State private var showSettings = false
+    /// The briefing is the start page in the morning (once per day).
+    @State private var showBriefing = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink("Briefing") { BriefingView(manager: briefing) }
                     NavigationLink {
                         InsightsView(insights: insights)
                     } label: {
@@ -127,7 +131,16 @@ struct StatusView: View {
                 }
             }
             .sheet(isPresented: $showSettings) { SettingsView(notifications: notifications, uploader: uploader) }
+            .navigationDestination(isPresented: $showBriefing) { BriefingView(manager: briefing) }
+            .onAppear { openBriefingIfMorning() }
+            .onChange(of: briefing.briefing) { _, _ in openBriefingIfMorning() }
         }
+    }
+
+    private func openBriefingIfMorning() {
+        guard !showBriefing, briefing.shouldOpenAtStart() else { return }
+        briefing.markShownAtStart()
+        showBriefing = true
     }
 }
 

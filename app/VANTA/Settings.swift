@@ -22,6 +22,10 @@ enum SettingsKey {
     static let calendarDaysBack = "calendarDaysBack"
     static let calendarDaysAhead = "calendarDaysAhead"
     static let lastCalendarUpload = "lastCalendarUpload"
+    /// Ratings of briefing items (item ID to "useful"/"not_useful") and the day the briefing
+    /// was last opened as start page.
+    static let briefingRatings = "briefingRatings"
+    static let lastBriefingShownDay = "lastBriefingShownDay"
 }
 
 /// Start values (see ROADMAP: 07:00, 12:30, 21:00). Quiet hours are a
