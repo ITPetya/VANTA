@@ -105,3 +105,21 @@ Das Interessenprofil lernt aus den `news:`- und `mail:`-Bewertungen (docs/INTERE
 - Test mit dem echten Modell und App auf dem Gerät stehen aus.
 - Eine Wichtig-Liste für Absender und die Fortsetzungen zu Themen fehlen (siehe oben).
 - Ein Termin, der heute abgesagt wurde, erscheint nicht mehr (abgesagte Termine werden nicht angezeigt).
+
+## Newsfeed
+
+Die Startseite der App ("Newsfeed") wird auf dem Server ausgewählt und sortiert, die App stellt nur dar. Code: `server/processing/feed.py`, Schnittstelle: `server/api/feed.py` (`GET /v1/feed`, `POST /v1/feed/events`, Format in docs/SIGNATUR.md). Der Feed wird bei jedem Abruf aus den vorhandenen Quellen zusammengestellt, es gibt keine eigene Tabelle und keinen KI-Aufruf.
+
+| Karte | Inhalt | Obergrenze je Seite |
+|---|---|---|
+| Briefing | das neueste Briefing, oberste Karte, solange es von heute ist (ohne Gesundheitsteil im Text) | 1 |
+| Erkenntnisse | Trends und Sensor-Meldungen, Text fertig aus der Trendlogik, ohne KI | 10 |
+| Heute | Stundenplan-Änderungen und Ausfälle, kurzfristig geänderte Termine | 15 |
+| Mails | Mails mit Handlung oder Dringlichkeit, nur Absender und Kurzfassung, keine Werbung | 10 |
+| Relevantes aus der Welt | Artikel mit hoher Übereinstimmung zum Interessenprofil, die keine Benachrichtigung wert waren (nicht "dringend") | 5 |
+
+- **Reihenfolge:** ungelesen vor gelesen, Briefing zuerst, dann Dringlichkeit, Relevanz, Zeit. Gesehene und geöffnete Karten rutschen nach unten, weggewischte verschwinden.
+- **Fehlende Quellen:** fällt eine Quelle aus, fehlen nur ihre Karten, und `unavailable` nennt die Art.
+- **Warum sehe ich das?:** jede Karte hat eine Begründung (`reason`).
+- **Ereignisse:** gesehen, geöffnet, weggewischt, nützlich, nicht nützlich laufen über die vorhandene Feedback-Verarbeitung. `useful` und `not_useful` zu Artikeln und Mails fließen ins Interessenprofil (docs/INTERESSEN.md).
+- **Gesundheitsdaten:** Erkenntnisse sind Stufe 3 und gehen nur an das geprüfte Gerät, nie an die KI.

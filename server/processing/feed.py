@@ -332,9 +332,7 @@ def mail_card(mail: MailInfo, profile: Profile, *, today: date) -> FeedCard | No
     )
 
 
-def news_card(
-    article: NewsArticle, analysis: Analysis | None, profile: Profile
-) -> FeedCard | None:
+def news_card(article: NewsArticle, analysis: Analysis | None, profile: Profile) -> FeedCard | None:
     """Card for an article with a high match to the profile that is not worth a notification."""
     if analysis is None or analysis.urgency == "now":
         return None
@@ -414,7 +412,9 @@ async def _insight_cards(
         .order_by(Insight.severity.desc(), Insight.created_at.desc(), Insight.id)
         .limit(MAX_CANDIDATES)
     )
-    return [insight_card(row, _cut(read_text(encryptor, user_id, row.content), 600)) for row in rows]
+    return [
+        insight_card(row, _cut(read_text(encryptor, user_id, row.content), 600)) for row in rows
+    ]
 
 
 async def _today_cards(
@@ -485,17 +485,17 @@ async def _today_cards(
             session, encryptor, user_id=user_id, start=start, end=end, include_canceled=False
         )
         for event in events:
-            change = event_changes.get(event.id)
-            if change is None or event.start < now - timedelta(days=1):
+            moved = event_changes.get(event.id)
+            if moved is None or event.start < now - timedelta(days=1):
                 continue
-            verb = "Neuer Termin" if change.kind == "new" else "Termin geändert"
+            verb = "Neuer Termin" if moved.kind == "new" else "Termin geändert"
             cards.append(
                 _card(
                     "today",
                     f"event:{event.id}",
                     title=verb,
                     text=f"{event.title or '(ohne Titel)'}, {_when(event.start, tz)}",
-                    at=change.detected_at,
+                    at=moved.detected_at,
                     priority=3,
                     reason="Kurzfristig geänderter Termin",
                     target_type="event",

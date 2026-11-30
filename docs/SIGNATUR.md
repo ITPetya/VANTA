@@ -172,6 +172,35 @@ Beide Endpunkte verlangen eine gültige Signatur. Die Artikel sind Stufe 1 (nur 
 
 Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, falsche Typen oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos und werden bestätigt. Ein Ereignis für einen Artikel, den der Server nicht (mehr) kennt, wird trotzdem gespeichert.
 
+## Newsfeed
+
+Beide Endpunkte verlangen eine gültige Signatur. Der Server wählt aus und sortiert, die App stellt nur dar. Die Karten sind Stufe 2 und 3 (Erkenntnisse), der Server entschlüsselt sie nur für das geprüfte Gerät. Es gibt keinen KI-Aufruf. Hintergrund: docs/BRIEFING.md.
+
+`GET /v1/feed?cursor=<ISO 8601>`
+
+`cursor` ist optional und kommt aus `next_cursor` der vorigen Antwort (Zeitzone nötig, nicht in der Zukunft, höchstens 30 Tage zurück), sonst `422`. Unbekannte Parameter werden ignoriert.
+
+```json
+{"cards": [{"id": "<Art>:<UUID>", "kind": "briefing|insight|today|mail|news", "title": "<max. 200 Zeichen>", "text": "<max. 600 Zeichen>", "at": "<ISO 8601>", "priority": 1, "reason": "<Warum sehe ich das?, max. 200 Zeichen>", "target": {"type": "briefing|insight|lesson|event|mail|article", "id": "<UUID>", "link": "<https- oder http-Adresse oder null>"}, "read": false}], "next_cursor": "<ISO 8601 oder null>", "unavailable": ["mail"]}
+```
+
+- `id` ist `news:`, `mail:`, `insight:`, `lesson:`, `event:` oder `briefing:` plus UUID, dieselbe Kennung wie im Briefing und im Feedback.
+- `priority` ist 1 (Hinweis), 2 (wichtig) oder 3 (dringend). `link` gibt es nur bei Artikeln, alle anderen Ziele löst die App selbst auf.
+- Reihenfolge: ungelesene vor gelesenen, das Briefing zuerst, dann Dringlichkeit, Relevanz (Interessenprofil), Zeit. Weggewischte Karten fehlen.
+- Eine Seite deckt zwei Tage ab. `next_cursor` ist der Beginn dieses Fensters und der `cursor` der nächsten, älteren Seite; `null`, wenn 30 Tage erreicht sind.
+- `unavailable` nennt die Arten, deren Quelle gerade nicht gelesen werden konnte (ihre Karten fehlen, das ist etwas anderes als "nichts zu melden").
+- Mails zeigen nur Absender (`title`) und Kurzfassung (`text`), nie den Betreff.
+
+`POST /v1/feed/events`
+
+```json
+{"entries": [{"id": "<UUID, von der App vergeben>", "card_id": "<Art>:<UUID>", "event": "seen|opened|dismissed|useful|not_useful", "event_date": "<ISO 8601 mit Zeitzone>"}]}
+```
+
+Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, ein `card_id` ohne bekannte Art und UUID oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos.
+
+`seen` wird als Feedback `delivered` gespeichert, die anderen Ereignisse unter ihrem Namen. Bei `news:`-Karten entsteht zusätzlich ein Nachrichten-Ereignis (`shown`, `opened`, `dismissed`), damit das Interessenprofil lernt und ein weggewischter Artikel auch in der Nachrichtenliste fehlt.
+
 ## Kalender
 
 Der Endpunkt verlangt eine gültige Signatur. Die App liest alle Kalender des iPhones über EventKit (nur lesend) und sendet eine Momentaufnahme ihres Zeitfensters (Start: 7 Tage zurück bis 60 Tage voraus, in der App einstellbar). Der Server erkennt neue, geänderte und gelöschte Termine durch Vergleich der Momentaufnahmen. Alles Persönliche ist Stufe 2 und liegt verschlüsselt. Hintergrund: docs/KALENDER.md.

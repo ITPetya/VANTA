@@ -18,12 +18,13 @@ from server.api.uploads import Processor, get_processor, get_upload_encryptor
 from server.config import get_settings
 from server.crypto import Encryptor
 from server.db.session import get_session
-from server.ingest.news_events import NewsEventEntry, store_events
+from server.ingest.news_events import MAX_EVENT_AGE, NewsEventEntry, store_events
 from server.ingest.uploads import (
     FEEDBACK_SOURCE,
     MAX_BATCH_SIZE,
     FeedbackEntry,
     UploadResponse,
+    _check_time,
     store_upload,
 )
 from server.processing.feed import (
@@ -71,10 +72,12 @@ class FeedEvent(BaseModel):
     @field_validator("event_date")
     @classmethod
     def _check_date(cls, value: datetime) -> datetime:
-        # Same limits as every other event upload (time zone, not far past or future).
-        from server.ingest.uploads import _check_time
-
-        return _check_time(value)
+        # Time zone and range as for every upload; at most a year back, because the same
+        # event may also become a news event (see ``NewsEventEntry``).
+        checked = _check_time(value)
+        if checked < datetime.now(UTC) - MAX_EVENT_AGE:
+            raise ValueError("timestamp out of range")
+        return checked
 
 
 class FeedEventUpload(BaseModel):
@@ -122,7 +125,7 @@ async def upload_feed_events(
             FeedbackEntry(
                 id=e.id,
                 notification_id=e.card_id,
-                event=_FEEDBACK_EVENT[e.event],  # type: ignore[arg-type]
+                event=_FEEDBACK_EVENT[e.event],
                 event_date=e.event_date,
             )
             for e in body.entries
@@ -132,7 +135,7 @@ async def upload_feed_events(
         NewsEventEntry(
             id=e.id,
             article_id=UUID(e.card_id.partition(":")[2]),
-            event=_NEWS_EVENT[e.event],  # type: ignore[arg-type]
+            event=_NEWS_EVENT[e.event],
             event_date=e.event_date,
         )
         for e in body.entries
