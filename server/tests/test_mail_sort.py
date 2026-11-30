@@ -1306,7 +1306,7 @@ def test_questions_are_listed_and_rejected_inputs_change_nothing(sort_rig: SortR
     account = rig.sort_account()
     rig.fetch(account)
     mail_id = rig.mail_id(1)
-    rig.classify(mail_id, action_required=False, summary="Ein Angebot")
+    rig.classify(mail_id, promotional=True, action_required=False, summary="Ein Angebot")
     rig.sort(account)
     api = _Api(rig)
     questions = api.get("/v1/mail-sort/questions").json()["questions"]

@@ -842,7 +842,11 @@ async def sort_account(
                 started = await _trial_start(
                     session, user_id=user_id, account_key=account.key, now=now
                 )
-                trial = now < started + timedelta(days=account.sort_trial_days)
+                # No trial period configured means no trial, even if the stored start lies
+                # after ``now`` (clock moved back, or runs with explicit times).
+                trial = account.sort_trial_days > 0 and now < started + timedelta(
+                    days=account.sort_trial_days
+                )
                 used = await _auto_moves_last_day(
                     session, user_id=user_id, account_key=account.key, now=now
                 )
