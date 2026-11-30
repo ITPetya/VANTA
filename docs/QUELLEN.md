@@ -113,5 +113,5 @@ Jede Änderung an Quellen und Geheimnissen wird mit Zeit, Gerät und Art festgeh
 
 ## Offen
 
-- Einrichtung in der App (SwiftUI) folgt im eigenen Issue, bis dahin lassen sich die Endpunkte mit signierten Anfragen nutzen.
+- Die Einrichtung in der App ist beschrieben in docs/APP.md (Abschnitt "Quellen einrichten", #87).
 - Test mit echten Postfächern, dem echten Schülerkonto und der echten WHOOP-API steht aus.
