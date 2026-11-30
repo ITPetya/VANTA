@@ -56,12 +56,13 @@ Das App-Passwort kann jederzeit im Google-Konto widerrufen werden. Der Connector
 
 ## Passwortdateien anlegen
 
-Eine Datei pro Konto in `secrets/`, nur das Passwort, eine Zeile, **ohne Leerzeichen** (bei Gmail die 16 Zeichen ohne die Leerzeichen der Anzeige). Rechte wie bei den Schlüsseln:
+Eine Datei pro Konto in `secrets/`, nur das Passwort, eine Zeile, **ohne Leerzeichen** (bei Gmail die 16 Zeichen ohne die Leerzeichen der Anzeige). Rechte wie bei den Schlüsseln: Die Datei muss dem Dienstkonto des Containers (uid 10001) gehören, sonst meldet der Dienst "Permission denied":
 
 ```bash
 umask 077
 printf '%s' 'HIER-DAS-PASSWORT' > secrets/mail_ionos_a
-chmod 600 secrets/mail_ionos_a
+sudo chown 10001:10001 secrets/mail_ionos_a
+sudo chmod 400 secrets/mail_ionos_a
 ```
 
 Der Ordner `secrets/` ist in `.gitignore`. Passwörter stehen nie in `.env`, nie im Log und nie in einer Fehlermeldung. Dienstkonten und Rechte wie in docs/VERSCHLUESSELUNG.md.
