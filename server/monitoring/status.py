@@ -82,7 +82,9 @@ async def collect_status(
 ) -> StatusReport:
     now = now or datetime.now(UTC)
     rows = await session.execute(
-        select(DataSource).where(DataSource.user_id == user_id).order_by(DataSource.source_key)
+        select(DataSource)
+        .where(DataSource.user_id == user_id, DataSource.monitored.is_(True))
+        .order_by(DataSource.source_key)
     )
     sources = [
         evaluate_source(

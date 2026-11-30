@@ -14,21 +14,33 @@ from server.config import Settings, get_settings
 from server.crypto import get_encryptor
 from server.db.session import get_session_factory
 from server.ingest import news
+from server.ingest.source_store import active_user_ids
+from server.ingest.user_sources import for_each_user, news_feeds
 from server.processing.handlers import process_pending
 
 logger = logging.getLogger("vanta.news")
 
 
 async def sync_once(settings: Settings) -> news.SyncResult:
-    feeds = news.load_feeds(settings.vanta_news_config_path)
+    """One run for all users with active feeds; the feeds of all users are summed up."""
     factory = get_session_factory()
     encryptor = get_encryptor()
+    async with factory() as session:
+        user_ids = await active_user_ids(session, kind="rss")
     async with httpx.AsyncClient() as client:
-        result = await news.sync(
-            factory, encryptor, settings, client, feeds, user_id=settings.vanta_user_id
-        )
-    await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
-    return result
+
+        async def one(user_id: int) -> news.SyncResult:
+            async with factory() as session:
+                feeds = await news_feeds(session, user_id=user_id)
+            result = await news.sync(factory, encryptor, settings, client, feeds, user_id=user_id)
+            await process_pending(factory, encryptor, user_id=user_id)
+            return result
+
+        results = await for_each_user(user_ids, one, logger, "News")
+    return news.SyncResult(
+        feeds=[f for r in results.values() for f in r.feeds],
+        purged=sum(r.purged for r in results.values()),
+    )
 
 
 def _summary(result: news.SyncResult) -> str:

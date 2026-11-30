@@ -15,6 +15,8 @@ import logging
 from server.config import Settings, get_settings
 from server.crypto import get_encryptor
 from server.db.session import get_session_factory
+from server.ingest.source_store import all_user_ids
+from server.ingest.user_sources import for_each_user
 from server.monitoring.sensors import SensorResult, run_sensor_check
 from server.processing.cleanup import count_unknown_duplicates, remove_unknown_duplicates
 from server.processing.trends import TrendResult, run_trends, summarise
@@ -23,14 +25,37 @@ logger = logging.getLogger("vanta.trends")
 
 
 async def run_once(settings: Settings) -> TrendResult:
-    return await run_trends(
-        get_session_factory(), get_encryptor(), settings, user_id=settings.vanta_user_id
+    """Trend run for every user. A failing user does not stop the others."""
+    factory = get_session_factory()
+    encryptor = get_encryptor()
+    async with factory() as session:
+        user_ids = await all_user_ids(session)
+
+    async def one(user_id: int) -> TrendResult:
+        return await run_trends(factory, encryptor, settings, user_id=user_id)
+
+    results = await for_each_user(user_ids, one, logger, "Trends")
+    return TrendResult(
+        checked=sum(r.checked for r in results.values()),
+        created=sum(r.created for r in results.values()),
     )
 
 
 async def run_sensors(settings: Settings) -> SensorResult:
-    return await run_sensor_check(
-        get_session_factory(), get_encryptor(), settings, user_id=settings.vanta_user_id
+    """Sensor check for every user. A failing user does not stop the others."""
+    factory = get_session_factory()
+    encryptor = get_encryptor()
+    async with factory() as session:
+        user_ids = await all_user_ids(session)
+
+    async def one(user_id: int) -> SensorResult:
+        return await run_sensor_check(factory, encryptor, settings, user_id=user_id)
+
+    results = await for_each_user(user_ids, one, logger, "Sensors")
+    return SensorResult(
+        checked=sum(r.checked for r in results.values()),
+        created=sum(r.created for r in results.values()),
+        resolved=sum(r.resolved for r in results.values()),
     )
 
 

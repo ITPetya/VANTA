@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from server.config import Settings
 from server.crypto import Encryptor
 from server.db.models import NewsArticle, NewsEvent, NewsFeedState
+from server.ingest.source_schemas import validate_feed_url
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
 from server.processing.queue import ingest_raw_item
@@ -315,6 +316,9 @@ class _Fetched:
     last_modified: str | None
 
 
+MAX_REDIRECTS = 5
+
+
 async def _fetch(client: httpx.AsyncClient, url: str, state: NewsFeedState | None) -> _Fetched:
     headers = {
         "User-Agent": USER_AGENT,
@@ -324,25 +328,38 @@ async def _fetch(client: httpx.AsyncClient, url: str, state: NewsFeedState | Non
         headers["If-None-Match"] = state.etag
     if state is not None and state.last_modified:
         headers["If-Modified-Since"] = state.last_modified
-    async with client.stream(
-        "GET", url, headers=headers, timeout=REQUEST_TIMEOUT, follow_redirects=True
-    ) as response:
-        if response.status_code == 304:
-            return _Fetched(None, None, None)
-        if response.status_code != 200:
-            raise FeedError(f"Feed antwortet mit Status {response.status_code}")
-        chunks: list[bytes] = []
-        size = 0
-        async for chunk in response.aiter_bytes():
-            size += len(chunk)
-            if size > MAX_FEED_BYTES:
-                raise FeedError("Feed ist größer als erlaubt")
-            chunks.append(chunk)
-        return _Fetched(
-            b"".join(chunks),
-            (response.headers.get("etag") or "")[:500] or None,
-            (response.headers.get("last-modified") or "")[:100] or None,
-        )
+    current = url
+    # Redirects are followed by hand: every target must pass the same address rules as a
+    # configured feed (https, public host name), or a feed could lead the server into the
+    # home network.
+    for _ in range(MAX_REDIRECTS + 1):
+        async with client.stream(
+            "GET", current, headers=headers, timeout=REQUEST_TIMEOUT, follow_redirects=False
+        ) as response:
+            if response.is_redirect:
+                location = response.headers.get("location", "")
+                try:
+                    current = validate_feed_url(urljoin(current, location))
+                except ValueError:
+                    raise FeedError("Feed leitet auf eine nicht erlaubte Adresse weiter") from None
+                continue
+            if response.status_code == 304:
+                return _Fetched(None, None, None)
+            if response.status_code != 200:
+                raise FeedError(f"Feed antwortet mit Status {response.status_code}")
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in response.aiter_bytes():
+                size += len(chunk)
+                if size > MAX_FEED_BYTES:
+                    raise FeedError("Feed ist größer als erlaubt")
+                chunks.append(chunk)
+            return _Fetched(
+                b"".join(chunks),
+                (response.headers.get("etag") or "")[:500] or None,
+                (response.headers.get("last-modified") or "")[:100] or None,
+            )
+    raise FeedError("Feed leitet zu oft weiter")
 
 
 def _payload(feed: FeedConfig, entry: RawEntry, fetched_at: datetime) -> bytes:

@@ -7,6 +7,7 @@ python -m server.ingest.untis_cli run    scheduled retrieval (loop, intervals fr
 import argparse
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -16,6 +17,8 @@ from server.config import Settings, get_settings
 from server.crypto import get_encryptor
 from server.db.session import get_session_factory
 from server.ingest import untis
+from server.ingest.source_store import active_user_ids
+from server.ingest.user_sources import for_each_user, untis_source
 from server.processing.handlers import process_pending
 
 logger = logging.getLogger("vanta.untis")
@@ -33,15 +36,44 @@ def next_delay(settings: Settings, now: datetime) -> int:
     return settings.untis_idle_interval_seconds
 
 
-async def sync_once(settings: Settings) -> untis.SyncResult:
+@dataclass(frozen=True)
+class RunResult:
+    ok: bool
+    error: str | None = None
+
+
+async def sync_once(settings: Settings) -> RunResult:
+    """One run for all users with an active Untis source. Ok only if every user worked."""
     factory = get_session_factory()
     encryptor = get_encryptor()
+    async with factory() as session:
+        user_ids = await active_user_ids(session, kind="untis")
     async with httpx.AsyncClient(follow_redirects=False) as http:
-        result = await untis.sync(
-            factory, encryptor, settings, http, user_id=settings.vanta_user_id
-        )
-    await process_pending(factory, encryptor, user_id=settings.vanta_user_id)
-    return result
+
+        async def one(user_id: int) -> untis.SyncResult:
+            async with factory() as session:
+                found = await untis_source(session, encryptor, user_id=user_id)
+            if found is None:
+                return untis.SyncResult(ok=True, stored=False)
+            source, password = found
+            result = await untis.sync(
+                factory,
+                encryptor,
+                settings,
+                http,
+                user_id=user_id,
+                source=source,
+                password=password,
+            )
+            await process_pending(factory, encryptor, user_id=user_id)
+            return result
+
+        results = await for_each_user(user_ids, one, logger, "Untis")
+    errors = [r.error or "Fehler" for r in results.values() if not r.ok]
+    failed_users = len(user_ids) - len(results)
+    if failed_users:
+        errors.append(f"{failed_users} Nutzer nicht verarbeitet")
+    return RunResult(ok=not errors, error="; ".join(errors) or None)
 
 
 async def run_forever(settings: Settings) -> None:
