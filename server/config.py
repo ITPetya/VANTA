@@ -83,6 +83,24 @@ class Settings(BaseSettings):
     # Origins silent for longer than this many days are no longer monitored (e.g. old watch).
     sensor_give_up_days: int = Field(default=30, ge=1, le=365)
 
+    # LLM access through Claude Code in headless mode (see docs/KI.md). The token file holds
+    # the output of ``claude setup-token``; the token itself never goes into .env.
+    vanta_llm_token_path: Path | None = None
+    # Command of the Claude Code CLI (the "llm" compose service provides it).
+    vanta_llm_command: str = Field(default="claude", min_length=1, max_length=200)
+    # Model per task. Small model for classification, larger one for briefings.
+    vanta_llm_model_classify: str = Field(default="haiku", min_length=1, max_length=100)
+    vanta_llm_model_briefing: str = Field(default="sonnet", min_length=1, max_length=100)
+    # Upper limit of CLI calls per day (every attempt counts). The subscription quota is shared
+    # with interactive use, so keep it low.
+    vanta_llm_daily_limit: int = Field(default=100, ge=1, le=10000)
+    # Seconds to wait for one CLI call.
+    vanta_llm_timeout_seconds: int = Field(default=180, ge=10, le=1800)
+    # Pause after a rate limit without a known reset time, and after a login error.
+    vanta_llm_retry_minutes: int = Field(default=60, ge=5, le=1440)
+    # Attempts per call when the output is not valid (each attempt counts against the limit).
+    vanta_llm_max_attempts: int = Field(default=2, ge=1, le=5)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 

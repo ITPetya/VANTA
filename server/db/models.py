@@ -316,6 +316,20 @@ class OAuthToken(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class LlmUsage(Base):
+    """Calls of the LLM per user and day, plus a pause after a rate limit or login error."""
+
+    __tablename__ = "llm_usage"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    # No call before this time (rate limit or login error); the latest value wins.
+    blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (CheckConstraint("calls >= 0", name="calls_not_negative"),)
+
+
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
 
 
