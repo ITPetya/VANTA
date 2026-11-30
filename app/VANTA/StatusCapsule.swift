@@ -130,11 +130,7 @@ struct StatusCapsule: View {
                 Text("Status").font(.footnote.weight(.medium))
                 StatusRing(summary: summary)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 7)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(Color(.secondarySystemBackground)))
-            .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+            .modifier(CapsuleBackground())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(summary.accessibilityText)
@@ -266,5 +262,25 @@ enum StatusNames {
             "briefing_ai": "Briefing (KI)", "classify": "Einordnung", "interests": "Interessen",
         ]
         return known[key] ?? key
+    }
+}
+
+
+/// From iOS 26 the toolbar puts every item on its own glass capsule. A second, own
+/// capsule would show as a double frame, so it is only drawn on older systems.
+private struct CapsuleBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .padding(.leading, 6)
+                .padding(.trailing, 2)
+        } else {
+            content
+                .padding(.leading, 12)
+                .padding(.trailing, 7)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(Color(.secondarySystemBackground)))
+                .overlay(Capsule().stroke(Color(.separator), lineWidth: 0.5))
+        }
     }
 }

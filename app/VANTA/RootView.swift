@@ -12,19 +12,29 @@ struct RootView: View {
     @ObservedObject var feed: FeedManager
     @State private var selection: MenuDestination = .newsfeed
     @State private var menuOpen = false
+    /// Details opened from the feed are pushed, so they slide in and have a back button.
+    @State private var path: [MenuDestination] = []
 
     var body: some View {
         SideMenuContainer(isOpen: $menuOpen) {
-            NavigationStack {
-                screen
+            NavigationStack(path: $path) {
+                screen(for: selection)
                     .id(selection)
+                    .transition(.opacity)
+                    .navigationDestination(for: MenuDestination.self) { destination in
+                        screen(for: destination)
+                    }
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button {
                                 withAnimation(.easeInOut(duration: 0.25)) { menuOpen = true }
                             } label: {
-                                Image(systemName: "line.3.horizontal")
+                                // Square frame: the wide symbol would otherwise make the glass
+                            // background of the toolbar button slightly oval.
+                            Image(systemName: "line.3.horizontal")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 24, height: 24)
                             }
                             .accessibilityLabel("Menü")
                         }
@@ -44,15 +54,28 @@ struct RootView: View {
                     }
             }
         } menu: {
-            SideMenuView(selection: $selection, insightsNewCount: insights.newCount) {
+            SideMenuView(selection: menuSelection, insightsNewCount: insights.newCount) {
                 withAnimation(.easeInOut(duration: 0.25)) { menuOpen = false }
             }
         }
     }
 
+    /// Choosing an entry in the menu replaces the screen with a short cross-fade and
+    /// clears details opened from the feed.
+    private var menuSelection: Binding<MenuDestination> {
+        Binding(
+            get: { selection },
+            set: { newValue in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    path = []
+                    selection = newValue
+                }
+            })
+    }
+
     @ViewBuilder
-    private var screen: some View {
-        switch selection {
+    private func screen(for destination: MenuDestination) -> some View {
+        switch destination {
         case .newsfeed:
             FeedView(feed: feed, onOpenTarget: openTarget)
         case .mails:
@@ -73,11 +96,13 @@ struct RootView: View {
     /// Cards that are not articles lead to the matching screen. Mails have no detail screen
     /// of their own: the text is already on the card.
     private func openTarget(_ card: FeedCard) {
+        let destination: MenuDestination?
         switch card.kind {
-        case "briefing": selection = .briefing
-        case "insight": selection = .insights
-        case "today": selection = .calendar
-        default: break
+        case "briefing": destination = .briefing
+        case "insight": destination = .insights
+        case "today": destination = .calendar
+        default: destination = nil
         }
+        if let destination { path.append(destination) }
     }
 }

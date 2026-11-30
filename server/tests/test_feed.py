@@ -105,11 +105,16 @@ def test_order_is_urgency_then_relevance_then_time_with_the_briefing_on_top() ->
     ]
 
 
-def test_seen_and_opened_cards_sink_and_dismissed_ones_disappear() -> None:
+def test_opened_cards_sink_seen_ones_stay_new_and_dismissed_ones_disappear() -> None:
     first, second, third, fourth = (_card("news", priority=p) for p in (3, 2, 2, 1))
-    states = {first.id: {"seen"}, third.id: {"dismissed"}, fourth.id: {"opened"}}
+    states = {
+        first.id: {"seen"},
+        third.id: {"dismissed"},
+        fourth.id: {"opened"},
+        second.id: {"seen", "opened"},
+    }
     result = select_cards([first, second, third, fourth], states)
-    assert [c.id for c in result] == [second.id, first.id, fourth.id]
+    assert [c.id for c in result] == [first.id, second.id, fourth.id]
     assert [c.read for c in result] == [False, True, True]
 
 
@@ -381,7 +386,7 @@ def test_events_hide_sink_and_teach_the_profile(env: Env, tmp_path: Path) -> Non
 
     events = [
         _event(card_id=f"news:{gone}", event="dismissed"),
-        _event(card_id=f"mail:{seen}", event="seen"),
+        _event(card_id=f"mail:{seen}", event="opened"),
         _event(card_id=f"news:{keep}", event="useful"),
     ]
     sent = post(env, device, "/v1/feed/events", {"entries": events})
