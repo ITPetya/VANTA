@@ -293,6 +293,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Nachrichtenleser in der App mit Messung der Lesedauer
 - [ ] Teilen-Erweiterung für Artikel aus anderen Apps
 - [x] Einordnung von Mails und Artikeln durch die KI: Zusammenfassung, Themen, Personen, Orte, Organisationen, Dringlichkeit, bei Mails Handlung, Frist, Werbung; Vorfilter ohne KI, Dringlichkeitsprüfung alle 15 Minuten, Stapel vor dem Annahmeschluss (Server, docs/EINORDNUNG.md, #73; Test mit echtem Modell steht aus)
+- [x] Interessenprofil: Gewichte pro Thema mit Halbwertszeit aus Artikeln, Mails, Terminen und Feedback, festgelegte Themen, nächtlicher Lauf mit lesbarem Text, Relevanz pro Eintrag, App-Ansicht (Server, docs/INTERESSEN.md, #74; Test mit echtem Modell und App auf dem Gerät stehen aus)
 - [ ] Embeddings und semantische Suche
 - [ ] Themenliste mit automatischer Folgesuche
 - [ ] Gemeinsame Analyse pro Artikel, Relevanz pro Nutzer
@@ -333,7 +334,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Gelernte Zeitfenster ersetzen Startwerte schrittweise
 - [ ] Gezieltes Ausprobieren alternativer Zustellungen
 - [ ] Push-Budget und Ruhezeiten
-- [ ] Nutzerprofil als lesbare Datei, in der App einsehbar und korrigierbar
+- [ ] Nutzerprofil als lesbare Datei, in der App einsehbar und korrigierbar (erste Fassung für Interessen mit #74, siehe M2)
 - [ ] "Warum sehe ich das?" bei jeder Meldung
 
 **Fertig, wenn:** Öffnungsrate und Lesedauer gegenüber der Startphase messbar steigen.
