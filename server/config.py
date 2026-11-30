@@ -146,6 +146,25 @@ class Settings(BaseSettings):
     # mails the user wrote. Sent mails weigh more than received ones.
     vanta_interest_sent_folders: str = Field(default="sent,gesendet", min_length=1, max_length=200)
 
+    # Morning briefing (see docs/BRIEFING.md).
+    # Local time (``VANTA_TIMEZONE``) of the delivery window the briefing is made for.
+    vanta_briefing_window: str = Field(default="07:00", pattern=r"^\d{2}:\d{2}$")
+    # The briefing is composed this many minutes before the window ...
+    vanta_briefing_compose_minutes: int = Field(default=30, ge=5, le=180)
+    # ... and checked for freshness this many minutes before it (shorter than compose).
+    vanta_briefing_check_minutes: int = Field(default=5, ge=1, le=60)
+    # Articles in the briefing and how old (hours) they may be.
+    vanta_briefing_news_count: int = Field(default=5, ge=1, le=10)
+    vanta_briefing_news_max_age_hours: int = Field(default=36, ge=1, le=168)
+    # Important mails listed one by one; the rest is only counted.
+    vanta_briefing_mail_count: int = Field(default=8, ge=1, le=20)
+    # Mails of the last days count as new for the briefing.
+    vanta_briefing_mail_days: int = Field(default=3, ge=1, le=14)
+    # Deadlines from mails are shown this many days ahead.
+    vanta_briefing_deadline_days: int = Field(default=7, ge=1, le=30)
+    # Findings of the last days appear in the health part.
+    vanta_briefing_health_days: int = Field(default=2, ge=1, le=14)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 
@@ -179,6 +198,10 @@ class Settings(BaseSettings):
             raise ValueError("TREND_MIN_DAYS must not exceed TREND_WINDOW_DAYS")
         if self.untis_school_start_hour >= self.untis_school_end_hour:
             raise ValueError("UNTIS_SCHOOL_START_HOUR must be before UNTIS_SCHOOL_END_HOUR")
+        if self.vanta_briefing_check_minutes >= self.vanta_briefing_compose_minutes:
+            raise ValueError(
+                "VANTA_BRIEFING_CHECK_MINUTES must be smaller than VANTA_BRIEFING_COMPOSE_MINUTES"
+            )
         return self
 
     @property

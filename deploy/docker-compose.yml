@@ -300,6 +300,30 @@ services:
     networks:
       - internal
 
+  # Morning briefing (docs/BRIEFING.md): composed before the delivery window, checked for
+  # freshness shortly before it. No published port. Needs the LLM image and token like
+  # `classify`; without model access the briefing is made as a list without running text.
+  briefing:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.llm
+    image: vanta-llm:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_LLM_TOKEN_PATH: /run/secrets/llm_token
+    command: ["python", "-m", "server.processing.briefing_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
 networks:
   internal:
 
