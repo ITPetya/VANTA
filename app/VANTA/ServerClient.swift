@@ -16,7 +16,16 @@ enum ServerError: LocalizedError {
         case .notRegistered: "Gerät ist noch nicht registriert."
         case .badURL: "Serveradresse ist ungültig."
         case .unreachable(let text): "Server nicht erreichbar: \(text)"
-        case .http(let code): code == 401 ? "Server lehnt die Signatur ab (401)." : "Serverfehler \(code)."
+        case .http(let code):
+            switch code {
+            case 401: "Server lehnt die Signatur ab (401)."
+            case 404: "Nicht gefunden (404)."
+            case 409: "Existiert schon oder Grenze erreicht (409)."
+            case 422: "Der Server lehnt die Eingabe ab (422). Bitte Angaben prüfen."
+            case 429: "Zu viele Verbindungstests, bitte eine Minute warten (429)."
+            case 503: "Der Server ist für diese Aktion nicht eingerichtet (503)."
+            default: "Serverfehler \(code)."
+            }
         case .badResponse: "Unerwartete Antwort des Servers."
         }
     }
@@ -58,8 +67,10 @@ struct ServerClient {
         guard var parts = URLComponents(string: raw), parts.host != nil,
               parts.scheme == "https" || parts.scheme == "http"
         else { throw ServerError.badURL }
-        parts.path = path
-        parts.query = nil
+        // The signed string is the path with query exactly as sent (docs/SIGNATUR.md).
+        let pieces = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        parts.path = String(pieces[0])
+        parts.percentEncodedQuery = pieces.count > 1 ? String(pieces[1]) : nil
         guard let url = parts.url else { throw ServerError.badURL }
         return url
     }
@@ -135,9 +146,9 @@ struct ServerClient {
     }
 
     /// Snake case keys and the server's ISO 8601 timestamps.
-    static func makeDecoder() -> JSONDecoder {
+    static func makeDecoder(snakeCase: Bool = true) -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if snakeCase { decoder.keyDecodingStrategy = .convertFromSnakeCase }
         decoder.dateDecodingStrategy = .custom { decoder in
             let text = try decoder.singleValueContainer().decode(String.self)
             let plain = ISO8601DateFormatter()
