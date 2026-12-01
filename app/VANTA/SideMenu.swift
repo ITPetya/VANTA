@@ -5,7 +5,7 @@ enum MenuDestination: Hashable {
     case newsfeed, briefing
     case health, insights, lab
     case calendar, mails, sorted
-    case news, interests
+    case news, interests, knowledge
     case sources
     case settings, help
 
@@ -21,6 +21,7 @@ enum MenuDestination: Hashable {
         case .sorted: "Aussortiert"
         case .news: "Nachrichten"
         case .interests: "Interessen"
+        case .knowledge: "Wissensbasis"
         case .sources: "Quellen"
         case .settings: "Einstellungen"
         case .help: "Hilfe"
@@ -39,6 +40,7 @@ enum MenuDestination: Hashable {
         case .sorted: "tray.and.arrow.down"
         case .news: "newspaper"
         case .interests: "star"
+        case .knowledge: "point.3.connected.trianglepath.dotted"
         case .sources: "antenna.radiowaves.left.and.right"
         case .settings: "gearshape"
         case .help: "questionmark.circle"
@@ -69,7 +71,7 @@ struct SideMenuView: View {
         ("Überblick", [.newsfeed, .briefing]),
         ("Gesundheit", [.health, .insights, .lab]),
         ("Alltag", [.calendar, .mails, .sorted]),
-        ("Wissen", [.news, .interests]),
+        ("Wissen", [.news, .interests, .knowledge]),
         ("Verbindungen", [.sources]),
     ]
 

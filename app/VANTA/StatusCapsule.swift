@@ -264,6 +264,7 @@ enum StatusNames {
             "mail": "Mail", "untis": "Stundenplan", "calendar": "Kalender", "news": "Nachrichten",
             "whoop": "WHOOP", "health": "Apple Health", "briefing": "Briefing",
             "briefing_ai": "Briefing (KI)", "classify": "Einordnung", "interests": "Interessen",
+            "knowledge": "Wissensbasis",
         ]
         return known[key] ?? key
     }

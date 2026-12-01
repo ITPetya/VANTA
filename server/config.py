@@ -146,6 +146,12 @@ class Settings(BaseSettings):
     # mails the user wrote. Sent mails weigh more than received ones.
     vanta_interest_sent_folders: str = Field(default="sent,gesendet", min_length=1, max_length=200)
 
+    # Knowledge base and cross references (see docs/WISSENSBASIS.md).
+    # Half-life of the weight of a mention in days; older mentions fade but are not deleted.
+    vanta_knowledge_half_life_days: int = Field(default=90, ge=1, le=730)
+    # Minutes between two runs of the recognition.
+    vanta_knowledge_interval_minutes: int = Field(default=30, ge=5, le=1440)
+
     # Morning briefing (see docs/BRIEFING.md).
     # Local time (``VANTA_TIMEZONE``) of the delivery window the briefing is made for.
     vanta_briefing_window: str = Field(default="07:00", pattern=r"^\d{2}:\d{2}$")

@@ -9,6 +9,7 @@ Pro Eintrag:
 - **Zusammenfassung**: ein bis zwei Sätze, Deutsch
 - **Themen**: bis zu fünf normierte Schlagworte (klein geschrieben, ohne Doppelte)
 - **Personen, Orte, Organisationen**, die im Eintrag vorkommen
+- **Ereignisse** mit Titel und, falls genannt, Datum (Grundlage der Wissensbasis, docs/WISSENSBASIS.md)
 - **Dringlichkeit**: `now` (sofort), `next_window` (nächstes Zeitfenster), `background` (Hintergrund). Im Zweifel lieber `now`.
 - nur bei Mails: **Handlung nötig** (ja/nein), **Frist** (Datum, falls genannt), **Werbung bzw. Newsletter** (ja/nein)
 
