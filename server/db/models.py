@@ -1135,3 +1135,147 @@ class OAuthState(Base):
     state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+KG_KINDS = ("person", "place", "organization", "topic", "event")
+KG_STATES = ("active", "muted", "deleted")
+KG_SOURCE_TYPES = ("mail", "news", "calendar", "untis")
+
+
+class KgEntity(Base):
+    """Entity of the knowledge base (level 2): person, place, organization, topic or event.
+
+    Names, spellings, mail addresses and dates are personal and encrypted in ``payload``.
+    ``muted`` entities stay but are never used for links; ``deleted`` entities are tombstones
+    (names only, no mentions or links) so that recognition does not create them again.
+    """
+
+    __tablename__ = "kg_entities"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),  # target of composite foreign keys
+        CheckConstraint(
+            "kind IN ('person', 'place', 'organization', 'topic', 'event')", name="kind_known"
+        ),
+        CheckConstraint("state IN ('active', 'muted', 'deleted')", name="state_known"),
+        Index("ix_kg_entities_user_kind", "user_id", "kind"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(14))
+    state: Mapped[str] = mapped_column(String(8), server_default="active")
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgMention(Base):
+    """One place where an entity occurs (a mail, an article, an event, a lesson).
+
+    ``source_id`` is the id of the item in its own table. The surface form and a short context
+    are encrypted in ``payload``. The unique key makes a repeated run harmless.
+    """
+
+    __tablename__ = "kg_mentions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "entity_id"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+        UniqueConstraint("user_id", "entity_id", "source_type", "source_id", "relation"),
+        CheckConstraint("source_type IN ('mail', 'news', 'calendar', 'untis')", name="source_known"),
+        CheckConstraint(SENSITIVITY_CHECK, name="sensitivity_range"),
+        Index("ix_kg_mentions_source", "user_id", "source_type", "source_id"),
+        Index("ix_kg_mentions_entity", "user_id", "entity_id", "seen_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    entity_id: Mapped[UUID] = mapped_column(Uuid)
+    source_type: Mapped[str] = mapped_column(String(10))
+    source_id: Mapped[str] = mapped_column(String(64))
+    # sender, mentioned, attendee, location, teacher, subject, event, ...
+    relation: Mapped[str] = mapped_column(String(16))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Date an event entity refers to, if the source names one.
+    occurs_on: Mapped[date | None] = mapped_column(Date)
+    sensitivity: Mapped[int] = mapped_column(SmallInteger)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class KgProcessed(Base):
+    """Items already read into the knowledge base (per version of the recognition)."""
+
+    __tablename__ = "kg_processed"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    source_type: Mapped[str] = mapped_column(String(10), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgSuggestion(Base):
+    """Uncertain merge of two entities. ``rejected`` doubles as "never merge these two"
+    (also set when the user separates an entity)."""
+
+    __tablename__ = "kg_suggestions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "entity_a"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "entity_b"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+        UniqueConstraint("user_id", "entity_a", "entity_b"),
+        CheckConstraint("state IN ('open', 'accepted', 'rejected')", name="state_known"),
+        CheckConstraint("score BETWEEN 0 AND 1", name="score_range"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    entity_a: Mapped[UUID] = mapped_column(Uuid)
+    entity_b: Mapped[UUID] = mapped_column(Uuid)
+    score: Mapped[float] = mapped_column(Float)
+    state: Mapped[str] = mapped_column(String(8), server_default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgLink(Base):
+    """Cross reference found by a rule, with the reason as readable text (encrypted).
+
+    ``link_key`` (hash of rule and the two items) makes finding the same link again harmless.
+    ``expires_on`` is the day after which the link is no longer interesting.
+    """
+
+    __tablename__ = "kg_links"
+    __table_args__ = (
+        UniqueConstraint("user_id", "link_key"),
+        Index("ix_kg_links_expires", "user_id", "expires_on"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    link_key: Mapped[bytes] = mapped_column(LargeBinary)
+    rule: Mapped[str] = mapped_column(String(24))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    expires_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgLinkEntity(Base):
+    """Which entities a link is about (to find the links of an entity)."""
+
+    __tablename__ = "kg_link_entities"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "link_id"], ["kg_links.user_id", "kg_links.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "entity_id"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    link_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    entity_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)

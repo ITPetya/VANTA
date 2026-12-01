@@ -88,6 +88,8 @@ TASK_FULL_MAIL = (
     "topics: up to 5 normalized keywords in German, lower case, singular, one to three words each. "
     "persons, places, organizations: names that the mail mentions (sender included), "
     "no invented ones. "
+    "events: dated happenings the mail names (a meeting, a trial, a delivery), each with a short "
+    "title and an ISO date (YYYY-MM-DD) or null if no date is named; no invented ones. "
     "urgency: 'now' if the user should see it immediately (an answer or action is needed today "
     "or a deadline is within 48 hours; when in doubt choose 'now'), 'next_window' for normal "
     "mail, 'background' for advertising and pure notifications. "
@@ -100,6 +102,8 @@ TASK_FULL_NEWS = (
     "same id. summary: one or two sentences in German. "
     "topics: up to 5 normalized keywords in German, lower case, singular, one to three words each. "
     "persons, places, organizations: names that the item mentions, no invented ones. "
+    "events: dated happenings the item reports or announces (a ruling, an election, a match), "
+    "each with a short title and an ISO date (YYYY-MM-DD) or null if no date is named. "
     "urgency: 'now' only for breaking news with direct consequences for the user's day, "
     "'next_window' for current news, 'background' for everything else. "
     "Leave action_required, deadline and promotional null."
@@ -107,7 +111,7 @@ TASK_FULL_NEWS = (
 TASK_QUICK_MAIL = (
     "Check each item (a mail, only headers and the start of the text) for urgency. Return one "
     "result per item with the same id. summary: empty string. topics, persons, places, "
-    "organizations: empty lists. urgency: 'now' if an answer or action is needed today or a "
+    "organizations, events: empty lists. urgency: 'now' if an answer or action is needed today or a "
     "deadline is within 48 hours (when in doubt choose 'now'), 'next_window' for normal mail, "
     "'background' for advertising and pure notifications. action_required: true or false. "
     "deadline: ISO date only if named, else null. promotional: true or false."
@@ -126,6 +130,20 @@ def _clean_names(values: list[str]) -> list[str]:
     return list(seen)
 
 
+class EventMention(BaseModel):
+    """A dated happening named in an item (the date is optional)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=150)
+    day: date | None = None
+
+    @field_validator("title", mode="after")
+    @classmethod
+    def _title(cls, value: str) -> str:
+        return " ".join(value.split())[:150]
+
+
 class Analysis(BaseModel):
     """What is stored per item (without the id)."""
 
@@ -136,6 +154,9 @@ class Analysis(BaseModel):
     persons: list[str] = Field(default_factory=list, max_length=15)
     places: list[str] = Field(default_factory=list, max_length=15)
     organizations: list[str] = Field(default_factory=list, max_length=15)
+    # Added with the knowledge base. Old results simply have none; no new version of the
+    # instruction is needed, because they stay valid.
+    events: list[EventMention] = Field(default_factory=list, max_length=10)
     urgency: Urgency
     # Mails only; ``None`` for articles.
     action_required: bool | None = None

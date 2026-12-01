@@ -88,6 +88,12 @@ def test_expected_tables_exist() -> None:
         "source_secrets",
         "source_audit",
         "oauth_states",
+        "kg_entities",
+        "kg_mentions",
+        "kg_processed",
+        "kg_suggestions",
+        "kg_links",
+        "kg_link_entities",
     }
 
 
