@@ -7,6 +7,7 @@ throwaway database only.
 
 import asyncio
 import json
+import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -26,15 +27,20 @@ from server.processing.briefing import (
     BriefingSection,
     MailInfo,
     NewsCandidate,
+    Schedule,
     StoredContent,
     deadline_items,
     lesson_part,
     mail_part,
+    merge_schedule,
     news_part,
     news_reason,
     overview_input,
+    review_part,
+    tomorrow_part,
     window_times,
 )
+from server.processing.calendar import CalendarItem
 from server.processing.classify import Analysis
 from server.processing.interests import Profile, ProfileTopic, StoredProfile, build_profile
 from server.processing.untis import LessonItem
@@ -327,7 +333,7 @@ class Day:
 
         asyncio.run(go())
 
-    def insight(self, text: str, severity: int = 2) -> None:
+    def insight(self, text: str, severity: int = 2, metric: str = "resting_heart_rate") -> None:
         async def go() -> None:
             async with self.rig.factory() as session:
                 session.add(
@@ -335,7 +341,7 @@ class Day:
                         user_id=1,
                         id=uuid.uuid4(),
                         kind="spike",
-                        metric="resting_heart_rate",
+                        metric=metric,
                         origin="test",
                         period_start=self.now.date(),
                         period_end=self.now.date(),
@@ -349,7 +355,9 @@ class Day:
 
         asyncio.run(go())
 
-    def compose(self, model: Any = None, *, refresh: bool = False) -> briefing.ComposeResult:
+    def compose(
+        self, model: Any = None, *, refresh: bool = False, kind: str = "morning"
+    ) -> briefing.ComposeResult:
         result: briefing.ComposeResult = asyncio.run(
             briefing.compose(
                 self.rig.factory,
@@ -359,17 +367,29 @@ class Day:
                 runner=model or SummaryModel(lambda: _summary_answer("Heute ist viel los.")),
                 now=lambda: self.now,
                 refresh=refresh,
+                kind=kind,  # type: ignore[arg-type]
             )
         )
         return result
 
-    def latest(self) -> briefing.BriefingView | None:
+    def latest(self, kind: str | None = None) -> briefing.BriefingView | None:
         async def go() -> briefing.BriefingView | None:
             async with self.rig.factory() as session:
-                return await briefing.load_latest(session, self.rig.encryptor, user_id=1)
+                return await briefing.load_latest(
+                    session,
+                    self.rig.encryptor,
+                    user_id=1,
+                    kind=kind,  # type: ignore[arg-type]
+                    settings=self.rig.settings,
+                    now=self.now,
+                )
 
         view: briefing.BriefingView | None = asyncio.run(go())
         return view
+
+    def tick(self) -> None:
+        """Time passes: the next step of the test sees everything stored so far as older."""
+        self.now = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1)
 
     def rows(self) -> list[Briefing]:
         async def go() -> list[Briefing]:
@@ -643,3 +663,435 @@ def test_preview_without_model(day: Day) -> None:
         )
     )
     assert result.overview is None and model.requests == []
+
+
+# --- Break and evening: pure parts -----------------------------------------------------------
+
+
+def test_mails_since_a_moment_and_without_the_count_of_the_rest() -> None:
+    mails = [
+        _mail("Neu mit Handlung", _analysis(action_required=True), hours_ago=1),
+        _mail("Neu ohne Handlung", _analysis(), hours_ago=1),
+        _mail("Vor dem Morgenbriefing", _analysis(action_required=True), hours_ago=4),
+    ]
+    section = mail_part(
+        mails,
+        now=NOW,
+        new_days=3,
+        count=8,
+        sent_words=SENT,
+        since=NOW - timedelta(hours=2),
+        rest_summary=False,
+        title="Neue Mails",
+    )
+    assert section is not None and section.title == "Neue Mails"
+    assert [i.text for i in section.items] == ["Neu mit Handlung"]
+    assert section.summary is None
+    only_rest = mail_part(
+        mails[1:2],
+        now=NOW,
+        new_days=3,
+        count=8,
+        sent_words=SENT,
+        since=NOW - timedelta(hours=2),
+        rest_summary=False,
+    )
+    assert only_rest is None
+
+
+def test_the_evening_review_lists_deadlines_and_open_mails_and_counts() -> None:
+    start = NOW - timedelta(hours=6)
+    mails = [
+        _mail("Dringend", _analysis(urgency="now"), hours_ago=2),
+        _mail("Bitte antworten", _analysis(action_required=True), hours_ago=1),
+        _mail("Heute fällig", _analysis(deadline=TODAY, action_required=True), hours_ago=3),
+        _mail("Nur lesen", _analysis(), hours_ago=1),
+        _mail("Werbung", _analysis(promotional=True), hours_ago=1),
+        _mail("Von gestern", _analysis(action_required=True), hours_ago=12),
+        _mail("Selbst geschrieben", _analysis(action_required=True), folder="Sent"),
+    ]
+    section = review_part(mails, start=start, today=TODAY, count=6, sent_words=SENT)
+    assert section is not None and section.key == "review"
+    # Deadline first, no mail twice, urgent before the rest.
+    assert [i.text for i in section.items] == ["Heute fällig", "Dringend", "Bitte antworten"]
+    assert section.summary == "Heute 4 neue Mails, 3 davon mit Handlung"
+    assert review_part([], start=start, today=TODAY, count=6, sent_words=SENT) is None
+    assert len(review_part(mails, start=start, today=TODAY, count=2, sent_words=SENT).items) == 2  # type: ignore[union-attr]
+
+
+def _event(title: str, hour: int | None, **extra: Any) -> CalendarItem:
+    start = datetime(2030, 3, 5, hour or 0, 0, tzinfo=TZ)
+    return CalendarItem(
+        id=uuid.uuid4(),
+        title=title,
+        start=start,
+        end=start + timedelta(hours=1),
+        all_day=hour is None,
+        location=extra.get("location"),
+        notes=None,
+        calendar="Test",
+        attendee_count=0,
+        status="confirmed",
+        last_modified=None,
+    )
+
+
+def test_the_preview_of_tomorrow_names_first_appointment_lesson_and_cancellations() -> None:
+    tomorrow = TODAY + timedelta(days=1)
+    lessons = [
+        LessonItem(
+            id=uuid.uuid4(),
+            day=tomorrow,
+            start=datetime(2030, 3, 5, hour, 0, tzinfo=TZ),
+            end=datetime(2030, 3, 5, hour, 45, tzinfo=TZ),
+            status=status,
+            subject=[subject],
+            teachers=[],
+            rooms=[],
+            classes=[],
+            text=None,
+        )
+        for hour, status, subject in ((8, "cancelled", "Kunst"), (9, "normal", "Mathe"))
+    ]
+    events = [
+        _event("Später", 15),
+        _event("Zahnarzt", 10, location="Praxis Test"),
+        _event("Ferientag", None),
+    ]
+    mails = [
+        _mail("Frist morgen", _analysis(deadline=tomorrow)),
+        _mail("Später", _analysis(deadline=TODAY + timedelta(days=3))),
+    ]
+    section = tomorrow_part(events, lessons, mails, day=tomorrow, tz=TZ, sent_words=SENT)
+    assert section is not None and section.key == "tomorrow"
+    # The first lesson is the first one that is held, not the cancelled one.
+    assert section.summary == "Erste Stunde um 09:00"
+    texts = [i.text for i in section.items]
+    assert texts.count("Zahnarzt") == 1 and "Kunst: entfällt" in texts and "Frist morgen" in texts
+    first = next(i for i in section.items if i.text == "Zahnarzt")
+    assert first.detail == "Erster Termin um 10:00, Praxis Test"
+    assert tomorrow_part([], [], [], day=tomorrow, tz=TZ, sent_words=SENT) is None
+
+
+# --- Times per kind and user ------------------------------------------------------------------
+
+
+def test_default_times_of_the_three_kinds_follow_the_settings() -> None:
+    settings = _settings()
+    morning = window_times(TODAY, settings, "morning")
+    assert [t.strftime("%H:%M") for t in morning] == ["06:30", "06:55", "07:00"]
+    # Break and evening are composed at the cut-off.
+    assert [t.strftime("%H:%M") for t in window_times(TODAY, settings, "break")] == [
+        "10:30",
+        "12:25",
+        "12:30",
+    ]
+    assert [t.strftime("%H:%M") for t in window_times(TODAY, settings, "evening")] == [
+        "18:00",
+        "20:55",
+        "21:00",
+    ]
+    changed = _settings(
+        vanta_briefing_break_window="13:00",
+        vanta_briefing_break_cutoff="11:00",
+        vanta_briefing_evening_window="22:00",
+        vanta_briefing_evening_cutoff="19:30",
+    )
+    assert window_times(TODAY, changed, "break")[0].strftime("%H:%M") == "11:00"
+    assert window_times(TODAY, changed, "evening")[2].strftime("%H:%M") == "22:00"
+
+
+def test_own_values_win_and_a_cutoff_behind_the_window_is_ignored() -> None:
+    settings = _settings()
+    base = briefing.default_schedule(settings, "break")
+    assert merge_schedule(base, "13:15", None) == Schedule("break", "13:15", "10:30")
+    assert merge_schedule(base, None, "09:00") == Schedule("break", "12:30", "09:00")
+    assert merge_schedule(base, "10:00", None) == base  # cut-off 10:30 would be behind it
+    morning = briefing.default_schedule(settings, "morning")
+    assert merge_schedule(morning, "06:30", "05:00") == Schedule("morning", "06:30", None)
+    own = merge_schedule(base, "14:00", "12:00")
+    assert window_times(TODAY, settings, "break", own)[0].strftime("%H:%M") == "12:00"
+
+
+def test_settings_reject_a_cutoff_behind_the_window() -> None:
+    with pytest.raises(ValidationError):
+        _settings(vanta_briefing_break_cutoff="13:00")
+    with pytest.raises(ValidationError):
+        _settings(vanta_briefing_evening_cutoff="21:00")
+    with pytest.raises(ValidationError):
+        _settings(vanta_briefing_evening_window="25:99")
+
+
+def test_every_kind_has_its_own_briefing_id() -> None:
+    ids = {briefing.briefing_id(1, TODAY, kind) for kind in briefing.KINDS}
+    assert len(ids) == 3
+    assert briefing.briefing_id(1, TODAY) == briefing.briefing_id(1, TODAY, "morning")
+
+
+def test_the_model_never_gets_health_for_any_kind() -> None:
+    for kind in briefing.KINDS:
+        assert (
+            "health" not in briefing.TASKS[kind].lower()
+            or "do not mention health" in (briefing.TASKS[kind])
+        )
+    with pytest.raises(ValueError):
+        overview_input([_section("review", "Heute"), _section("health", "Ruhepuls")], TZ)
+
+
+# --- Break and evening with database -------------------------------------------------------------
+
+
+@db
+def test_the_break_briefing_only_holds_what_is_new_since_the_morning(day: Day) -> None:
+    day.mail(action_required=True)
+    day.insight("Alte Erkenntnis am Morgen.")
+    day.tick()
+    day.compose()
+    time.sleep(1.2)
+    day.mail(action_required=True)
+    day.insight("Neue Erkenntnis am Mittag.", metric="sleep_duration")
+    day.tick()
+    model = SummaryModel(lambda: _summary_answer("Seit dem Morgen ist eine Mail gekommen."))
+    result = day.compose(model, kind="break")
+    assert result.status == "created" and result.overview == "used"
+    view = day.latest("break")
+    assert view is not None and view.kind == "break"
+    assert _keys(view) == ["mails", "health"]
+    assert len(view.sections[0].items) == 1 and view.sections[0].title == "Neue Mails"
+    assert [i.text for i in view.sections[1].items] == ["Neue Erkenntnis am Mittag."]
+    # One call, health stays away from the model, the morning briefing stays as it was.
+    assert len(model.requests) == 1 and "Erkenntnis" not in model.requests[0].stdin
+    assert sorted(r.kind for r in day.rows()) == ["break", "morning"]
+    assert day.latest("morning") is not None and day.latest("morning").kind == "morning"  # type: ignore[union-attr]
+
+
+@db
+def test_a_break_briefing_without_news_is_not_made(day: Day) -> None:
+    day.mail(action_required=True)
+    day.tick()
+    day.compose()
+    day.tick()
+    model = SummaryModel()
+    result = day.compose(model, kind="break")
+    assert result.status == "skipped" and result.parts == 0
+    assert model.requests == []
+    assert [r.kind for r in day.rows()] == ["morning"]
+    # Later news make it appear; the briefing is made then (nothing was blocked).
+    time.sleep(1.2)
+    day.mail(urgency="now")
+    day.tick()
+    assert day.compose(model, kind="break").status == "created"
+    assert sorted(r.kind for r in day.rows()) == ["break", "morning"]
+
+
+@db
+def test_the_break_briefing_without_a_morning_one_counts_the_whole_day(day: Day) -> None:
+    day.mail(action_required=True)
+    day.tick()
+    assert day.compose(kind="break").status == "created"
+    view = day.latest("break")
+    assert view is not None and _keys(view) == ["mails"]
+
+
+@db
+def test_the_break_check_leaves_an_unchanged_briefing_alone_and_updates_a_changed_one(
+    day: Day,
+) -> None:
+    day.mail(action_required=True)
+    day.tick()
+    model = SummaryModel(lambda: _summary_answer("Eins."))
+    day.compose(model, kind="break")
+    day.tick()
+    assert day.compose(model, refresh=True, kind="break").status == "unchanged"
+    day.mail(urgency="now")
+    day.tick()
+    assert day.compose(model, refresh=True, kind="break").status == "updated"
+    assert len(model.requests) == 2 and len(day.rows()) == 1
+
+
+@db
+def test_the_evening_briefing_reviews_the_day(day: Day) -> None:
+    day.mail(action_required=True)
+    day.mail(urgency="now")
+    day.insight("Ruhepuls im Lauf des Tages erhöht.")
+    day.tick()
+    model = SummaryModel(lambda: _summary_answer("Zwei Mails sind noch offen."))
+    result = day.compose(model, kind="evening")
+    assert result.status == "created" and result.overview == "used"
+    view = day.latest("evening")
+    assert view is not None and _keys(view) == ["review", "health"]
+    review = view.sections[0]
+    assert review.summary == "Heute 2 neue Mails, 2 davon mit Handlung"
+    assert review.items[0].flag == "urgent"
+    assert "Ruhepuls" not in model.requests[0].stdin
+    # Health of the day is stored apart from the model-visible content.
+    (row,) = day.rows()
+    assert row.kind == "evening" and row.health is not None
+    assert b"Ruhepuls" not in row.content
+    # Twice is once.
+    assert day.compose(model, kind="evening").status == "exists"
+    assert len(model.requests) == 1
+
+
+@db
+def test_an_empty_evening_is_not_made(day: Day) -> None:
+    model = SummaryModel()
+    assert day.compose(model, kind="evening").status == "skipped"
+    assert day.rows() == [] and model.requests == []
+    assert day.latest("evening") is None
+
+
+@db
+def test_without_the_model_break_and_evening_are_lists(day: Day) -> None:
+    from server.processing.llm import CliResult
+
+    day.mail(action_required=True)
+    day.tick()
+    broken = SummaryModel(lambda: CliResult(returncode=1, stdout="", stderr="boom"))
+    for kind in ("break", "evening"):
+        result = day.compose(broken, kind=kind)
+        assert result.status == "created" and result.overview == "missing"
+        view = day.latest(kind)
+        assert view is not None and view.composed_with == "list" and view.overview is None
+
+
+@db
+def test_scheduling_of_break_and_evening_follows_the_times(day: Day) -> None:
+    settings = day.rig.settings
+    local = day.now.astimezone(ZoneInfo(settings.vanta_timezone)).date()
+
+    async def due(moment: datetime, kind: str) -> str | None:
+        async with day.rig.factory() as session:
+            return await briefing.due(
+                session,
+                settings,
+                user_id=1,
+                now=moment,
+                kind=kind,  # type: ignore[arg-type]
+            )
+
+    compose_at, check_at, window = window_times(local, settings, "break")
+    assert asyncio.run(due(compose_at - timedelta(minutes=1), "break")) is None
+    assert asyncio.run(due(compose_at, "break")) == "compose"  # minute 30: a looking minute
+    # Nothing composed yet: not every minute, but at the check time and in every case.
+    assert asyncio.run(due(compose_at + timedelta(minutes=1), "break")) is None
+    assert asyncio.run(due(check_at, "break")) == "compose"
+    # Never after the window (the morning briefing may be made late, these not).
+    assert asyncio.run(due(window + timedelta(minutes=1), "break")) is None
+    assert asyncio.run(due(window + timedelta(minutes=1), "morning")) == "compose"
+    day.now = compose_at
+    day.mail(action_required=True)
+    day.now = check_at - timedelta(minutes=3)
+    day.compose(kind="break")
+    assert asyncio.run(due(check_at, "break")) == "check"
+    # The evening has its own times.
+    e_compose, _, _ = window_times(local, settings, "evening")
+    assert asyncio.run(due(e_compose, "evening")) == "compose"
+
+
+@db
+def test_own_times_of_a_user_override_the_settings_and_users_are_separate(day: Day) -> None:
+    day.rig.env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    day.rig.env.sql(
+        "INSERT INTO briefing_schedules (user_id, kind, window_time, cutoff_time) "
+        "VALUES (1, 'break', '13:00', '11:30'), (2, 'break', '12:45', NULL)"
+    )
+
+    async def load(user_id: int) -> dict[Any, Schedule]:
+        async with day.rig.factory() as session:
+            return await briefing.load_schedules(session, day.rig.settings, user_id=user_id)
+
+    one, two = asyncio.run(load(1)), asyncio.run(load(2))
+    assert one["break"] == Schedule("break", "13:00", "11:30")
+    assert two["break"] == Schedule("break", "12:45", "10:30")
+    assert (
+        one["evening"] == two["evening"] == briefing.default_schedule(day.rig.settings, "evening")
+    )
+    local = briefing.local_day(day.now, day.rig.settings)
+    assert (
+        window_times(local, day.rig.settings, "break", one["break"])[0].strftime("%H:%M") == "11:30"
+    )
+
+
+# --- Endpoints ---------------------------------------------------------------------------------
+
+
+def _call(
+    rig_env: Env, device: int, method: str, path: str, payload: dict[str, Any] | None = None
+) -> Any:
+    body = json.dumps(payload).encode() if payload is not None else b""
+    headers = rig_env.signed(device, method=method, path=path, body=body)
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    return rig_env.client.request(method, path, content=body or None, headers=headers)
+
+
+@db
+def test_latest_by_kind_archive_and_schedule(env: Env, tmp_path: Path) -> None:  # noqa: F811
+    encryptor = env.client.app.dependency_overrides[get_upload_encryptor]()  # type: ignore[attr-defined]
+    rig = Rig(env, tmp_path)
+    rig.encryptor = encryptor
+    mine = Day(rig)
+    mine.mail(action_required=True)
+    mine.tick()
+    mine.compose()
+    mine.compose(kind="evening")
+    device = env.register()
+
+    both = _call(env, device, "GET", "/v1/briefings/archive").json()["briefings"]
+    assert sorted(b["kind"] for b in both) == ["evening", "morning"]
+    only = _call(env, device, "GET", "/v1/briefings/archive?kind=evening").json()["briefings"]
+    assert [b["kind"] for b in only] == ["evening"]
+    assert (
+        _call(env, device, "GET", "/v1/briefings/latest?kind=morning").json()["briefing"]["kind"]
+        == "morning"
+    )
+    assert _call(env, device, "GET", "/v1/briefings/latest?kind=break").json() == {"briefing": None}
+    assert _call(env, device, "GET", "/v1/briefings/latest?kind=night").status_code == 422
+    assert _call(env, device, "GET", "/v1/briefings/archive?limit=500").status_code == 422
+
+    plan = _call(env, device, "GET", "/v1/briefings/schedule").json()
+    assert [w["kind"] for w in plan["windows"]] == ["morning", "break", "evening"]
+    by_kind = {w["kind"]: w for w in plan["windows"]}
+    assert by_kind["morning"]["has_content"] is True
+    assert by_kind["break"]["window"] == "12:30" and by_kind["break"]["cutoff"] == "10:30"
+    assert by_kind["evening"]["has_content"] is True  # exists
+    assert by_kind["morning"]["cutoff"] is None
+
+
+@db
+def test_schedule_can_be_set_per_user_and_bad_values_are_rejected(env: Env) -> None:  # noqa: F811
+    device = env.register()
+    path = "/v1/briefings/schedule"
+    ok = _call(env, device, "PUT", path, {"kind": "break", "window": "13:15", "cutoff": "11:00"})
+    assert ok.status_code == 200, ok.text
+    assert {w["kind"]: w["window"] for w in ok.json()["windows"]}["break"] == "13:15"
+    assert env.sql("SELECT user_id, kind, window_time, cutoff_time FROM briefing_schedules") == [
+        (1, "break", "13:15", "11:00")
+    ]
+    # Again with the same values: no second row.
+    _call(env, device, "PUT", path, {"kind": "break", "window": "13:15", "cutoff": "11:00"})
+    assert env.sql("SELECT count(*) FROM briefing_schedules") == [(1,)]
+    for bad in (
+        {"kind": "break", "window": "25:00", "cutoff": None},
+        {"kind": "break", "window": "noon", "cutoff": None},
+        {"kind": "night", "window": "12:00", "cutoff": None},
+        {"kind": "break", "window": "10:00", "cutoff": "11:00"},
+        {"kind": "morning", "window": "06:30", "cutoff": "05:00"},
+        {"kind": "break", "window": "13:00", "cutoff": None, "extra": 1},
+        {"kind": "break", "window": "13:00"},
+    ):
+        assert _call(env, device, "PUT", path, bad).status_code == 422, bad
+    # A cut-off alone is checked against the own window.
+    assert (
+        _call(
+            env, device, "PUT", path, {"kind": "break", "window": None, "cutoff": "14:00"}
+        ).status_code
+        == 422
+    )
+    # Both empty: the own values are gone.
+    gone = _call(env, device, "PUT", path, {"kind": "break", "window": None, "cutoff": None})
+    assert gone.status_code == 200
+    assert env.sql("SELECT count(*) FROM briefing_schedules") == [(0,)]
+    assert _call(env, device, "GET", path).status_code == 200
+    assert env.client.put(path, json={}).status_code == 401

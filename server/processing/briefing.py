@@ -9,8 +9,8 @@ Three kinds with the same technique (one row per user, kind and day) and own con
 * ``evening``: short review of the day (open mails with action, deadlines of today, health of
   the day) and preview of tomorrow (first appointment and lesson, cancellations, deadlines).
 
-Parts of the morning briefing, each one only if its source has something to say (a missing source drops its part and
-never blocks the briefing):
+Parts of the morning briefing, each one only if its source has something to say (a missing
+source drops its part and never blocks the briefing):
 
 Parts, each one only if its source has something to say (a missing source drops its part and
 never blocks the briefing):
@@ -64,8 +64,8 @@ from server.db.models import (
 from server.ingest.mail import MailRecord
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
-from server.processing.calendar import changes_since as calendar_changes
 from server.processing.calendar import CalendarItem, events_for_period
+from server.processing.calendar import changes_since as calendar_changes
 from server.processing.classify import Analysis
 from server.processing.interests import (
     Profile,
@@ -736,7 +736,9 @@ async def health_part(
     Texts come ready from the trend logic. Recent findings count, and sensor reports as long
     as the sensor is still silent. ``since`` replaces the number of days (break and evening),
     ``known`` are item ids an earlier briefing of the day already showed."""
-    since = since if since is not None else now - timedelta(days=settings.vanta_briefing_health_days)
+    since = (
+        since if since is not None else now - timedelta(days=settings.vanta_briefing_health_days)
+    )
     rows = await session.scalars(
         select(Insight)
         .where(
@@ -1386,9 +1388,7 @@ async def compose(
         else:
             await session.execute(
                 update(Briefing)
-                .where(
-                    Briefing.user_id == user_id, Briefing.id == briefing_id(user_id, day, kind)
-                )
+                .where(Briefing.user_id == user_id, Briefing.id == briefing_id(user_id, day, kind))
                 .values(
                     composed_with=composed_with,
                     content=content_blob,
@@ -1523,7 +1523,7 @@ async def load_schedules(
     for kind in KINDS:
         base = default_schedule(settings, kind)
         row = rows.get(kind)
-        result[kind] = merge_schedule(base, row.window, row.cutoff) if row else base
+        result[kind] = merge_schedule(base, row.window_time, row.cutoff_time) if row else base
     return result
 
 
@@ -1573,7 +1573,7 @@ async def load_latest(
         if row.kind not in schedules:
             continue
         kind_ = row.kind
-        window = window_times(row.briefing_date, settings, kind_, schedules[kind_])[2]  # type: ignore[index]
+        window = window_times(row.briefing_date, settings, kind_, schedules[kind_])[2]
         if kind_ != "morning" and window > moment:
             continue
         rank = (row.briefing_date, window)

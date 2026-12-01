@@ -419,7 +419,7 @@ async def _briefing_cards(
     window: Window,
     now: datetime,
 ) -> list[FeedCard]:
-    view = await load_latest(session, encryptor, user_id=user_id)
+    view = await load_latest(session, encryptor, user_id=user_id, settings=settings, now=now)
     if view is None:
         return []
     at = view.updated_at or view.generated_at

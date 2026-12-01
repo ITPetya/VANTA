@@ -455,8 +455,8 @@ class BriefingSchedule(Base):
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     kind: Mapped[str] = mapped_column(String(10), primary_key=True)
-    window: Mapped[str | None] = mapped_column(String(5))
-    cutoff: Mapped[str | None] = mapped_column(String(5))
+    window_time: Mapped[str | None] = mapped_column(String(5))
+    cutoff_time: Mapped[str | None] = mapped_column(String(5))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 

@@ -27,10 +27,13 @@ def upgrade() -> None:
         "briefing_schedules",
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column("kind", sa.String(length=10), nullable=False),
-        sa.Column("window", sa.String(length=5), nullable=True),
-        sa.Column("cutoff", sa.String(length=5), nullable=True),
+        sa.Column("window_time", sa.String(length=5), nullable=True),
+        sa.Column("cutoff_time", sa.String(length=5), nullable=True),
         sa.Column(
-            "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.CheckConstraint(
             "kind IN ('morning', 'break', 'evening')",
@@ -46,6 +49,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("briefing_schedules")
     op.drop_constraint(op.f("ck_briefings_kind_known"), "briefings", type_="check")
-    op.create_check_constraint(
-        op.f("ck_briefings_kind_known"), "briefings", "kind IN ('morning')"
-    )
+    op.create_check_constraint(op.f("ck_briefings_kind_known"), "briefings", "kind IN ('morning')")
