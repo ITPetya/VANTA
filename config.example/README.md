@@ -13,6 +13,7 @@ In `config/` gehören zum Beispiel:
 Vorhandene Vorlagen:
 
 - `sensors.json`: erwartete Frequenz pro Messart (docs/SENSOREN.md)
+- `ntfy/server.yml`: Einstellungen des Push-Servers ntfy (docs/PUSH.md)
 
 Mail, Untis, Nachrichten und WHOOP stehen nicht mehr hier: Jeder Nutzer richtet sie in der App ein (docs/QUELLEN.md).
 

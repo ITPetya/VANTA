@@ -85,6 +85,7 @@ struct SettingsView: View {
                 }
                 HistoryImportSection(uploader: uploader, importer: uploader.history)
                 NotificationSettingsSection(manager: notifications)
+                PushSettingsSection()
                 SiriSettingsSection()
                 FeedbackSection()
         }

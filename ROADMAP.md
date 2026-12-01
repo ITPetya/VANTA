@@ -323,7 +323,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ### M4: Bildschirmzeit und Kontext
 
-- [ ] Bezahlter Apple-Entwickleraccount (Voraussetzung für Family Controls und Apple Push; bewusst nicht vorgesehen, Ersatz: Push über ntfy #125, Kontext ohne Bildschirmzeit #133)
+- [ ] Bezahlter Apple-Entwickleraccount (Voraussetzung für Family Controls und Apple Push; bewusst nicht vorgesehen, Ersatz: Push über ntfy #125, Server und App umgesetzt, Kontext ohne Bildschirmzeit #133)
 - [ ] Umstellung auf Apple Push für dringende Meldungen
 - [ ] Family-Controls-Berechtigung
 - [ ] DeviceActivityMonitor mit Schwellwerten pro Kategorie
@@ -340,7 +340,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Nächtliches Neutraining (#134)
 - [x] Gelernte Zeitfenster ersetzen Startwerte schrittweise (Server, #119; App-Anzeige und Schalter folgen)
 - [ ] Gezieltes Ausprobieren alternativer Zustellungen (Zeiten der Briefings erledigt mit #119, Form und Kanal offen, #134)
-- [ ] Push-Budget und Ruhezeiten (#125, #136)
+- [x] Push-Budget und Ruhezeiten (Server, #125; Auslöser für Stundenplan und Gesundheit und Lernen des Budgets #136 offen)
 - [ ] Nutzerprofil als lesbare Datei, in der App einsehbar und korrigierbar (erste Fassung für Interessen mit #74, siehe M2)
 - [ ] "Warum sehe ich das?" bei jeder Meldung (#136)
 

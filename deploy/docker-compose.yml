@@ -252,6 +252,23 @@ services:
     networks:
       - internal
 
+  # Push server ntfy (docs/PUSH.md). Published only on the Tailscale address from .env, never
+  # on 0.0.0.0. Access only with a token (auth-default-access: deny-all in config/ntfy/server.yml,
+  # template: config.example/ntfy/server.yml). The VANTA services publish through the internal
+  # network (NTFY_URL=http://ntfy:80). Only started with the profile "push"; without NTFY_BIND_HOST it listens on 127.0.0.1 only.
+  ntfy:
+    image: binwiederhall/ntfy:v2.11.0
+    restart: unless-stopped
+    command: ["serve"]
+    volumes:
+      - ../config/ntfy:/etc/ntfy:ro
+      - vanta_ntfy:/var/lib/ntfy
+    networks:
+      - internal
+    ports:
+      - "${NTFY_BIND_HOST:-127.0.0.1}:${NTFY_PORT:-8080}:80"
+    profiles: ["push"]
+
   # LLM access through Claude Code with the subscription (docs/KI.md). No published port.
   # Image with Node and the CLI; the token is read from secrets/llm_token (output of
   # `claude setup-token`). The default command only shows the state and makes no call; a test
@@ -353,3 +370,4 @@ networks:
 
 volumes:
   vanta_db:
+  vanta_ntfy:
