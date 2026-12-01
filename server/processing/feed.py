@@ -329,10 +329,13 @@ def insight_card(row: Insight, text: str) -> FeedCard:
         "streak": "Serie bei deinen Werten",
         "trend": "Trend bei deinen Werten",
         "sensor_missing": "Ein Sensor meldet sich nicht",
+        "context": "Zusammenhang in deinen Daten",
     }
     reason = (
         "Für diesen Sensor kamen keine Werte mehr an"
         if row.kind == "sensor_missing"
+        else "Wochenauswertung deiner Werte mit Terminen und Mails, lokal ohne KI"
+        if row.kind == "context"
         else "Auffälligkeit in deinen Messwerten, lokal ausgewertet ohne KI"
     )
     return _card(

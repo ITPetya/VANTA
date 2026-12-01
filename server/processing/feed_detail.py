@@ -252,6 +252,7 @@ async def _insight(
         "streak": "Serie bei deinen Werten",
         "trend": "Trend bei deinen Werten",
         "sensor_missing": "Ein Sensor meldet sich nicht",
+        "context": "Zusammenhang in deinen Daten",
     }
     return (
         titles.get(row.kind, "Erkenntnis"),

@@ -30,7 +30,7 @@ class InsightItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: UUID
-    kind: Literal["spike", "streak", "trend", "sensor_missing"]
+    kind: Literal["spike", "streak", "trend", "sensor_missing", "context"]
     metric: str = Field(max_length=50)
     origin: str = Field(max_length=100)
     period_start: date

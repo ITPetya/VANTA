@@ -679,7 +679,7 @@ class Insight(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "kind", "metric", "origin", "period_start", "period_end"),
         CheckConstraint(
-            "kind IN ('spike', 'streak', 'trend', 'sensor_missing')", name="kind_known"
+            "kind IN ('spike', 'streak', 'trend', 'sensor_missing', 'context')", name="kind_known"
         ),
         CheckConstraint("status IN ('new', 'seen')", name="status_known"),
         CheckConstraint("severity BETWEEN 1 AND 3", name="severity_range"),
