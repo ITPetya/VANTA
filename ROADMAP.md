@@ -309,7 +309,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Mail: älteren Posteingang einmalig aufräumen (Altbestand abrufen in Etappen, nur Posteingang und Gesendet, eigene Kandidatengruppe, keine KI für den Bestand, Gruppen nach Domain mit Bestätigung, Verschieben in Etappen; Server und App, docs/MAIL-SORTIEREN.md, #116; App nicht auf einem Mac gebaut, Test mit echten Postfächern steht aus)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
 - [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
-- [ ] Wichtig-Liste für Personen und Absender
+- [x] Wichtig-Liste für Personen und Absender (Adresse, Domain, Person; Stufen "sofort melden" und "nur hervorheben"; Vorschläge mit Bestätigung; Wirkung in Feed, Briefing und Aussortieren; Sofortmeldung als lokale Mitteilung beim Aufwecken oder Öffnen, echte Push-Zustellung und Kalender-Teilnehmer als Signal stehen aus; Server und App, docs/WICHTIG.md, #120; App nicht auf einem Mac gebaut)
 - [ ] Prioritätsklassen und Dringlichkeitsprüfung
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
 - [ ] Prompt Caching für Profil und Systemanweisungen

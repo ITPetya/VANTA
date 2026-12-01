@@ -86,6 +86,7 @@ struct RootView: View {
         case .mails:
             FeedView(feed: feed, kind: "mail", title: "Mails mit Handlung", onOpenTarget: openTarget)
         case .sorted: SortedView(manager: mailSort)
+        case .important: ImportantView()
         case .briefing: BriefingView(manager: briefing, mailSort: mailSort)
         case .health: HealthOverviewView(health: health)
         case .insights: InsightsView(insights: insights)

@@ -41,6 +41,8 @@ final class InsightsManager: ObservableObject {
             lastFetch = Date()
             UserDefaults.standard.set(lastFetch, forKey: SettingsKey.lastInsightFetch)
             await announceNew(fetched)
+            // Important list: alerts of mails of "report at once" entries (docs/WICHTIG.md).
+            await ImportantAlerts.announce(client: client, notifications: notifications)
         } catch {
             lastError = error.localizedDescription
         }

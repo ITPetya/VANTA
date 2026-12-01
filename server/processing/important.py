@@ -299,7 +299,10 @@ class Matcher:
             if entry.body.domain:
                 sets[tag + "d"].add(entry.body.domain)
         return cls(
-            frozenset(sets["ia"]), frozenset(sets["ha"]), frozenset(sets["id"]), frozenset(sets["hd"])
+            frozenset(sets["ia"]),
+            frozenset(sets["ha"]),
+            frozenset(sets["id"]),
+            frozenset(sets["hd"]),
         )
 
     @staticmethod
@@ -500,9 +503,7 @@ def find_candidates(
         if not reasons:
             continue
         score = written[address] * 0.5 + quick[address] * 2.0 + useful[address] * 1.5
-        result.append(
-            Candidate(address, names.get(address) or address, tuple(reasons), score)
-        )
+        result.append(Candidate(address, names.get(address) or address, tuple(reasons), score))
     result.sort(key=lambda c: (-c.score, c.address))
     return result
 
@@ -564,7 +565,9 @@ async def refresh_suggestions(
     for entry in entries:
         known.update(entry.body.addresses)
     for row in rows:
-        known.add(SuggestionBody.model_validate_json(_decrypt(encryptor, user_id, row.payload)).address)
+        known.add(
+            SuggestionBody.model_validate_json(_decrypt(encryptor, user_id, row.payload)).address
+        )
         pending += row.status == "pending"
     room = MAX_PENDING_SUGGESTIONS - pending
     if room <= 0:
@@ -584,7 +587,9 @@ async def refresh_suggestions(
         )
     ).all()
     rated = {m.partition(":")[2] for m in ratings}
-    useful_senders = [r.sender for folder, r, mail_id in records if str(mail_id) in rated and r.sender]
+    useful_senders = [
+        r.sender for folder, r, mail_id in records if str(mail_id) in rated and r.sender
+    ]
     candidates = find_candidates(
         sent=sent, received=received, useful_senders=useful_senders, known=known
     )

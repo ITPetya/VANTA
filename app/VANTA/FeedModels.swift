@@ -38,7 +38,7 @@ struct FeedCard: Decodable, Identifiable, Equatable, Hashable {
         case "briefing": "Briefing"
         case "insight": "Erkenntnis"
         case "today": "Heute"
-        case "mail": "Mail mit Handlung"
+        case "mail": "Mail"
         case "news": "Aus der Welt"
         default: "Meldung"
         }

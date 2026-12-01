@@ -27,7 +27,6 @@ from server.processing.important import (
     MAX_NAME_LENGTH,
     MAX_OPEN_ALERTS,
     MAX_PENDING_SUGGESTIONS,
-    EntryBody,
     EntryLimitError,
 )
 
@@ -247,7 +246,7 @@ async def from_mail(
     session: Annotated[AsyncSession, Depends(get_session)],
     encryptor: Annotated[Encryptor, Depends(get_upload_encryptor)],
 ) -> EntryResponse:
-    """"Mark sender as important" in the detail view of a mail. A mail of another user and an
+    """ "Mark sender as important" in the detail view of a mail. A mail of another user and an
     unknown one both give 404."""
     sender = await important.sender_of_mail(
         session, encryptor, user_id=device.user_id, mail_id=mail_id

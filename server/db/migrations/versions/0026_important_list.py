@@ -48,7 +48,9 @@ def upgrade() -> None:
         "important_suggestions",
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("status", sa.String(length=10), server_default=sa.text("'pending'"), nullable=False),
+        sa.Column(
+            "status", sa.String(length=10), server_default=sa.text("'pending'"), nullable=False
+        ),
         sa.Column("payload", sa.LargeBinary(), nullable=False),
         sa.Column(
             "created_at",
@@ -66,9 +68,7 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("user_id", "id", name=op.f("pk_important_suggestions")),
     )
-    op.create_index(
-        "ix_important_suggestions_user", "important_suggestions", ["user_id", "status"]
-    )
+    op.create_index("ix_important_suggestions_user", "important_suggestions", ["user_id", "status"])
     op.create_table(
         "important_alerts",
         sa.Column("user_id", sa.BigInteger(), nullable=False),
