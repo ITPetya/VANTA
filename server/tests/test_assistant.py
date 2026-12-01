@@ -65,7 +65,7 @@ def _speakable(*texts: str) -> None:
 
 def _card(
     kind: str = "mail", title: str = "Absender Eins", text: str = "Bitte antworten.", **c: Any
-):
+) -> FeedCard:
     item_id = f"{kind}:{uuid.uuid4()}"
     values: dict[str, Any] = {
         "id": item_id,

@@ -314,6 +314,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
 - [ ] Prompt Caching für Profil und Systemanweisungen
 - [x] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Server und App, docs/BRIEFING.md, #75 und #118; Test mit echtem Modell und App auf dem Gerät stehen aus, die App-Änderungen von #118 sind nicht auf einem Mac gebaut)
+- [x] Siri-Befehle per App Intents (15 Befehle, 10 davon mit mitgelieferten Sätzen; Server `GET /v1/assistant/{intent}` ohne zusätzlichen KI-Aufruf, docs/SIRI.md, #124; App nicht auf einem Mac gebaut, Test mit Siri auf dem Gerät steht aus)
 - [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
 - [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht mit #97 umgesetzt, nicht gebaut; Test mit echten Daten steht aus)
 - [x] Feed: Bewertungen bleiben erhalten (`feedback` je Karte), Detailansicht für jeden Beitrag (`GET /v1/feed/cards/{id}`, Server und App, #109; App nicht gebaut)
