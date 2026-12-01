@@ -421,7 +421,7 @@ class Briefing(Base):
     __tablename__ = "briefings"
     __table_args__ = (
         UniqueConstraint("user_id", "kind", "briefing_date"),
-        CheckConstraint("kind IN ('morning')", name="kind_known"),
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
         CheckConstraint("composed_with IN ('ai', 'list')", name="composed_with_known"),
         Index("ix_briefings_date", "user_id", "briefing_date"),
     )
@@ -439,6 +439,25 @@ class Briefing(Base):
     # Last change by the freshness check, and the time of the last check.
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BriefingSchedule(Base):
+    """Own times of one user for one briefing kind (overrides ``VANTA_BRIEFING_*``).
+
+    Local times as ``HH:MM``. ``None`` leaves that value at the setting. Prepares the learned
+    delivery times: whatever learns them writes here, the briefing service only reads.
+    """
+
+    __tablename__ = "briefing_schedules"
+    __table_args__ = (
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    window: Mapped[str | None] = mapped_column(String(5))
+    cutoff: Mapped[str | None] = mapped_column(String(5))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
