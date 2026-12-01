@@ -28,6 +28,7 @@ from server.db.models import CalendarEvent, Insight, MailMessage, NewsArticle, R
 from server.ingest.mail import MailRecord
 from server.processing.briefing import _cut, _sender_name, load_latest
 from server.processing.calendar import events_for_period
+from server.processing import cross_refs
 from server.processing.classify import Analysis
 from server.processing.feed import (
     CARD_ID_PATTERN,
@@ -44,6 +45,8 @@ from server.processing.untis import lessons_for_period
 BODY_LIMIT = 3000
 MAX_FIELDS = 20
 MAX_HISTORY_DAYS = 30
+MAX_RELATED = 10
+_RELATED_KIND = {"mail": "mail", "news": "news", "event": "event", "lesson": "lesson"}
 
 _URGENCY = {
     "now": "Sofort",
@@ -66,6 +69,19 @@ class DetailField(BaseModel):
     value: str = Field(min_length=1, max_length=1000)
 
 
+class RelatedItem(BaseModel):
+    """One entry of "Hängt zusammen mit": an item of the feed (``card_id``) or a person
+    (``entity_id``, the page "Was VANTA weiß")."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["mail", "event", "lesson", "news", "person"]
+    title: str = Field(min_length=1, max_length=300)
+    reason: str = Field(min_length=1, max_length=700)
+    card_id: str | None = Field(default=None, max_length=100, pattern=CARD_ID_PATTERN)
+    entity_id: uuid.UUID | None = None
+
+
 class CardDetail(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -80,6 +96,8 @@ class CardDetail(BaseModel):
     link: str | None = Field(default=None, max_length=2000)
     feedback: Literal["useful", "not_useful"] | None = None
     read: bool
+    # "Hängt zusammen mit": linked items and persons, best link first.
+    related: list[RelatedItem] = Field(default_factory=list, max_length=MAX_RELATED)
 
 
 class _Draft:
@@ -350,6 +368,7 @@ async def build_detail(
     user_id: int,
     card_id: str,
     now: datetime | None = None,
+    with_related: bool = True,
 ) -> CardDetail | None:
     """Detail of one card of the user, ``None`` if there is no such item of this user."""
     now = now or datetime.now(UTC)
@@ -398,7 +417,13 @@ async def build_detail(
     states = await load_states(session, user_id=user_id, card_ids=[card_id])
     ratings = await load_ratings(session, user_id=user_id, card_ids=[card_id])
     rating = ratings.get(card_id)
+    related = (
+        await _related(session, encryptor, settings, user_id=user_id, card_id=card_id, now=now)
+        if with_related
+        else []
+    )
     return CardDetail(
+        related=related,
         id=card_id,
         kind=kind,
         title=title or "Meldung",
@@ -409,3 +434,55 @@ async def build_detail(
         feedback="useful" if rating == "useful" else "not_useful" if rating else None,
         read=insight_read or "opened" in states.get(card_id, set()),
     )
+
+
+async def _related(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    settings: Settings,
+    *,
+    user_id: int,
+    card_id: str,
+    now: datetime,
+) -> list[RelatedItem]:
+    """Links of this item: the other items (with their own title) and persons of the link.
+    Items that no longer exist are left out; a failure here never costs the detail."""
+    try:
+        links = await cross_refs.load_links(
+            session, encryptor, user_id=user_id, today=now.date()
+        )
+    except Exception:  # noqa: BLE001 - the detail works without cross references
+        await session.rollback()
+        return []
+    items: list[RelatedItem] = []
+    seen: set[str] = set()
+    for link in links:
+        if card_id not in link.card_ids():
+            continue
+        for other in link.other_card_ids(card_id):
+            if other in seen:
+                continue
+            detail = await build_detail(
+                session, encryptor, settings, user_id=user_id, card_id=other, now=now,
+                with_related=False,
+            )
+            if detail is None:
+                continue
+            seen.add(other)
+            items.append(
+                RelatedItem(
+                    kind=_RELATED_KIND[other.partition(":")[0]],  # type: ignore[arg-type]
+                    title=detail.title,
+                    reason=link.reason,
+                    card_id=other,
+                )
+            )
+        for entity_id, kind, name in link.entities:
+            key = f"person:{entity_id}"
+            if kind != "person" or key in seen:
+                continue
+            seen.add(key)
+            items.append(
+                RelatedItem(kind="person", title=name, reason=link.reason, entity_id=entity_id)
+            )
+    return items[:MAX_RELATED]
