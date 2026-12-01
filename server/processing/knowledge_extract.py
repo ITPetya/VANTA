@@ -273,6 +273,9 @@ async def mail_batches(
             )
         ).first()
         if row is None or row[1].sensitivity >= 3:
+            # Nothing to read (gone, or level 3): recorded as read, so it does not block the
+            # next rounds.
+            batches.append(SourceBatch("mail", str(mail_id), ()))
             continue
         message, raw = row
         record = MailRecord.model_validate_json(
