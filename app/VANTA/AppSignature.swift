@@ -30,6 +30,7 @@ enum AppSignature {
         guard fire > now else { return }
         let content = UNMutableNotificationContent()
         content.title = "VANTA läuft morgen ab"
+        content.userInfo = [NotificationTarget.userInfoKey: NotificationTarget.screen(.settings).userInfoValue]
         content.body = "Die Signatur wurde nicht automatisch erneuert. iPhone ins Heim-WLAN bringen oder per Kabel aktualisieren."
         let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         let request = UNNotificationRequest(

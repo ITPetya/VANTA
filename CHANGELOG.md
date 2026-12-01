@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Behoben
+- App: Antippen einer Mitteilung öffnet die App nicht mehr mit schwarzem Bildschirm, sondern direkt den passenden Teil (Briefing, Erkenntnisse, wichtige Mail, Einstellungen bei Signatur-Erinnerung)
+
 ### Geändert
 - ROADMAP: offene Punkte mit Issues verknüpft (#118 bis #141), Neusignierung über WLAN statt SideStore abgehakt, Cloudflare zurückgestellt, M4 ohne bezahltes Konto über ntfy und Kontext ohne Bildschirmzeit
 
