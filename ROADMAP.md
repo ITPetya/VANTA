@@ -337,8 +337,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 - [ ] Relevanzmodell auf Basis des gesammelten Feedbacks
 - [ ] Nächtliches Neutraining
-- [ ] Gelernte Zeitfenster ersetzen Startwerte schrittweise
-- [ ] Gezieltes Ausprobieren alternativer Zustellungen
+- [x] Gelernte Zeitfenster ersetzen Startwerte schrittweise (Server, #119; App-Anzeige und Schalter folgen)
+- [ ] Gezieltes Ausprobieren alternativer Zustellungen (Zeiten der Briefings erledigt mit #119, Form und Kanal offen)
 - [ ] Push-Budget und Ruhezeiten
 - [ ] Nutzerprofil als lesbare Datei, in der App einsehbar und korrigierbar (erste Fassung für Interessen mit #74, siehe M2)
 - [ ] "Warum sehe ich das?" bei jeder Meldung

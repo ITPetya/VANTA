@@ -116,7 +116,7 @@ class AutoAdjustIn(BaseModel):
 
 
 class DeliveryOut(BaseModel):
-    """"Warum jetzt?" for one kind: the time in use today, the start value and the reason."""
+    """ "Warum jetzt?" for one kind: the time in use today, the start value and the reason."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -230,7 +230,9 @@ async def set_auto_adjust(
 ) -> DeliveryResponse:
     """Switch the learning of one kind on or off (idempotent). Switching it on again drops the
     own window time, so the learned time takes over."""
-    await set_auto_adjust_switch(session, user_id=device.user_id, kind=body.kind, enabled=body.enabled)
+    await set_auto_adjust_switch(
+        session, user_id=device.user_id, kind=body.kind, enabled=body.enabled
+    )
     await session.commit()
     return await delivery(device, session, settings)
 
@@ -260,7 +262,7 @@ async def set_schedule(
         cutoff = body.cutoff or current.cutoff
         if cutoff is not None and cutoff >= window:
             raise HTTPException(status_code=422, detail="the cut-off must be before the window")
-        values = {
+        values: dict[str, object] = {
             "window_time": body.window,
             "cutoff_time": body.cutoff,
             "updated_at": datetime.now(UTC),

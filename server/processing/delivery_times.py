@@ -52,7 +52,11 @@ logger = logging.getLogger("vanta.briefing")
 Kind = Literal["morning", "break", "evening"]
 DayType = Literal["weekday", "weekend"]
 SOURCE_KEY = "delivery_learning"
-NAMES: dict[str, str] = {"morning": "Morgenbriefing", "break": "Pausenbriefing", "evening": "Abendbriefing"}
+NAMES: dict[str, str] = {
+    "morning": "Morgenbriefing",
+    "break": "Pausenbriefing",
+    "evening": "Abendbriefing",
+}
 GRID = 5  # minutes: times are rounded to this grid
 STEP_PAUSE = timedelta(days=7)
 # A reading later than this after the delivery is a glance on the way, not the reading time.
@@ -184,13 +188,18 @@ def propose(
         return Proposal(current, False, f"{habit}, die Zeit {current} passt.", len(usable))
     if last_change is not None and now - last_change < STEP_PAUSE:
         return Proposal(
-            current, False, f"{habit}, die Zeit ändert sich höchstens einmal pro Woche.", len(usable)
+            current,
+            False,
+            f"{habit}, die Zeit ändert sich höchstens einmal pro Woche.",
+            len(usable),
         )
     step = settings.vanta_delivery_max_step_minutes
     moved = here + max(-step, min(step, wanted - here))
     moved = confine(_snap(moved), to_minutes(start_value), settings)
     if moved == here:
-        return Proposal(current, False, f"{habit}, weiter geht es nicht (Korridor, Ruhezeit).", len(usable))
+        return Proposal(
+            current, False, f"{habit}, weiter geht es nicht (Korridor, Ruhezeit).", len(usable)
+        )
     note = f" ({busy} Tage mit Termin zur Zustellzeit nicht gezählt)" if busy else ""
     return Proposal(
         to_text(moved),
@@ -213,7 +222,11 @@ def exploration(
         return learned, 0
     sign = 1 if digest[4] % 2 == 0 else -1
     here = to_minutes(learned)
-    trial = confine(_snap(here + sign * settings.vanta_delivery_explore_minutes), to_minutes(start_value), settings)
+    trial = confine(
+        _snap(here + sign * settings.vanta_delivery_explore_minutes),
+        to_minutes(start_value),
+        settings,
+    )
     if trial == here:
         return learned, 0
     return to_text(trial), trial - here
@@ -300,7 +313,9 @@ async def collect_readings(
     planned = {
         (d.kind, d.day): d
         for d in await session.scalars(
-            select(DeliveryDay).where(DeliveryDay.user_id == user_id, DeliveryDay.day >= since.date() - timedelta(days=1))
+            select(DeliveryDay).where(
+                DeliveryDay.user_id == user_id, DeliveryDay.day >= since.date() - timedelta(days=1)
+            )
         )
     }
     # Earliest opening per kind and day wins; a delivery time from a notification is kept.
@@ -437,9 +452,11 @@ async def learn_user(
                 result.kept += 1
                 continue
             changed_at = now if proposal.changed else (row.changed_at if row else None)
+            # "Why now?" names the last change; a quiet night does not overwrite it.
+            keep_reason = not proposal.changed and row is not None and row.changed_at is not None
             values = {
                 "window_time": proposal.window,
-                "reason": proposal.reason[:200],
+                "reason": (row.reason if keep_reason and row else proposal.reason)[:200],
                 "observations": proposal.observations,
                 "changed_at": changed_at,
                 "updated_at": now,

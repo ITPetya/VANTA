@@ -66,9 +66,9 @@ from server.db.models import (
 from server.ingest.mail import MailRecord
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
+from server.processing import delivery_times
 from server.processing.calendar import CalendarItem, events_for_period
 from server.processing.calendar import changes_since as calendar_changes
-from server.processing import delivery_times
 from server.processing.classify import Analysis
 from server.processing.interests import (
     Profile,
@@ -1571,7 +1571,7 @@ async def load_schedule(
 async def delivery_overview(
     session: AsyncSession, settings: Settings, *, user_id: int, now: datetime
 ) -> list[dict[str, object]]:
-    """"Warum jetzt?" per kind: time in use today, start value, switch, reason of the change."""
+    """ "Warum jetzt?" per kind: time in use today, start value, switch, reason of the change."""
     day = local_day(now, settings)
     schedules = await load_schedules(session, settings, user_id=user_id, day=day)
     own = {

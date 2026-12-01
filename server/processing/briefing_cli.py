@@ -2,7 +2,7 @@
 
 python -m server.processing.briefing_cli once     compose now or check an existing one
 python -m server.processing.briefing_cli run      scheduled run (loop, times from .env, all kinds)
-python -m server.processing.briefing_cli learn    learn the delivery times now (also runs nightly in ``run``)
+python -m server.processing.briefing_cli learn    learn delivery times now (nightly in ``run``)
 python -m server.processing.briefing_cli status   today's briefings (no model call)
 python -m server.processing.briefing_cli preview  tomorrow's briefing from what is known now
                                                    (--day YYYY-MM-DD, --no-ai), stores nothing
