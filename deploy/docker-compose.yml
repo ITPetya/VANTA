@@ -324,7 +324,7 @@ services:
     networks:
       - internal
 
-  # Morning briefing (docs/BRIEFING.md): composed before the delivery window, checked for
+  # Briefings: morning, break and evening (docs/BRIEFING.md): composed before the delivery window, checked for
   # freshness shortly before it. No published port. Needs the LLM image and token like
   # `classify`; without model access the briefing is made as a list without running text.
   briefing:
