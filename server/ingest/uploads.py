@@ -83,6 +83,9 @@ _SOURCES = {
     # may wait for the model, so it has its own key.
     "briefing": (24 * 3600, 2),
     "briefing_ai": (36 * 3600, 2),
+    # Nightly learning of the delivery times (server/processing/delivery_times.py), level 1:
+    # only times of the day, no content. A missing night counts as silence.
+    "delivery_learning": (36 * 3600, 1),
 }
 
 HealthMetric = Literal[

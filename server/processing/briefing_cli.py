@@ -2,6 +2,7 @@
 
 python -m server.processing.briefing_cli once     compose now or check an existing one
 python -m server.processing.briefing_cli run      scheduled run (loop, times from .env, all kinds)
+python -m server.processing.briefing_cli learn    learn delivery times now (nightly in ``run``)
 python -m server.processing.briefing_cli status   today's briefings (no model call)
 python -m server.processing.briefing_cli preview  tomorrow's briefing from what is known now
                                                    (--day YYYY-MM-DD, --no-ai), stores nothing
@@ -25,7 +26,7 @@ from server.db.models import Briefing
 from server.db.session import get_session_factory
 from server.ingest.source_store import all_user_ids
 from server.ingest.user_sources import for_each_user
-from server.processing import briefing
+from server.processing import briefing, delivery_times
 
 logger = logging.getLogger("vanta.briefing")
 
@@ -50,6 +51,19 @@ async def once(settings: Settings, kind: briefing.Kind = briefing.KIND) -> None:
         print(f"Nutzer {user_id}: Briefing ({kind}) {briefing.describe(result)}")
         if result.unavailable_until is not None:
             print(f"KI nicht verfügbar bis {result.unavailable_until.isoformat()}")
+
+
+async def learn(settings: Settings) -> None:
+    """Learned delivery times for all users (idempotent). Output: counts only."""
+    factory = get_session_factory()
+    async with factory() as session:
+        user_ids = await all_user_ids(session)
+    results = await delivery_times.run_nightly(factory, settings, user_ids=user_ids)
+    for user_id, result in results.items():
+        print(
+            f"Nutzer {user_id}: Zustellzeiten, geändert {result.changed}, "
+            f"unverändert {result.kept}, übersprungen {result.skipped}"
+        )
 
 
 async def status(settings: Settings, kind: briefing.Kind = briefing.KIND) -> None:
@@ -138,8 +152,17 @@ async def run_forever(settings: Settings) -> None:
     before the window asks again only if the parts changed)."""
     factory = get_session_factory()
     encryptor = get_encryptor()
+    learned_on: date | None = None
     while True:
         now = datetime.now(UTC)
+        local = now.astimezone(ZoneInfo(settings.vanta_timezone))
+        if local.hour >= settings.vanta_delivery_run_hour and learned_on != local.date():
+            # Nightly learning of the delivery times; repeating it changes nothing.
+            learned_on = local.date()
+            try:
+                await learn(settings)
+            except Exception as exc:  # noqa: BLE001 - the briefings go on with the old times
+                logger.error("delivery learning failed: %s", type(exc).__name__)
         try:
             async with factory() as session:
                 user_ids = await all_user_ids(session)
@@ -174,7 +197,7 @@ async def run_forever(settings: Settings) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m server.processing.briefing_cli")
-    parser.add_argument("command", choices=["once", "run", "status", "preview"])
+    parser.add_argument("command", choices=["once", "run", "learn", "status", "preview"])
     parser.add_argument("--day", type=date.fromisoformat, default=None)
     parser.add_argument("--no-ai", action="store_true", help="preview without model call")
     parser.add_argument("--kind", choices=list(briefing.KINDS), default=briefing.KIND)
@@ -183,6 +206,8 @@ def main() -> int:
     settings = get_settings()
     if args.command == "once":
         asyncio.run(once(settings, args.kind))
+    elif args.command == "learn":
+        asyncio.run(learn(settings))
     elif args.command == "status":
         asyncio.run(status(settings, args.kind))
     elif args.command == "preview":

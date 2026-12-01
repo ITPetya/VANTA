@@ -28,11 +28,13 @@ from server.processing.briefing import (
     BriefingSection,
     BriefingView,
     Kind,
+    delivery_overview,
     load_archive,
     load_latest,
     load_schedule,
     planned_windows,
 )
+from server.processing.delivery_times import reset_learning, set_auto_adjust_switch
 
 router = APIRouter(prefix="/v1/briefings", tags=["public"])
 
@@ -104,6 +106,38 @@ class ScheduleIn(BaseModel):
         return value
 
 
+class AutoAdjustIn(BaseModel):
+    """Switch "adjust time automatically" for one kind."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Kind
+    enabled: bool
+
+
+class DeliveryOut(BaseModel):
+    """ "Warum jetzt?" for one kind: the time in use today, the start value and the reason."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Kind
+    # Local times "HH:MM".
+    current: str = Field(pattern=r"^\d{2}:\d{2}$")
+    start_value: str = Field(pattern=r"^\d{2}:\d{2}$")
+    auto_adjust: bool
+    # An own time of the user is set (it wins and pauses the learning).
+    manual: bool
+    # Today is a trial day with a slightly different time.
+    explored: bool
+    reason: str = Field(max_length=200)
+
+
+class DeliveryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kinds: list[DeliveryOut] = Field(max_length=len(KINDS))
+
+
 def _factory(session: AsyncSession) -> async_sessionmaker[AsyncSession]:
     """Own sessions for the dry run of the selection, on the connection pool of the request."""
     return async_sessionmaker(session.bind, expire_on_commit=False)
@@ -170,6 +204,39 @@ async def schedule(
     )
 
 
+@router.get("/delivery", response_model=DeliveryResponse)
+async def delivery(
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeliveryResponse:
+    """Per kind: time in use today, start value, switch and the reason of the last change."""
+    return DeliveryResponse(
+        kinds=[
+            DeliveryOut(**info)
+            for info in await delivery_overview(
+                session, settings, user_id=device.user_id, now=datetime.now(UTC)
+            )
+        ]
+    )
+
+
+@router.put("/auto-adjust", response_model=DeliveryResponse)
+async def set_auto_adjust(
+    body: AutoAdjustIn,
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeliveryResponse:
+    """Switch the learning of one kind on or off (idempotent). Switching it on again drops the
+    own window time, so the learned time takes over."""
+    await set_auto_adjust_switch(
+        session, user_id=device.user_id, kind=body.kind, enabled=body.enabled
+    )
+    await session.commit()
+    return await delivery(device, session, settings)
+
+
 @router.put("/schedule", response_model=ScheduleResponse)
 async def set_schedule(
     body: ScheduleIn,
@@ -195,11 +262,15 @@ async def set_schedule(
         cutoff = body.cutoff or current.cutoff
         if cutoff is not None and cutoff >= window:
             raise HTTPException(status_code=422, detail="the cut-off must be before the window")
-        values = {
+        values: dict[str, object] = {
             "window_time": body.window,
             "cutoff_time": body.cutoff,
             "updated_at": datetime.now(UTC),
         }
+        if body.window is not None:
+            # An own time wins and pauses the learning of this kind; what was learned is reset.
+            values["auto_adjust"] = False
+            await reset_learning(session, user_id=user_id, kind=body.kind)
         await session.execute(
             insert(BriefingSchedule)
             .values(user_id=user_id, kind=body.kind, **values)

@@ -457,7 +457,60 @@ class BriefingSchedule(Base):
     kind: Mapped[str] = mapped_column(String(10), primary_key=True)
     window_time: Mapped[str | None] = mapped_column(String(5))
     cutoff_time: Mapped[str | None] = mapped_column(String(5))
+    # Switch "adjust time automatically": off pauses the learning of this kind (set when the
+    # user sets an own time, see server/processing/delivery_times.py).
+    auto_adjust: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+DAY_TYPES = ("weekday", "weekend")
+
+
+class DeliveryTime(Base):
+    """Learned delivery time of one user for one briefing kind and day type.
+
+    Written only by the nightly learning run (server/processing/delivery_times.py), read by the
+    briefing service. ``window_time`` is the local ``HH:MM`` the run settled on; ``reason`` is
+    a short German sentence for "Warum jetzt?" (no personal content, only times).
+    """
+
+    __tablename__ = "delivery_times"
+    __table_args__ = (
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
+        CheckConstraint("day_type IN ('weekday', 'weekend')", name="day_type_known"),
+        CheckConstraint("observations >= 0", name="observations_nonnegative"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    day_type: Mapped[str] = mapped_column(String(7), primary_key=True)
+    window_time: Mapped[str] = mapped_column(String(5))
+    reason: Mapped[str] = mapped_column(String(200))
+    observations: Mapped[int] = mapped_column(Integer)
+    # Last time the time itself moved (steps are limited per week).
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class DeliveryDay(Base):
+    """Planned delivery time of one user, kind and day, marked when it is a trial.
+
+    ``explored``: on a small share of days the time deviates a little from the learned one, so
+    the learning does not stay in its first optimum. The mark keeps these days apart in the data.
+    """
+
+    __tablename__ = "delivery_days"
+    __table_args__ = (
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    window_time: Mapped[str] = mapped_column(String(5))
+    explored: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    offset_minutes: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
