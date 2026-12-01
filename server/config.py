@@ -1,5 +1,6 @@
 """Server configuration, read from environment variables (.env)."""
 
+from datetime import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -146,13 +147,44 @@ class Settings(BaseSettings):
     # mails the user wrote. Sent mails weigh more than received ones.
     vanta_interest_sent_folders: str = Field(default="sent,gesendet", min_length=1, max_length=200)
 
+    # Knowledge base and cross references (see docs/WISSENSBASIS.md).
+    # Half-life of the weight of a mention in days; older mentions fade but are not deleted.
+    vanta_knowledge_half_life_days: int = Field(default=90, ge=1, le=730)
+    # Minutes between two runs of the recognition.
+    vanta_knowledge_interval_minutes: int = Field(default=30, ge=5, le=1440)
+
     # Morning briefing (see docs/BRIEFING.md).
     # Local time (``VANTA_TIMEZONE``) of the delivery window the briefing is made for.
     vanta_briefing_window: str = Field(default="07:00", pattern=r"^\d{2}:\d{2}$")
+    # Break and evening briefing (docs/BRIEFING.md): window and cut-off time ("Annahmeschluss").
+    # These briefings are composed at the cut-off and checked for freshness before the window.
+    # Every user may override the times (table ``briefing_schedules``).
+    vanta_briefing_break_window: str = Field(default="12:30", pattern=r"^\d{2}:\d{2}$")
+    vanta_briefing_break_cutoff: str = Field(default="10:30", pattern=r"^\d{2}:\d{2}$")
+    vanta_briefing_evening_window: str = Field(default="21:00", pattern=r"^\d{2}:\d{2}$")
+    vanta_briefing_evening_cutoff: str = Field(default="18:00", pattern=r"^\d{2}:\d{2}$")
     # The briefing is composed this many minutes before the window ...
     vanta_briefing_compose_minutes: int = Field(default=30, ge=5, le=180)
     # ... and checked for freshness this many minutes before it (shorter than compose).
     vanta_briefing_check_minutes: int = Field(default=5, ge=1, le=60)
+    # Learned delivery times (docs/BRIEFING.md, "Gelernte Zustellzeiten"). Sliding window in days
+    # and the minimum number of readings per kind and day type; fewer keeps the start value.
+    vanta_delivery_learning_days: int = Field(default=21, ge=7, le=90)
+    vanta_delivery_min_observations: int = Field(default=7, ge=3, le=60)
+    # Deliver this many minutes before the median reading time ...
+    vanta_delivery_lead_minutes: int = Field(default=10, ge=0, le=60)
+    # ... in steps of at most this many minutes per week ...
+    vanta_delivery_max_step_minutes: int = Field(default=15, ge=5, le=60)
+    # ... and never further than this from the start value.
+    vanta_delivery_corridor_minutes: int = Field(default=120, ge=0, le=360)
+    # Share of days with a slightly different time (trial), and how far it deviates.
+    vanta_delivery_explore_share: float = Field(default=0.10, ge=0, le=0.5)
+    vanta_delivery_explore_minutes: int = Field(default=20, ge=5, le=60)
+    # Local hour of the nightly learning run.
+    vanta_delivery_run_hour: int = Field(default=3, ge=0, le=5)
+    # Quiet hours (local): no delivery time is learned into this span (may cross midnight).
+    quiet_hours_start: str = Field(default="22:30", pattern=r"^\d{2}:\d{2}$")
+    quiet_hours_end: str = Field(default="06:30", pattern=r"^\d{2}:\d{2}$")
     # Articles in the briefing and how old (hours) they may be.
     vanta_briefing_news_count: int = Field(default=5, ge=1, le=10)
     vanta_briefing_news_max_age_hours: int = Field(default=36, ge=1, le=168)
@@ -226,6 +258,23 @@ class Settings(BaseSettings):
             raise ValueError("TREND_MIN_DAYS must not exceed TREND_WINDOW_DAYS")
         if self.untis_school_start_hour >= self.untis_school_end_hour:
             raise ValueError("UNTIS_SCHOOL_START_HOUR must be before UNTIS_SCHOOL_END_HOUR")
+        for name in (
+            "vanta_briefing_window",
+            "vanta_briefing_break_window",
+            "vanta_briefing_break_cutoff",
+            "vanta_briefing_evening_window",
+            "vanta_briefing_evening_cutoff",
+            "quiet_hours_start",
+            "quiet_hours_end",
+        ):
+            try:
+                time.fromisoformat(getattr(self, name))
+            except ValueError as exc:
+                raise ValueError(f"{name.upper()} is not a valid time") from exc
+        if self.vanta_briefing_break_cutoff >= self.vanta_briefing_break_window:
+            raise ValueError("VANTA_BRIEFING_BREAK_CUTOFF must be before the break window")
+        if self.vanta_briefing_evening_cutoff >= self.vanta_briefing_evening_window:
+            raise ValueError("VANTA_BRIEFING_EVENING_CUTOFF must be before the evening window")
         if self.vanta_briefing_check_minutes >= self.vanta_briefing_compose_minutes:
             raise ValueError(
                 "VANTA_BRIEFING_CHECK_MINUTES must be smaller than VANTA_BRIEFING_COMPOSE_MINUTES"

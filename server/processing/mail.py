@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from server.crypto import Encryptor
 from server.db.models import MailMessage, RawItem
 from server.ingest.mail import MailRecord
+from server.processing.important import alert_for_mail
 
 _MAIL_NAMESPACE = uuid.UUID("0c1e5a58-7f3b-4b0e-9d5e-2f6f6a1d8c47")
 
@@ -49,4 +50,12 @@ async def handle_mail(
             raw_item_id=raw.id,
         )
         .on_conflict_do_nothing(index_elements=["user_id", "message_key"])
+    )
+    # Important list: one alert per mail of an "immediate" entry (repeating makes none).
+    await alert_for_mail(
+        session,
+        encryptor,
+        user_id=user_id,
+        mail_id=mail_id(user_id, raw.content_hash),
+        record=record,
     )

@@ -38,7 +38,7 @@ struct FeedCard: Decodable, Identifiable, Equatable, Hashable {
         case "briefing": "Briefing"
         case "insight": "Erkenntnis"
         case "today": "Heute"
-        case "mail": "Mail mit Handlung"
+        case "mail": "Mail"
         case "news": "Aus der Welt"
         default: "Meldung"
         }
@@ -76,6 +76,8 @@ struct FeedDetail: Decodable, Equatable {
     let link: String?
     let feedback: String?
     let read: Bool
+    /// "Hängt zusammen mit": linked mails, appointments, articles and persons.
+    let related: [FeedRelated]?
 
     /// Only web addresses are opened.
     var url: URL? {
@@ -83,6 +85,29 @@ struct FeedDetail: Decodable, Equatable {
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
         else { return nil }
         return url
+    }
+}
+
+/// One entry of "Hängt zusammen mit" (cross references, docs/WISSENSBASIS.md).
+struct FeedRelated: Decodable, Equatable, Identifiable {
+    /// "mail", "event", "lesson", "news" or "person".
+    let kind: String
+    let title: String
+    /// Why the two belong together (a German sentence from the server).
+    let reason: String
+    let cardId: String?
+    let entityId: String?
+
+    var id: String { cardId ?? entityId ?? "\(kind):\(title)" }
+
+    var kindTitle: String {
+        switch kind {
+        case "mail": return "Mail"
+        case "event": return "Termin"
+        case "lesson": return "Unterricht"
+        case "news": return "Artikel"
+        default: return "Person"
+        }
     }
 }
 

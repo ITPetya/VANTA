@@ -17,13 +17,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from server.api.app_status import router as app_status_router
+from server.api.assistant import router as assistant_router
 from server.api.briefings import router as briefings_router
 from server.api.calendar import router as calendar_router
 from server.api.devices import router as devices_router
 from server.api.feed import router as feed_router
 from server.api.health import router as health_router
+from server.api.important import router as important_router
 from server.api.insights import router as insights_router
 from server.api.interests import router as interests_router
+from server.api.knowledge import router as knowledge_router
 from server.api.lab import router as lab_router
 from server.api.mail_cleanup import router as mail_cleanup_router
 from server.api.mail_sort import router as mail_sort_router
@@ -43,9 +46,12 @@ PUBLIC_ROUTERS: tuple[APIRouter, ...] = (
     lab_router,
     insights_router,
     interests_router,
+    important_router,
+    knowledge_router,
     mail_sort_router,
     mail_cleanup_router,
     briefings_router,
+    assistant_router,
     feed_router,
     news_router,
     calendar_router,

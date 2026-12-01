@@ -309,12 +309,12 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Mail: älteren Posteingang einmalig aufräumen (Altbestand abrufen in Etappen, nur Posteingang und Gesendet, eigene Kandidatengruppe, keine KI für den Bestand, Gruppen nach Domain mit Bestätigung, Verschieben in Etappen; Server und App, docs/MAIL-SORTIEREN.md, #116; App nicht auf einem Mac gebaut, Test mit echten Postfächern steht aus)
 - [x] Kalender-Connector (App, EventKit; Server: Momentaufnahmen, siehe docs/KALENDER.md; App nicht auf dem Gerät getestet)
 - [x] Untis-Connector (Stundenplan, Vertretungen, Ausfälle sofort melden; Server, siehe docs/UNTIS.md; Test mit dem echten Schülerkonto steht aus)
-- [ ] Wichtig-Liste für Personen und Absender (#120)
+- [x] Wichtig-Liste für Personen und Absender (Adresse, Domain, Person; Stufen "sofort melden" und "nur hervorheben"; Vorschläge mit Bestätigung; Wirkung in Feed, Briefing und Aussortieren; Sofortmeldung als lokale Mitteilung beim Aufwecken oder Öffnen, echte Push-Zustellung und Kalender-Teilnehmer als Signal stehen aus; Server und App, docs/WICHTIG.md, #120; App nicht auf einem Mac gebaut)
 - [ ] Prioritätsklassen und Dringlichkeitsprüfung (#132)
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit (#132)
 - [ ] Prompt Caching für Profil und Systemanweisungen (über das Abo durch Claude Code selbst; Anordnung der Eingaben prüfen, #132)
-- [ ] Sprachbefehle über Siri (App Intents, #124)
-- [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing #118)
+- [x] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Server und App, docs/BRIEFING.md, #75 und #118; Test mit echtem Modell und App auf dem Gerät stehen aus, die App-Änderungen von #118 sind nicht auf einem Mac gebaut)
+- [x] Siri-Befehle per App Intents (15 Befehle, 10 davon mit mitgelieferten Sätzen; Server `GET /v1/assistant/{intent}` ohne zusätzlichen KI-Aufruf, docs/SIRI.md, #124; App nicht auf einem Mac gebaut, Test mit Siri auf dem Gerät steht aus)
 - [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
 - [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht mit #97 umgesetzt, nicht gebaut; Test mit echten Daten steht aus)
 - [x] Feed: Bewertungen bleiben erhalten (`feedback` je Karte), Detailansicht für jeden Beitrag (`GET /v1/feed/cards/{id}`, Server und App, #109; App nicht gebaut)
@@ -338,8 +338,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 - [ ] Relevanzmodell auf Basis des gesammelten Feedbacks (#134)
 - [ ] Nächtliches Neutraining (#134)
-- [ ] Gelernte Zeitfenster ersetzen Startwerte schrittweise (#119)
-- [ ] Gezieltes Ausprobieren alternativer Zustellungen (#119, #134)
+- [x] Gelernte Zeitfenster ersetzen Startwerte schrittweise (Server, #119; App-Anzeige und Schalter folgen)
+- [ ] Gezieltes Ausprobieren alternativer Zustellungen (Zeiten der Briefings erledigt mit #119, Form und Kanal offen, #134)
 - [ ] Push-Budget und Ruhezeiten (#125, #136)
 - [ ] Nutzerprofil als lesbare Datei, in der App einsehbar und korrigierbar (erste Fassung für Interessen mit #74, siehe M2)
 - [ ] "Warum sehe ich das?" bei jeder Meldung (#136)
@@ -348,10 +348,10 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ### M6: Wissensgraph und Kreuzverweise
 
-- [ ] Erkennung von Personen, Orten, Themen und Ereignissen (#121)
-- [ ] Verknüpfung über alle Quellen (#121)
-- [ ] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht) (#122)
-- [ ] Langzeittrends über Wochen und Monate, quellenübergreifend (#122)
+- [x] Erkennung von Personen, Orten, Themen und Ereignissen (Mail, Nachrichten, Kalender, Untis; Server, docs/WISSENSBASIS.md, #121; Gesundheit nur zeitlich, kommt mit den Langzeittrends; Test mit echtem Modell und App auf dem Gerät stehen aus)
+- [x] Verknüpfung über alle Quellen (Zusammenführung, Wissensbasis, vier Verknüpfungsregeln mit Begründung, Seite in der App, #121)
+- [x] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht): Abschnitt "Zusammenhänge" (höchstens 3), Hinweise an Punkten, Feed und Detailansicht "Hängt zusammen mit", Fortsetzung bei verfolgten Themen (Server, docs/WISSENSBASIS.md, #122; Navigation zum verknüpften Eintrag in der App steht aus)
+- [x] Langzeittrends über Wochen und Monate, quellenübergreifend (wöchentlich, lokal ohne KI, nur vorsichtige Hinweise mit Mindestdatenmenge, #122)
 
 **Fertig, wenn:** Briefings regelmäßig Zusammenhänge zwischen verschiedenen Quellen herstellen, die ohne System nicht aufgefallen wären.
 

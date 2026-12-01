@@ -10,6 +10,7 @@ struct FeedDetailView: View {
     @State private var failed = false
     @State private var isLoading = true
     @State private var showReason = false
+    @State private var importantNote: String?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -23,6 +24,18 @@ struct FeedDetailView: View {
                             .font(.body)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if let related = detail.related, !related.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Hängt zusammen mit").font(.headline)
+                            ForEach(related) { item in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(item.kindTitle): \(item.title)").font(.subheadline.bold())
+                                    Text(item.reason).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let url = detail.url {
                         Button {
@@ -38,6 +51,7 @@ struct FeedDetailView: View {
                 } else if failed {
                     failure
                 }
+                if card.kind == "mail" { importantButtons }
                 Divider()
                 footer
             }
@@ -79,6 +93,34 @@ struct FeedDetailView: View {
         }
         .padding(.horizontal, 14)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemBackground)))
+    }
+
+    /// "Mark sender as important": the server knows the address, the app never needs it.
+    private var importantButtons: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Menu {
+                Button("Sofort melden") { markSender(level: "immediate") }
+                Button("Nur hervorheben") { markSender(level: "highlight") }
+            } label: {
+                Label("Absender als wichtig markieren", systemImage: "person.crop.circle.badge.exclamationmark")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            if let note = importantNote {
+                Text(note).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func markSender(level: String) {
+        Task {
+            do {
+                try await ServerClient().markSenderImportant(mailID: card.target.id, level: level)
+                importantNote = "Der Absender steht jetzt auf der Liste \"Wichtige Personen\"."
+            } catch {
+                importantNote = "Das hat nicht geklappt: \(error.localizedDescription)"
+            }
+        }
     }
 
     /// Without the detail the card itself is shown, so the screen is never empty.

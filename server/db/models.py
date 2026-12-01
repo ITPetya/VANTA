@@ -409,6 +409,63 @@ class InterestChoice(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class ImportantEntry(Base):
+    """Entry of the important list (docs/WICHTIG.md): an address, a domain or a person.
+
+    Label, addresses and domain are personal and encrypted (level 2) in ``payload``. ``level``
+    is a processing class without personal content: ``immediate`` (report at once) or
+    ``highlight`` (only show prominently).
+    """
+
+    __tablename__ = "important_entries"
+    __table_args__ = (
+        CheckConstraint("kind IN ('address', 'domain', 'person')", name="kind_known"),
+        CheckConstraint("level IN ('immediate', 'highlight')", name="level_known"),
+        Index("ix_important_entries_user", "user_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    level: Mapped[str] = mapped_column(String(10))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class ImportantSuggestion(Base):
+    """Candidate the server proposes for the important list. Nothing becomes active before the
+    user confirms it (``status``: pending, confirmed, dismissed). The content (label, addresses,
+    reasons) is encrypted (level 2); a dismissed one is kept so it is not proposed again."""
+
+    __tablename__ = "important_suggestions"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'confirmed', 'dismissed')", name="status_known"),
+        Index("ix_important_suggestions_user", "user_id", "status"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    status: Mapped[str] = mapped_column(String(10), server_default=text("'pending'"))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ImportantAlert(Base):
+    """Immediate report for a new mail of an ``immediate`` entry. One row per mail (the primary
+    key), so a repeated run reports nothing twice. ``delivered_at`` is set when the app has
+    confirmed that it showed the notice. No personal content in here: the app fetches the mail
+    through the feed."""
+
+    __tablename__ = "important_alerts"
+    __table_args__ = (Index("ix_important_alerts_open", "user_id", "delivered_at"),)
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Briefing(Base):
     """Briefing of one day (server/processing/briefing.py), one row per user, kind and day.
 
@@ -421,7 +478,7 @@ class Briefing(Base):
     __tablename__ = "briefings"
     __table_args__ = (
         UniqueConstraint("user_id", "kind", "briefing_date"),
-        CheckConstraint("kind IN ('morning')", name="kind_known"),
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
         CheckConstraint("composed_with IN ('ai', 'list')", name="composed_with_known"),
         Index("ix_briefings_date", "user_id", "briefing_date"),
     )
@@ -439,6 +496,78 @@ class Briefing(Base):
     # Last change by the freshness check, and the time of the last check.
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BriefingSchedule(Base):
+    """Own times of one user for one briefing kind (overrides ``VANTA_BRIEFING_*``).
+
+    Local times as ``HH:MM``. ``None`` leaves that value at the setting. Prepares the learned
+    delivery times: whatever learns them writes here, the briefing service only reads.
+    """
+
+    __tablename__ = "briefing_schedules"
+    __table_args__ = (
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    window_time: Mapped[str | None] = mapped_column(String(5))
+    cutoff_time: Mapped[str | None] = mapped_column(String(5))
+    # Switch "adjust time automatically": off pauses the learning of this kind (set when the
+    # user sets an own time, see server/processing/delivery_times.py).
+    auto_adjust: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+DAY_TYPES = ("weekday", "weekend")
+
+
+class DeliveryTime(Base):
+    """Learned delivery time of one user for one briefing kind and day type.
+
+    Written only by the nightly learning run (server/processing/delivery_times.py), read by the
+    briefing service. ``window_time`` is the local ``HH:MM`` the run settled on; ``reason`` is
+    a short German sentence for "Warum jetzt?" (no personal content, only times).
+    """
+
+    __tablename__ = "delivery_times"
+    __table_args__ = (
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
+        CheckConstraint("day_type IN ('weekday', 'weekend')", name="day_type_known"),
+        CheckConstraint("observations >= 0", name="observations_nonnegative"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    day_type: Mapped[str] = mapped_column(String(7), primary_key=True)
+    window_time: Mapped[str] = mapped_column(String(5))
+    reason: Mapped[str] = mapped_column(String(200))
+    observations: Mapped[int] = mapped_column(Integer)
+    # Last time the time itself moved (steps are limited per week).
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class DeliveryDay(Base):
+    """Planned delivery time of one user, kind and day, marked when it is a trial.
+
+    ``explored``: on a small share of days the time deviates a little from the learned one, so
+    the learning does not stay in its first optimum. The mark keeps these days apart in the data.
+    """
+
+    __tablename__ = "delivery_days"
+    __table_args__ = (
+        CheckConstraint("kind IN ('morning', 'break', 'evening')", name="kind_known"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    window_time: Mapped[str] = mapped_column(String(5))
+    explored: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    offset_minutes: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
 LAB_DOCUMENT_STATUSES = ("pending", "parsed", "unreadable", "confirmed")
@@ -550,7 +679,7 @@ class Insight(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "kind", "metric", "origin", "period_start", "period_end"),
         CheckConstraint(
-            "kind IN ('spike', 'streak', 'trend', 'sensor_missing')", name="kind_known"
+            "kind IN ('spike', 'streak', 'trend', 'sensor_missing', 'context')", name="kind_known"
         ),
         CheckConstraint("status IN ('new', 'seen')", name="status_known"),
         CheckConstraint("severity BETWEEN 1 AND 3", name="severity_range"),
@@ -1135,3 +1264,149 @@ class OAuthState(Base):
     state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+KG_KINDS = ("person", "place", "organization", "topic", "event")
+KG_STATES = ("active", "muted", "deleted")
+KG_SOURCE_TYPES = ("mail", "news", "calendar", "untis")
+
+
+class KgEntity(Base):
+    """Entity of the knowledge base (level 2): person, place, organization, topic or event.
+
+    Names, spellings, mail addresses and dates are personal and encrypted in ``payload``.
+    ``muted`` entities stay but are never used for links; ``deleted`` entities are tombstones
+    (names only, no mentions or links) so that recognition does not create them again.
+    """
+
+    __tablename__ = "kg_entities"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),  # target of composite foreign keys
+        CheckConstraint(
+            "kind IN ('person', 'place', 'organization', 'topic', 'event')", name="kind_known"
+        ),
+        CheckConstraint("state IN ('active', 'muted', 'deleted')", name="state_known"),
+        Index("ix_kg_entities_user_kind", "user_id", "kind"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(14))
+    state: Mapped[str] = mapped_column(String(8), server_default="active")
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgMention(Base):
+    """One place where an entity occurs (a mail, an article, an event, a lesson).
+
+    ``source_id`` is the id of the item in its own table. The surface form and a short context
+    are encrypted in ``payload``. The unique key makes a repeated run harmless.
+    """
+
+    __tablename__ = "kg_mentions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "entity_id"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+        UniqueConstraint("user_id", "entity_id", "source_type", "source_id", "relation"),
+        CheckConstraint(
+            "source_type IN ('mail', 'news', 'calendar', 'untis')", name="source_known"
+        ),
+        CheckConstraint(SENSITIVITY_CHECK, name="sensitivity_range"),
+        Index("ix_kg_mentions_source", "user_id", "source_type", "source_id"),
+        Index("ix_kg_mentions_entity", "user_id", "entity_id", "seen_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    entity_id: Mapped[UUID] = mapped_column(Uuid)
+    source_type: Mapped[str] = mapped_column(String(10))
+    source_id: Mapped[str] = mapped_column(String(64))
+    # sender, mentioned, attendee, location, teacher, subject, event, ...
+    relation: Mapped[str] = mapped_column(String(16))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Date an event entity refers to, if the source names one.
+    occurs_on: Mapped[date | None] = mapped_column(Date)
+    sensitivity: Mapped[int] = mapped_column(SmallInteger)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class KgProcessed(Base):
+    """Items already read into the knowledge base (per version of the recognition)."""
+
+    __tablename__ = "kg_processed"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    source_type: Mapped[str] = mapped_column(String(10), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgSuggestion(Base):
+    """Uncertain merge of two entities. ``rejected`` doubles as "never merge these two"
+    (also set when the user separates an entity)."""
+
+    __tablename__ = "kg_suggestions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "entity_a"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "entity_b"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+        UniqueConstraint("user_id", "entity_a", "entity_b"),
+        CheckConstraint("state IN ('open', 'accepted', 'rejected')", name="state_known"),
+        CheckConstraint("score BETWEEN 0 AND 1", name="score_range"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    entity_a: Mapped[UUID] = mapped_column(Uuid)
+    entity_b: Mapped[UUID] = mapped_column(Uuid)
+    score: Mapped[float] = mapped_column(Float)
+    state: Mapped[str] = mapped_column(String(8), server_default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgLink(Base):
+    """Cross reference found by a rule, with the reason as readable text (encrypted).
+
+    ``link_key`` (hash of rule and the two items) makes finding the same link again harmless.
+    ``expires_on`` is the day after which the link is no longer interesting.
+    """
+
+    __tablename__ = "kg_links"
+    __table_args__ = (
+        UniqueConstraint("user_id", "link_key"),
+        Index("ix_kg_links_expires", "user_id", "expires_on"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    link_key: Mapped[bytes] = mapped_column(LargeBinary)
+    rule: Mapped[str] = mapped_column(String(24))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    expires_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class KgLinkEntity(Base):
+    """Which entities a link is about (to find the links of an entity)."""
+
+    __tablename__ = "kg_link_entities"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "link_id"], ["kg_links.user_id", "kg_links.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "entity_id"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    link_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    entity_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)

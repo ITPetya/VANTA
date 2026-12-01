@@ -58,6 +58,9 @@ def test_expected_tables_exist() -> None:
         "interest_profiles",
         "interest_choices",
         "briefings",
+        "briefing_schedules",
+        "delivery_times",
+        "delivery_days",
         "lab_documents",
         "lab_results",
         "lab_document_pages",
@@ -74,6 +77,9 @@ def test_expected_tables_exist() -> None:
         "mail_sort_rules",
         "mail_sort_labels",
         "mail_sort_models",
+        "important_entries",
+        "important_suggestions",
+        "important_alerts",
         "mail_cleanup_jobs",
         "mail_cleanup_folders",
         "mail_cleanup_groups",
@@ -88,6 +94,12 @@ def test_expected_tables_exist() -> None:
         "source_secrets",
         "source_audit",
         "oauth_states",
+        "kg_entities",
+        "kg_mentions",
+        "kg_processed",
+        "kg_suggestions",
+        "kg_links",
+        "kg_link_entities",
     }
 
 

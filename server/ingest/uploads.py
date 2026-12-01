@@ -76,10 +76,16 @@ _SOURCES = {
     # and for the readable summary (the summary may wait for the model, so it has its own key).
     "interests": (24 * 3600, 2),
     "interests_summary": (36 * 3600, 2),
+    # Knowledge base (server/processing/knowledge_run.py), level 2: recognition of entities and
+    # cross references, scheduled about every 30 minutes.
+    "knowledge": (2 * 3600, 2),
     # Morning briefing (server/processing/briefing.py), level 2: one per day. The model text
     # may wait for the model, so it has its own key.
     "briefing": (24 * 3600, 2),
     "briefing_ai": (36 * 3600, 2),
+    # Nightly learning of the delivery times (server/processing/delivery_times.py), level 1:
+    # only times of the day, no content. A missing night counts as silence.
+    "delivery_learning": (36 * 3600, 1),
 }
 
 HealthMetric = Literal[

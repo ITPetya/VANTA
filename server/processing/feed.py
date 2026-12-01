@@ -45,6 +45,7 @@ from server.db.models import (
     NewsArticle,
     NewsEvent,
 )
+from server.processing import cross_refs
 from server.processing.briefing import (
     MailInfo,
     _cut,
@@ -125,13 +126,17 @@ class FeedCard(BaseModel):
     # 1 = note, 2 = important, 3 = urgent.
     priority: int = Field(ge=1, le=3)
     # "Why do I see this?"
-    reason: str = Field(min_length=1, max_length=200)
+    reason: str = Field(min_length=1, max_length=400)
     target: CardTarget
     read: bool
     # Latest rating of the user ("useful" or "not_useful"), ``None`` if never rated.
     feedback: Literal["useful", "not_useful"] | None = None
+    # Number of linked items ("Hängt zusammen mit" in the detail view).
+    related: int = Field(default=0, ge=0, le=20)
     # Sorting only, not delivered.
     relevance: float = Field(default=0.0, ge=0, le=1, exclude=True)
+    # Mail of the important list: always on top (after the briefing), not delivered.
+    important: bool = Field(default=False, exclude=True)
 
 
 @dataclass(frozen=True)
@@ -154,6 +159,7 @@ def _card(
     link: str | None = None,
     relevance: float = FIXED_RELEVANCE,
     read: bool = False,
+    important: bool = False,
 ) -> FeedCard:
     return FeedCard(
         id=item_id,
@@ -166,17 +172,20 @@ def _card(
         target=CardTarget(type=target_type, id=item_id.partition(":")[2], link=link),
         read=read,
         relevance=relevance,
+        important=important,
     )
 
 
 # --- Sorting, caps and states ----------------------------------------------------------------
 
 
-def sort_key(card: FeedCard) -> tuple[bool, bool, int, float, float, str]:
-    """Unread first, the briefing on top, then urgency, relevance (interest profile), time."""
+def sort_key(card: FeedCard) -> tuple[bool, bool, bool, int, float, float, str]:
+    """Unread first, the briefing on top, then mails of the important list, then urgency,
+    relevance (interest profile), time."""
     return (
         card.read,
         card.kind != "briefing",
+        not card.important,
         -card.priority,
         -card.relevance,
         -card.at.timestamp(),
@@ -320,10 +329,13 @@ def insight_card(row: Insight, text: str) -> FeedCard:
         "streak": "Serie bei deinen Werten",
         "trend": "Trend bei deinen Werten",
         "sensor_missing": "Ein Sensor meldet sich nicht",
+        "context": "Zusammenhang in deinen Daten",
     }
     reason = (
         "Für diesen Sensor kamen keine Werte mehr an"
         if row.kind == "sensor_missing"
+        else "Wochenauswertung deiner Werte mit Terminen und Mails, lokal ohne KI"
+        if row.kind == "context"
         else "Auffälligkeit in deinen Messwerten, lokal ausgewertet ohne KI"
     )
     return _card(
@@ -342,6 +354,8 @@ def insight_card(row: Insight, text: str) -> FeedCard:
 def mail_card(mail: MailInfo, profile: Profile, *, today: date) -> FeedCard | None:
     """Card for a mail that needs action or is urgent: sender and short summary only."""
     analysis = mail.analysis
+    if mail.important is not None:
+        return _important_mail_card(mail, profile)
     if analysis is None or analysis.promotional:
         return None
     if not (analysis.action_required or analysis.urgency == "now"):
@@ -368,6 +382,31 @@ def mail_card(mail: MailInfo, profile: Profile, *, today: date) -> FeedCard | No
         reason=reason,
         target_type="mail",
         relevance=relevance(profile, analysis.topics, analysis.urgency),
+    )
+
+
+def _important_mail_card(mail: MailInfo, profile: Profile) -> FeedCard:
+    """Card for a mail of the important list: shown with or without action needed. "Report at
+    once" gives the highest priority; "highlight only" at least "important"."""
+    analysis = mail.analysis
+    immediate = mail.important == "immediate"
+    parts = []
+    if analysis is not None and analysis.summary:
+        parts.append(analysis.summary)
+    if analysis is not None and analysis.deadline is not None:
+        parts.append(f"Frist {analysis.deadline.strftime('%d.%m.%Y')}")
+    return _card(
+        "mail",
+        f"mail:{mail.id}",
+        title=_sender_name(mail.sender) or "Unbekannter Absender",
+        text=" ".join(parts) or "Neue wichtige Mail",
+        at=mail.received_at,
+        priority=3 if immediate or (analysis is not None and analysis.urgency == "now") else 2,
+        reason="Absender steht auf deiner Wichtig-Liste"
+        + (" (sofort melden)" if immediate else ""),
+        target_type="mail",
+        relevance=relevance(profile, analysis.topics if analysis else [], "now"),
+        important=True,
     )
 
 
@@ -419,7 +458,7 @@ async def _briefing_cards(
     window: Window,
     now: datetime,
 ) -> list[FeedCard]:
-    view = await load_latest(session, encryptor, user_id=user_id)
+    view = await load_latest(session, encryptor, user_id=user_id, settings=settings, now=now)
     if view is None:
         return []
     at = view.updated_at or view.generated_at
@@ -627,6 +666,52 @@ def cursor_valid(cursor: datetime, now: datetime) -> bool:
     )
 
 
+LINK_RELEVANCE_BONUS = 0.1
+
+
+async def _with_links(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    cards: list[FeedCard],
+    *,
+    user_id: int,
+    now: datetime,
+) -> list[FeedCard]:
+    """Cards that are part of a cross reference carry the number of links, a little more
+    relevance (more with a strong link: important person, followed topic) and the reason of
+    the best link in "Why do I see this?". A failure here never costs the feed."""
+    try:
+        links = await cross_refs.load_links(session, encryptor, user_id=user_id, today=now.date())
+    except Exception as exc:  # noqa: BLE001 - the feed works without cross references
+        await session.rollback()
+        logger.warning("feed links failed: %s", type(exc).__name__)
+        return cards
+    by_card: dict[str, list[cross_refs.ItemLink]] = {}
+    for link in links:
+        for card_id in link.card_ids():
+            by_card.setdefault(card_id, []).append(link)
+    result: list[FeedCard] = []
+    for card in cards:
+        linked = by_card.get(card.id)
+        if not linked:
+            result.append(card)
+            continue
+        best = linked[0]
+        strength = min(1.0, (best.score - 1.0) / 4)
+        result.append(
+            card.model_copy(
+                update={
+                    "related": min(len(linked), 20),
+                    "relevance": min(
+                        1.0, card.relevance + LINK_RELEVANCE_BONUS + 0.2 * max(0.0, strength)
+                    ),
+                    "reason": _cut(f"{card.reason}. Zusammenhang: {best.reason}", 400),
+                }
+            )
+        )
+    return result
+
+
 async def build_feed(
     session: AsyncSession,
     encryptor: Encryptor,
@@ -676,6 +761,7 @@ async def build_feed(
         _news_cards(session, encryptor, profile, user_id=user_id, window=window),
         failed,
     )
+    cards = await _with_links(session, encryptor, cards, user_id=user_id, now=now)
     card_ids = [c.id for c in cards]
     states = await load_states(session, user_id=user_id, card_ids=card_ids)
     ratings = await load_ratings(session, user_id=user_id, card_ids=card_ids)

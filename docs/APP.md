@@ -24,7 +24,7 @@ Ab iOS 26 legt die Toolbar jeden Knopf auf eine eigene Glas-Kapsel. Für die Sta
 |---|---|
 | Überblick | Newsfeed (Startseite), Briefing |
 | Gesundheit | Werte und Trends, Erkenntnisse, Labor |
-| Alltag | Termine und Stundenplan, Mails mit Handlung, Aussortiert |
+| Alltag | Termine und Stundenplan, Mails mit Handlung, Aussortiert, Wichtige Personen (docs/WICHTIG.md) |
 | Wissen | Nachrichten, Interessen |
 | Verbindungen | Quellen |
 

@@ -37,6 +37,11 @@ struct NotificationSettingsSection: View {
     @ObservedObject var manager: NotificationManager
     @AppStorage(SettingsKey.notificationsEnabled) private var enabled = true
     @AppStorage(SettingsKey.morningMinutes) private var morning = SettingsDefault.morningMinutes
+    @AppStorage(SettingsKey.breakMinutes) private var breakTime = SettingsDefault.breakMinutes
+    @AppStorage(SettingsKey.eveningMinutes) private var evening = SettingsDefault.eveningMinutes
+    @AppStorage(SettingsKey.morningEnabled) private var morningOn = true
+    @AppStorage(SettingsKey.breakEnabled) private var breakOn = true
+    @AppStorage(SettingsKey.eveningEnabled) private var eveningOn = true
     @AppStorage(SettingsKey.quietStartMinutes) private var quietStart = SettingsDefault.quietStartMinutes
     @AppStorage(SettingsKey.quietEndMinutes) private var quietEnd = SettingsDefault.quietEndMinutes
 
@@ -49,7 +54,12 @@ struct NotificationSettingsSection: View {
                     .foregroundStyle(.orange)
             }
             Toggle("Briefings planen", isOn: $enabled)
-            timePicker("Morgen", minutes: $morning)
+            windowRow("Morgen", isOn: $morningOn, minutes: $morning)
+            windowRow("Pause", isOn: $breakOn, minutes: $breakTime)
+            windowRow("Abend", isOn: $eveningOn, minutes: $evening)
+            Text("Pause und Abend kommen nur, wenn es etwas Neues gibt.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             timePicker("Ruhezeit ab", minutes: $quietStart)
             timePicker("Ruhezeit bis", minutes: $quietEnd)
             Text("Briefings in der Ruhezeit werden nicht zugestellt.")
@@ -60,9 +70,29 @@ struct NotificationSettingsSection: View {
             }
         }
         .onChange(of: enabled) { _, _ in Task { await manager.reschedule() } }
-        .onChange(of: morning) { _, _ in Task { await manager.reschedule() } }
+        .onChange(of: morning) { _, _ in changed(.morning) }
+        .onChange(of: breakTime) { _, _ in changed(.break) }
+        .onChange(of: evening) { _, _ in changed(.evening) }
+        .onChange(of: morningOn) { _, _ in Task { await manager.reschedule() } }
+        .onChange(of: breakOn) { _, _ in Task { await manager.reschedule() } }
+        .onChange(of: eveningOn) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: quietStart) { _, _ in Task { await manager.reschedule() } }
         .onChange(of: quietEnd) { _, _ in Task { await manager.reschedule() } }
+    }
+
+    /// A new time is told to the server too, so it composes before the window.
+    private func changed(_ kind: BriefingKind) {
+        Task {
+            await BriefingManager.pushWindow(kind)
+            await manager.reschedule()
+        }
+    }
+
+    private func windowRow(_ title: String, isOn: Binding<Bool>, minutes: Binding<Int>) -> some View {
+        HStack {
+            Toggle("", isOn: isOn).labelsHidden()
+            timePicker(title, minutes: minutes).disabled(!isOn.wrappedValue)
+        }
     }
 
     private func timePicker(_ title: String, minutes: Binding<Int>) -> some View {

@@ -4,8 +4,8 @@ import SwiftUI
 enum MenuDestination: Hashable {
     case newsfeed, briefing
     case health, insights, lab
-    case calendar, mails, sorted
-    case news, interests
+    case calendar, mails, sorted, important
+    case news, interests, knowledge
     case sources
     case settings, help
 
@@ -19,8 +19,10 @@ enum MenuDestination: Hashable {
         case .calendar: "Termine und Stundenplan"
         case .mails: "Mails mit Handlung"
         case .sorted: "Aussortiert"
+        case .important: "Wichtige Personen"
         case .news: "Nachrichten"
         case .interests: "Interessen"
+        case .knowledge: "Wissensbasis"
         case .sources: "Quellen"
         case .settings: "Einstellungen"
         case .help: "Hilfe"
@@ -37,8 +39,10 @@ enum MenuDestination: Hashable {
         case .calendar: "calendar"
         case .mails: "envelope"
         case .sorted: "tray.and.arrow.down"
+        case .important: "person.crop.circle.badge.exclamationmark"
         case .news: "newspaper"
         case .interests: "star"
+        case .knowledge: "point.3.connected.trianglepath.dotted"
         case .sources: "antenna.radiowaves.left.and.right"
         case .settings: "gearshape"
         case .help: "questionmark.circle"
@@ -68,8 +72,8 @@ struct SideMenuView: View {
     private let categories: [(String, [MenuDestination])] = [
         ("Überblick", [.newsfeed, .briefing]),
         ("Gesundheit", [.health, .insights, .lab]),
-        ("Alltag", [.calendar, .mails, .sorted]),
-        ("Wissen", [.news, .interests]),
+        ("Alltag", [.calendar, .mails, .sorted, .important]),
+        ("Wissen", [.news, .interests, .knowledge]),
         ("Verbindungen", [.sources]),
     ]
 

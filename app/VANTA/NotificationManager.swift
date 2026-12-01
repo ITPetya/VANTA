@@ -63,12 +63,12 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         let enabled = defaults.object(forKey: SettingsKey.notificationsEnabled) as? Bool ?? true
         guard enabled, authorization == .authorized || authorization == .provisional else { return }
 
-        // Only the morning briefing exists so far. Break and evening briefings are later
-        // ROADMAP items; until the server builds them, nothing is scheduled for those slots
-        // (they used to send placeholder "Testbriefing" notifications).
-        let slots: [(String, Int)] = [
-            ("morning", Self.minutes(SettingsKey.morningMinutes, SettingsDefault.morningMinutes)),
-        ]
+        // The morning briefing is always made. Break and evening briefings only exist when
+        // there is something new, so they are planned for the days the server announced
+        // ("has_content" at the last fetch, see BriefingPlan), never as a placeholder.
+        let slots: [(BriefingKind, Int)] = BriefingKind.allCases
+            .filter(\.isEnabled)
+            .map { ($0, $0.minutes) }
         let quiet = QuietHours(
             startMinutes: Self.minutes(SettingsKey.quietStartMinutes, SettingsDefault.quietStartMinutes),
             endMinutes: Self.minutes(SettingsKey.quietEndMinutes, SettingsDefault.quietEndMinutes)
@@ -80,7 +80,10 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
 
         for day in 0..<Self.daysAhead {
             guard let dayDate = calendar.date(byAdding: .day, value: day, to: now) else { continue }
-            for (name, minutes) in slots where !quiet.contains(minutes: minutes) {
+            for (kind, minutes) in slots where !quiet.contains(minutes: minutes) {
+                if kind != .morning && !BriefingPlan.announces(kind, on: dayDate, calendar: calendar) {
+                    continue
+                }
                 var parts = calendar.dateComponents([.year, .month, .day], from: dayDate)
                 parts.hour = minutes / 60
                 parts.minute = minutes % 60
@@ -88,10 +91,10 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 let content = UNMutableNotificationContent()
                 // Neutral on the lock screen: the details stay in the app.
                 content.title = "VANTA"
-                content.body = "Dein Briefing ist bereit"
+                content.body = kind.notificationText
                 content.sound = .default
                 content.categoryIdentifier = Self.categoryID
-                let id = "\(Self.idPrefix)-\(name)-\(idFormat.string(from: fire))"
+                let id = "\(Self.idPrefix)-\(kind.rawValue)-\(idFormat.string(from: fire))"
                 let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
                 do {
                     try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
@@ -127,6 +130,34 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         content.sound = .default
         content.categoryIdentifier = Self.categoryID
         let id = "\(Self.insightPrefix)-\(newestID.uuidString.lowercased())"
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Neutral text only (no sender, no subject). The ID of the mail makes a repeat replace the
+    /// earlier notice. Returns false if nothing was posted (quiet hours, no permission): the
+    /// alert then stays open on the server and is tried again at the next fetch.
+    func postImportantMailNotification(mailID: UUID, now: Date = Date()) async -> Bool {
+        await refreshAuthorization()
+        guard authorization == .authorized || authorization == .provisional else { return false }
+        let minutes = Calendar.current.component(.hour, from: now) * 60
+            + Calendar.current.component(.minute, from: now)
+        let quiet = QuietHours(
+            startMinutes: Self.minutes(SettingsKey.quietStartMinutes, SettingsDefault.quietStartMinutes),
+            endMinutes: Self.minutes(SettingsKey.quietEndMinutes, SettingsDefault.quietEndMinutes)
+        )
+        guard !quiet.contains(minutes: minutes) else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "VANTA"
+        content.body = "Neue wichtige Mail"
+        content.sound = .default
+        content.categoryIdentifier = Self.categoryID
+        let id = "important-\(mailID.uuidString.lowercased())"
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             return true
