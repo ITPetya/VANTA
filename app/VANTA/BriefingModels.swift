@@ -12,6 +12,8 @@ struct BriefingItem: Decodable, Identifiable, Equatable {
     /// Only for articles: why the user sees this ("Warum sehe ich das?").
     let reason: String?
     let link: String?
+    /// Short note from the cross references ("betrifft deinen Termin am ...").
+    let hint: String?
 
     var url: URL? {
         guard let link, let url = URL(string: link),

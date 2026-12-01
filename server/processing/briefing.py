@@ -66,7 +66,7 @@ from server.db.models import (
 from server.ingest.mail import MailRecord
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
-from server.processing import delivery_times
+from server.processing import cross_refs, delivery_times
 from server.processing.calendar import CalendarItem, events_for_period
 from server.processing.calendar import changes_since as calendar_changes
 from server.processing.classify import Analysis
@@ -121,11 +121,12 @@ MODEL_TEXT_CHARS = 150
 EVENING_MAX_ITEMS = 6
 
 Flag = Literal["normal", "changed", "canceled", "urgent"]
-SectionKey = Literal["today", "mails", "sort", "news", "health", "review", "tomorrow"]
+SectionKey = Literal["today", "mails", "links", "sort", "news", "health", "review", "tomorrow"]
 
 TITLES: dict[str, str] = {
     "today": "Heute",
     "mails": "Wichtige Mails",
+    "links": "Zusammenhänge",
     "sort": "Aussortieren?",
     "news": "Nachrichten",
     "health": "Gesundheit",
@@ -137,11 +138,12 @@ BREAK_TITLES: dict[str, str] = {
     "today": "Änderungen heute",
     "mails": "Neue Mails",
     "news": "Neue Nachrichten",
+    "links": "Neue Zusammenhänge",
     "health": "Gesundheit",
 }
 # Break and evening hold back when nothing is to say; the morning briefing is always made.
 SKIPS_WHEN_EMPTY: frozenset[str] = frozenset({"break", "evening"})
-MAX_SECTIONS = 6
+MAX_SECTIONS = 7
 
 
 def _cut(value: str, limit: int) -> str:
@@ -167,6 +169,8 @@ class BriefingItem(BaseModel):
     # Articles only: why the user sees this.
     reason: str | None = Field(default=None, max_length=200)
     link: str | None = Field(default=None, max_length=2000)
+    # Short note from the cross references ("betrifft deinen Termin am 05.03.2030").
+    hint: str | None = Field(default=None, max_length=200)
 
     @field_validator("link")
     @classmethod
@@ -800,12 +804,84 @@ async def gather(
 ) -> Gathered:
     """All parts of the kind. A part that fails drops out and is listed in ``failed``."""
     if kind == "break":
-        return await _gather_break(factory, encryptor, settings, user_id=user_id, day=day, now=now)
-    if kind == "evening":
-        return await _gather_evening(
+        result = await _gather_break(
             factory, encryptor, settings, user_id=user_id, day=day, now=now
         )
-    return await _gather_morning(factory, encryptor, settings, user_id=user_id, day=day, now=now)
+    elif kind == "evening":
+        result = await _gather_evening(
+            factory, encryptor, settings, user_id=user_id, day=day, now=now
+        )
+    else:
+        result = await _gather_morning(
+            factory, encryptor, settings, user_id=user_id, day=day, now=now
+        )
+    await _add_links(
+        factory, encryptor, settings, result, user_id=user_id, day=day, now=now, kind=kind
+    )
+    return result
+
+
+async def _add_links(
+    factory: async_sessionmaker[AsyncSession],
+    encryptor: Encryptor,
+    settings: Settings,
+    result: "Gathered",
+    *,
+    user_id: int,
+    day: date,
+    now: datetime,
+    kind: Kind,
+) -> None:
+    """Hints at the affected items and the section "Zusammenhänge" (at most three links).
+
+    The morning briefing shows the strongest links; break and evening only new ones (made
+    since the morning briefing, or since the start of the day) and, in the evening, those
+    about tomorrow, so a briefing is never made only because an old link still exists."""
+    tz = ZoneInfo(settings.vanta_timezone)
+    try:
+        async with factory() as session:
+            links = await cross_refs.load_links(session, encryptor, user_id=user_id, today=day)
+        if kind == "break":
+            base = await _baseline(factory, encryptor, user_id=user_id, day=day, tz=tz)
+            since = base.since
+        else:
+            since = datetime.combine(day, time.min, tz)
+        for section in result.sections:
+            hints = cross_refs.hints_by_card(links)
+            section.items = [
+                item.model_copy(update={"hint": hints[item.id]}) if item.id in hints else item
+                for item in section.items
+            ]
+        if kind == "morning":
+            chosen = cross_refs.top_links(links)
+        else:
+            tomorrow = day + timedelta(days=1)
+            fresh = [
+                lk
+                for lk in links
+                if (lk.created_at is not None and lk.created_at >= since)
+                or (kind == "evening" and lk.rule in cross_refs.DAY_RULES and lk.day == tomorrow)
+            ]
+            chosen = cross_refs.top_links(fresh)
+        links_section = _section(
+            "links",
+            [
+                BriefingItem(
+                    id=cross_refs.link_item_id(link),
+                    text=_cut(link.reason, 300),
+                    at=None,
+                )
+                for link in chosen
+            ],
+            title=BREAK_TITLES["links"] if kind == "break" else None,
+        )
+        if links_section is not None:
+            # After "today" and "mails", before the rest.
+            position = sum(1 for s in result.sections if s.key in ("today", "mails"))
+            result.sections.insert(position, links_section)
+    except Exception as exc:  # noqa: BLE001 - cross references are an extra, never a reason to fail
+        logger.error("briefing: links not readable: %s", type(exc).__name__)
+        result.failed.append("links")
 
 
 @dataclass(frozen=True)

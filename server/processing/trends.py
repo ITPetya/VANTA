@@ -503,6 +503,10 @@ async def analyse(
         for finding in detect(plan.series, plan.origin, plan.values, today, settings):
             if await _store(session, encryptor, settings, user_id, finding):
                 created += 1
+    # Weekly view across sources (calendar, school, mail), local statistics as well.
+    from server.processing.context_trends import analyse_context
+
+    created += await analyse_context(session, encryptor, settings, user_id=user_id, now=now)
     return TrendResult(checked=checked, created=created)
 
 

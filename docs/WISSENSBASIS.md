@@ -1,4 +1,4 @@
-# Wissensbasis und Kreuzverweise (Teil 1: Erkennung)
+# Wissensbasis und Kreuzverweise (Teil 1: Erkennung, Teil 2: Nutzung)
 
 VANTA erkennt Personen, Orte, Organisationen, Themen und Ereignisse in Mails, Nachrichten, Kalender und Stundenplan, führt gleiche Dinge zusammen und findet Zusammenhänge zwischen den Quellen, jeweils mit einer lesbaren Begründung. Die Nutzung in Briefing, Feed und Langzeittrends folgt im zweiten Teil.
 
@@ -114,3 +114,46 @@ Menü "Wissen" > "Wissensbasis": Suche, Filter nach Art, Liste mit Zähler, Kart
 ## Tests
 
 `server/tests/test_knowledge.py`: Normalisierung, Zusammenführung (Adresse, Anfangsbuchstabe, mehrdeutig, Ähnlichkeit, Ereignisse an verschiedenen Tagen, getrennte Paare), Halbwertszeit, Schema der Einordnung (alte Ergebnisse, abgelehnte Felder), jede Verknüpfungsregel mit Begründung und Gegenfällen, Lauf über alle Quellen mit künstlichen Daten, zweiter Lauf ändert nichts, geänderte und gelöschte Termine, Stufe 3 nie gelesen, Nutzertrennung, Stummschalten und Löschen wirken (auch beim nächsten Lauf), Trennen, Vorschläge, Schnittstelle mit abgelehnten Eingaben und Signatur, Verschlüsselung. Offen: Lauf mit echtem Modell und echten Daten, Verhalten bei sehr vielen Entitäten.
+
+## Teil 2: Nutzung der Verknüpfungen (#122)
+
+Die Verknüpfungen aus Teil 1 werden in `server/processing/cross_refs.py` gelesen, gewichtet und überall genutzt. Es sind nur Daten der Stufe 2 (Namen und Betreffs), Gesundheit ist nie Teil einer Verknüpfung.
+
+### Briefing
+
+Jede Art (Morgen, Pause, Abend) bekommt den Abschnitt "Zusammenhänge" mit höchstens 3 Verknüpfungen und ihrer Begründung, nach "Heute" und "Wichtige Mails". Pause und Abend zeigen nur neue Verknüpfungen (seit dem Morgenbriefing bzw. seit Tagesbeginn, abends zusätzlich die für morgen), damit nie nur wegen einer alten Verknüpfung ein Briefing entsteht. Zwei Verknüpfungen zwischen denselben Einträgen zählen einmal. Dazu bekommen betroffene Punkte einen kurzen Hinweis (`hint`, z. B. "betrifft deinen Termin am 05.03.2030"). Der Abschnitt geht wie die übrigen Teile der Stufe 2 in den einen KI-Aufruf; ein Fehler beim Lesen lässt nur den Abschnitt entfallen.
+
+### Reihenfolge und Lernen
+
+Jede Verknüpfung startet bei 1. Dazu kommen 1,5 für eine Person der Wichtig-Liste (Adresse der Entität), 1 für ein verfolgtes Thema oder eine verfolgte Person (Interessenprofil, festgelegt oder gelernt). Das Feedback lernt je Regel mit: die Einträge heißen `link:<Regel>:<ID>`, jede Bewertung "nützlich" zählt +0,25, "nicht nützlich" -0,25, begrenzt auf plus minus 1.
+
+### Feed und Detailansicht
+
+Eine Karte, die zu einer Verknüpfung gehört, trägt `related` (Anzahl), etwas mehr Relevanz (stärker bei starken Verknüpfungen) und nennt die beste Verknüpfung in "Warum sehe ich das?". `GET /v1/feed/cards/{id}` liefert zusätzlich `related`: Mail, Termin, Unterricht, Artikel (mit `card_id`, zu öffnen wie eine Karte) und Personen (mit `entity_id`, Seite "Was VANTA weiß"), jeweils mit der Begründung, höchstens 10, nur eigene Einträge.
+
+### Fortsetzung bei verfolgten Themen
+
+Regel `news_follow_up`: ein Artikel der letzten 7 Tage setzt einen älteren fort (bis 45 Tage zurück, mindestens 12 Stunden älter), wenn beide dasselbe verfolgte Thema oder dieselbe verfolgte Person nennen und mindestens einen weiteren gemeinsamen Namen (Ort, Organisation, Person, Ereignis). Nur dasselbe Thema reicht nicht. Die Begründung nennt beide Artikel ("setzt fort, was in ... begann").
+
+### Langzeittrends über Quellen
+
+Wöchentlich, lokal, ohne KI (`server/processing/context_trends.py`, läuft mit den Trends nach neuen Werten, der Hinweis erscheint höchstens alle 28 Tage je Reihe und Zusammenhang). Pro Kalenderwoche (Montag bis Sonntag) wird der Mittelwert einer Gesundheitsreihe mit einer Kennzahl verglichen: Abendtermine (Beginn ab 18 Uhr), Terminstunden, Unterrichtstage, Mailaufkommen (Mails nach Sendedatum, UTC-Tag). Wochen über dem Median der Kennzahl gegen die übrigen. Ein Hinweis entsteht nur, wenn
+
+- mindestens 8 Wochen beide Werte haben (je Woche mindestens 5 Tage Gesundheitsdaten, 26 Wochen Rückblick),
+- jede Gruppe mindestens 3 Wochen hat,
+- der Unterschied der Mittelwerte mindestens eine halbe Standardabweichung der Wochenwerte beträgt.
+
+Text: "In Wochen mit vielen Abendterminen war dein HRV im Schnitt niedriger (...). Das ist nur ein Zusammenhang in deinen Daten, keine Ursache und keine Diagnose." Höchstens 2 Hinweise pro Lauf. Gespeichert wie jede Erkenntnis in `insights` (Art `context`, Stufe 3, verschlüsselt), Anzeige im Feed und im Gesundheitsteil des Briefings. Das Modul kennt keinen KI-Zugang.
+
+### Einrichtung nach dem Zusammenführen
+
+```
+cd /srv/vanta && git pull
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+Die Migration 0027 läuft im Dienst `migrate`. App mit `vanta-app-update` aktualisieren.
+
+### Offen
+
+Navigation von der Detailansicht der App zum verknüpften Eintrag (die Liste wird angezeigt, ist aber noch nicht antippbar), Test auf dem Gerät, Wochenauswertung mit echten Daten.

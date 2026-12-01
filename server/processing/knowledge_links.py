@@ -14,6 +14,9 @@ Rules:
   calendar has an event.
 * ``deadline_full_day``: the deadline named in a mail falls on a day with an all-day event or
   at least ``FULL_DAY_HOURS`` hours of events.
+* ``news_follow_up``: a recent article continues an older one: both name the same followed
+  topic or person and at least one more shared name (place, organization, person, event), so
+  "robbery" and later "verdict" are one story and not just the same broad topic.
 
 Entities the user muted never take part (the rule skips the match), and deleted entities have
 no mentions. Level 3 (health) is not an input of any rule: health data is linked in time only
@@ -52,6 +55,10 @@ EVENT_HORIZON = timedelta(days=7)
 DEADLINE_HORIZON = timedelta(days=14)
 UNTIS_HORIZON = timedelta(days=7)
 NEWS_EVENT_HORIZON = timedelta(days=60)
+# Older articles a recent one can continue.
+FOLLOW_UP_WINDOW = timedelta(days=45)
+# The older article has to be at least this much older, else it is the same report.
+FOLLOW_UP_GAP = timedelta(hours=12)
 FULL_DAY_HOURS = 6.0
 # A learned topic counts as followed from this weight (pinned topics always do).
 FOLLOW_WEIGHT = 1.0
@@ -98,6 +105,8 @@ class NewsFact:
     seen_at: datetime
     topics: tuple[Ent, ...] = ()
     events: tuple[tuple[Ent, date | None], ...] = ()
+    # Every entity of the article (any relation), for the continuation rule.
+    mentioned: tuple[Ent, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -234,6 +243,49 @@ def rule_news_topic_event(facts: Facts) -> list[LinkDraft]:
     return drafts[:MAX_LINKS_PER_RULE]
 
 
+def _followed(entity: Ent, facts: Facts) -> bool:
+    return entity.active and any(s in facts.followed for s in entity.spellings)
+
+
+def rule_news_follow_up(facts: Facts) -> list[LinkDraft]:
+    """A recent article that continues an older one about a followed topic or person."""
+    drafts: list[LinkDraft] = []
+    now = facts.now
+    for article in facts.news:
+        if not now - NEWS_WINDOW <= article.seen_at <= now + timedelta(days=1):
+            continue
+        mine = {e.id: e for e in (*article.topics, *article.mentioned) if e.active}
+        for earlier in facts.news:
+            if earlier.id == article.id or not (
+                now - FOLLOW_UP_WINDOW <= earlier.seen_at <= article.seen_at - FOLLOW_UP_GAP
+            ):
+                continue
+            shared = [e for e in (*earlier.topics, *earlier.mentioned) if e.id in mine and e.active]
+            shared = list({e.id: e for e in shared}.values())
+            anchors = [e for e in shared if _followed(e, facts)]
+            others = [e for e in shared if e.id not in {a.id for a in anchors}]
+            if not anchors or not others:
+                continue
+            anchor, other = anchors[0], others[0]
+            reason = (
+                f"Der Artikel {_quote(article.title)} setzt fort, was in "
+                f"{_quote(earlier.title)} vom {german_date(earlier.seen_at.date())} begann: "
+                f"gleiches verfolgtes Thema {_quote(anchor.name)} und {_quote(other.name)}."
+            )
+            drafts.append(
+                LinkDraft(
+                    "news_follow_up",
+                    link_key("news_follow_up", str(article.id), str(earlier.id)),
+                    reason,
+                    article.seen_at.date() + NEWS_WINDOW + KEEP_AFTER,
+                    (anchor.id, other.id),
+                    ("news", str(article.id)),
+                    ("news", str(earlier.id)),
+                )
+            )
+    return drafts[:MAX_LINKS_PER_RULE]
+
+
 _UNTIS_TEXT = {
     "cancelled": "fällt aus",
     "substitution": "wird vertreten",
@@ -326,6 +378,7 @@ def find_links(facts: Facts) -> list[LinkDraft]:
         *rule_news_topic_event(facts),
         *rule_untis_event_day(facts),
         *rule_deadline_full_day(facts),
+        *rule_news_follow_up(facts),
     ]
 
 
@@ -358,7 +411,8 @@ async def load_facts(
         k: Ent.of(v) for k, v in (await load_entities(session, encryptor, user_id=user_id)).items()
     }
     facts = Facts(now=now, tz=tz)
-    since = now - MAIL_WINDOW
+    # News are read further back: a recent article can continue an older one.
+    since = now - max(MAIL_WINDOW, FOLLOW_UP_WINDOW)
     rows = (
         await session.scalars(
             select(KgMention).where(KgMention.user_id == user_id, KgMention.seen_at >= since)
@@ -459,6 +513,8 @@ async def load_facts(
         seen_at = max(m.seen_at for m in mentions)
         found = [(m, entities[m.entity_id]) for m in mentions if m.entity_id in entities]
         if source_type == "mail":
+            if seen_at < now - MAIL_WINDOW:
+                continue
             sender = next((e for m, e in found if m.relation == "sender"), None)
             analysis = analyses.get(uuid.UUID(source_id))
             facts.mails.append(
@@ -471,7 +527,7 @@ async def load_facts(
                     sender=sender,
                 )
             )
-        elif seen_at >= now - NEWS_WINDOW:
+        else:
             facts.news.append(
                 NewsFact(
                     id=uuid.UUID(source_id),
@@ -479,6 +535,7 @@ async def load_facts(
                     seen_at=seen_at,
                     topics=tuple(e for m, e in found if m.relation == "topic"),
                     events=tuple((e, m.occurs_on) for m, e in found if m.relation == "event"),
+                    mentioned=tuple(e for m, e in found),
                 )
             )
     profile = await interests.load_profile(session, encryptor, user_id=user_id)

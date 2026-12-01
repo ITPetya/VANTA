@@ -131,6 +131,9 @@ struct BriefingView: View {
             if let detail = item.detail {
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
+            if let hint = item.hint {
+                Label(hint, systemImage: "link").font(.caption).foregroundStyle(.secondary)
+            }
             if let reason = item.reason {
                 Text("Warum sehe ich das? \(reason)").font(.caption).foregroundStyle(.secondary)
             }

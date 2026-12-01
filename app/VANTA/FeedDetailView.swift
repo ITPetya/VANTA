@@ -25,6 +25,18 @@ struct FeedDetailView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    if let related = detail.related, !related.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Hängt zusammen mit").font(.headline)
+                            ForEach(related) { item in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(item.kindTitle): \(item.title)").font(.subheadline.bold())
+                                    Text(item.reason).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     if let url = detail.url {
                         Button {
                             openURL(url)

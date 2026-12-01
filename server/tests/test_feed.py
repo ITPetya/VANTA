@@ -416,7 +416,8 @@ def test_feed_collects_all_kinds_sorted_and_without_the_mail_subject(
     assert by_kind["mail"]["title"] == "Absender Eins"
     assert all(c["reason"] and c["read"] is False for c in cards)
     assert set(by_kind["mail"]) == {
-        "id", "kind", "title", "text", "at", "priority", "reason", "target", "read", "feedback"
+        "id", "kind", "title", "text", "at", "priority", "reason", "target", "read", "feedback",
+        "related",
     }  # fmt: skip
 
 

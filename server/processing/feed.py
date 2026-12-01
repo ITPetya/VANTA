@@ -45,6 +45,7 @@ from server.db.models import (
     NewsArticle,
     NewsEvent,
 )
+from server.processing import cross_refs
 from server.processing.briefing import (
     MailInfo,
     _cut,
@@ -125,11 +126,13 @@ class FeedCard(BaseModel):
     # 1 = note, 2 = important, 3 = urgent.
     priority: int = Field(ge=1, le=3)
     # "Why do I see this?"
-    reason: str = Field(min_length=1, max_length=200)
+    reason: str = Field(min_length=1, max_length=400)
     target: CardTarget
     read: bool
     # Latest rating of the user ("useful" or "not_useful"), ``None`` if never rated.
     feedback: Literal["useful", "not_useful"] | None = None
+    # Number of linked items ("Hängt zusammen mit" in the detail view).
+    related: int = Field(default=0, ge=0, le=20)
     # Sorting only, not delivered.
     relevance: float = Field(default=0.0, ge=0, le=1, exclude=True)
     # Mail of the important list: always on top (after the briefing), not delivered.
@@ -326,10 +329,13 @@ def insight_card(row: Insight, text: str) -> FeedCard:
         "streak": "Serie bei deinen Werten",
         "trend": "Trend bei deinen Werten",
         "sensor_missing": "Ein Sensor meldet sich nicht",
+        "context": "Zusammenhang in deinen Daten",
     }
     reason = (
         "Für diesen Sensor kamen keine Werte mehr an"
         if row.kind == "sensor_missing"
+        else "Wochenauswertung deiner Werte mit Terminen und Mails, lokal ohne KI"
+        if row.kind == "context"
         else "Auffälligkeit in deinen Messwerten, lokal ausgewertet ohne KI"
     )
     return _card(
@@ -660,6 +666,52 @@ def cursor_valid(cursor: datetime, now: datetime) -> bool:
     )
 
 
+LINK_RELEVANCE_BONUS = 0.1
+
+
+async def _with_links(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    cards: list[FeedCard],
+    *,
+    user_id: int,
+    now: datetime,
+) -> list[FeedCard]:
+    """Cards that are part of a cross reference carry the number of links, a little more
+    relevance (more with a strong link: important person, followed topic) and the reason of
+    the best link in "Why do I see this?". A failure here never costs the feed."""
+    try:
+        links = await cross_refs.load_links(session, encryptor, user_id=user_id, today=now.date())
+    except Exception as exc:  # noqa: BLE001 - the feed works without cross references
+        await session.rollback()
+        logger.warning("feed links failed: %s", type(exc).__name__)
+        return cards
+    by_card: dict[str, list[cross_refs.ItemLink]] = {}
+    for link in links:
+        for card_id in link.card_ids():
+            by_card.setdefault(card_id, []).append(link)
+    result: list[FeedCard] = []
+    for card in cards:
+        linked = by_card.get(card.id)
+        if not linked:
+            result.append(card)
+            continue
+        best = linked[0]
+        strength = min(1.0, (best.score - 1.0) / 4)
+        result.append(
+            card.model_copy(
+                update={
+                    "related": min(len(linked), 20),
+                    "relevance": min(
+                        1.0, card.relevance + LINK_RELEVANCE_BONUS + 0.2 * max(0.0, strength)
+                    ),
+                    "reason": _cut(f"{card.reason}. Zusammenhang: {best.reason}", 400),
+                }
+            )
+        )
+    return result
+
+
 async def build_feed(
     session: AsyncSession,
     encryptor: Encryptor,
@@ -709,6 +761,7 @@ async def build_feed(
         _news_cards(session, encryptor, profile, user_id=user_id, window=window),
         failed,
     )
+    cards = await _with_links(session, encryptor, cards, user_id=user_id, now=now)
     card_ids = [c.id for c in cards]
     states = await load_states(session, user_id=user_id, card_ids=card_ids)
     ratings = await load_ratings(session, user_id=user_id, card_ids=card_ids)

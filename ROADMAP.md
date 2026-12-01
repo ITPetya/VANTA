@@ -349,8 +349,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 - [x] Erkennung von Personen, Orten, Themen und Ereignissen (Mail, Nachrichten, Kalender, Untis; Server, docs/WISSENSBASIS.md, #121; Gesundheit nur zeitlich, kommt mit den Langzeittrends; Test mit echtem Modell und App auf dem Gerät stehen aus)
 - [x] Verknüpfung über alle Quellen (Zusammenführung, Wissensbasis, vier Verknüpfungsregeln mit Begründung, Seite in der App, #121)
-- [ ] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht)
-- [ ] Langzeittrends über Wochen und Monate, quellenübergreifend
+- [x] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht): Abschnitt "Zusammenhänge" (höchstens 3), Hinweise an Punkten, Feed und Detailansicht "Hängt zusammen mit", Fortsetzung bei verfolgten Themen (Server, docs/WISSENSBASIS.md, #122; Navigation zum verknüpften Eintrag in der App steht aus)
+- [x] Langzeittrends über Wochen und Monate, quellenübergreifend (wöchentlich, lokal ohne KI, nur vorsichtige Hinweise mit Mindestdatenmenge, #122)
 
 **Fertig, wenn:** Briefings regelmäßig Zusammenhänge zwischen verschiedenen Quellen herstellen, die ohne System nicht aufgefallen wären.
 
