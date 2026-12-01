@@ -15,7 +15,7 @@ import re
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Literal, TypeVar
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -44,8 +44,6 @@ from server.processing.trends import read_text
 from server.processing.untis import LessonItem, lessons_for_period
 
 logger = logging.getLogger("vanta.assistant")
-
-T = TypeVar("T")
 
 Intent = Literal[
     "important",
@@ -147,13 +145,13 @@ _SPOKEN_SAFE = re.compile(r"[^\w\s.,!?'()\-äöüÄÖÜß]", re.UNICODE)
 
 
 def clock_words(value: datetime, tz: ZoneInfo) -> str:
-    """"14 Uhr 30" or "14 Uhr": the voice reads this naturally, "14:30" it may not."""
+    """ "14 Uhr 30" or "14 Uhr": the voice reads this naturally, "14:30" it may not."""
     local = value.astimezone(tz)
     return f"{local.hour} Uhr" if local.minute == 0 else f"{local.hour} Uhr {local.minute}"
 
 
 def day_words(day: date, today: date) -> str:
-    """"heute", "morgen" or "Freitag, der 5. März"."""
+    """ "heute", "morgen" or "Freitag, der 5. März"."""
     delta = (day - today).days
     if delta == 0:
         return "heute"
@@ -205,6 +203,10 @@ def _sentence(text: str) -> str:
 def _first_sentence(text: str) -> str:
     match = re.search(r"[.!?](\s|$)", text)
     return text[: match.end()].strip() if match else text
+
+
+def _subject(lesson: LessonItem) -> str:
+    return " und ".join(lesson.subject) or "Unterricht"
 
 
 def _count(number: int, one: str, many: str) -> str:
@@ -260,7 +262,8 @@ def compose_important(cards: Sequence[FeedCard], missing: Sequence[str]) -> Answ
         speech = "Im Moment gibt es nichts Wichtiges, das du noch nicht gesehen hast."
         return Answer(_sentence(speech) + _unavailable(missing), "Was ist wichtig", target="feed")
     parts = [
-        f"{_ordinal(i)}, {_sentence(_first_sentence(c.title + '. ' + c.text) if c.text else c.title)}"
+        f"{_ordinal(i)}, {_sentence(c.title)}"
+        + (f" {_sentence(_first_sentence(c.text))}" if c.text else "")
         for i, c in enumerate(top)
     ]
     count = len(unread)
@@ -296,7 +299,7 @@ def compose_day(
         first = min(starts, key=lambda pair: pair[0])
         sentences.append(f"Der erste {first[1]} beginnt um {clock_words(first[0], tz)}.")
     if cancelled:
-        names = ", ".join(sorted({"/".join(x.subject) or "Unterricht" for x in cancelled}))
+        names = ", ".join(sorted({_subject(x) for x in cancelled}))
         sentences.append(f"Es entfällt: {names}.")
         lines.append(f"Entfällt: {names}")
     if events:
@@ -332,7 +335,9 @@ def compose_review(view: BriefingView | None, day: date, sections: Sequence[str]
 def compose_whats_new(cards: Sequence[FeedCard], missing: Sequence[str]) -> Answer:
     unread = [c for c in cards if not c.read]
     if not unread:
-        return Answer("Es gibt nichts Neues." + _unavailable(missing), "Gibt es Neues", target="feed")
+        return Answer(
+            "Es gibt nichts Neues." + _unavailable(missing), "Gibt es Neues", target="feed"
+        )
     titles = [c.title for c in unread[:3]]
     speech = f"Es gibt {_count(len(unread), 'neue Karte', 'neue Karten')}. " + " ".join(
         _sentence(t) for t in titles
@@ -380,9 +385,7 @@ def _section_text(section: BriefingSection) -> str:
     return " ".join(parts)
 
 
-def compose_news(
-    cards: Sequence[FeedCard], topic: str | None, missing: Sequence[str]
-) -> Answer:
+def compose_news(cards: Sequence[FeedCard], topic: str | None, missing: Sequence[str]) -> Answer:
     articles = [c for c in cards if c.kind == "news"]
     if topic:
         key = normalize_topic(topic)
@@ -422,16 +425,15 @@ def compose_timetable(
             f"von {clock_words(first.start, tz)} bis {clock_words(last.end, tz)}."
         )
     for x in cancelled[:3]:
-        sentences.append(f"{'/'.join(x.subject) or 'Unterricht'} um {clock_words(x.start, tz)} entfällt.")
+        sentences.append(f"{_subject(x)} um {clock_words(x.start, tz)} entfällt.")
     for x in changed[:3]:
         extra = f" in Raum {', '.join(x.rooms)}" if x.rooms else ""
-        sentences.append(
-            f"{'/'.join(x.subject) or 'Unterricht'} um {clock_words(x.start, tz)} ist geändert{extra}."
-        )
+        name = _subject(x)
+        sentences.append(f"{name} um {clock_words(x.start, tz)} ist geändert{extra}.")
     if not cancelled and not changed:
         sentences.append("Es fällt nichts aus.")
     lines = [
-        f"{clock_words(x.start, tz)}: {'/'.join(x.subject) or 'Unterricht'}"
+        f"{clock_words(x.start, tz)}: {_subject(x)}"
         + (" (entfällt)" if x.status == "cancelled" else "")
         for x in lessons[:MAX_CARD_LINES]
     ]
@@ -450,7 +452,7 @@ def compose_next_event(
         (e.start, e.title, e.location) for e in events if not e.all_day and e.start >= now
     ]
     candidates += [
-        (x.start, "/".join(x.subject) or "Unterricht", ", ".join(x.rooms) or None)
+        (x.start, _subject(x), ", ".join(x.rooms) or None)
         for x in lessons
         if x.status != "cancelled" and x.start >= now
     ]
@@ -480,8 +482,9 @@ def compose_deadlines(items: Sequence[str], missing: Sequence[str]) -> Answer:
             "Fristen",
             target="mail",
         )
-    speech = f"{_count(len(items), 'Frist', 'Fristen')} in den nächsten {LOOKAHEAD_DAYS} Tagen. " + " ".join(
-        _sentence(i) for i in items[:3]
+    speech = (
+        f"{_count(len(items), 'Frist', 'Fristen')} in den nächsten {LOOKAHEAD_DAYS} Tagen. "
+        + " ".join(_sentence(i) for i in items[:3])
     )
     return Answer(speech + _unavailable(missing), "Fristen", list(items), "mail")
 
@@ -489,7 +492,9 @@ def compose_deadlines(items: Sequence[str], missing: Sequence[str]) -> Answer:
 def compose_important_mails(items: Sequence[str], missing: Sequence[str]) -> Answer:
     if not items:
         return Answer(
-            "Du hast keine wichtigen Mails." + _unavailable(missing), "Wichtige Mails", target="mail"
+            "Du hast keine wichtigen Mails." + _unavailable(missing),
+            "Wichtige Mails",
+            target="mail",
         )
     speech = f"Du hast {_count(len(items), 'wichtige Mail', 'wichtige Mails')}. " + " ".join(
         _sentence(i) for i in items[:3]
@@ -520,15 +525,22 @@ def compose_health(texts: Sequence[str], *, week: bool) -> Answer:
 
 def compose_status(report: StatusReport, now: datetime) -> Answer:
     """Like the status capsule: all fine, or which source is silent since when."""
-    broken = [
-        (s.source_key, s.last_sync) for s in report.sources if not s.online
-    ] + [(f"{x.metric} von {x.origin}", x.last_value_at) for x in report.sensors if not x.online]
+    broken = [(s.source_key, s.last_sync) for s in report.sources if not s.online] + [
+        (f"{x.metric} von {x.origin}", x.last_value_at) for x in report.sensors if not x.online
+    ]
     if not broken:
-        return Answer("Alles in Ordnung. Der Server läuft und alle Quellen melden sich.", "Status", target="status")
+        return Answer(
+            "Alles in Ordnung. Der Server läuft und alle Quellen melden sich.",
+            "Status",
+            target="status",
+        )
     parts = []
     for name, since in broken[:3]:
         label = name.replace(".", " ").replace("_", " ")
-        parts.append(f"{label} meldet sich {_since(since, now)} nicht")
+        if since is None:
+            parts.append(f"{label} hat sich noch nie gemeldet")
+        else:
+            parts.append(f"{label} meldet sich {_since(since, now)} nicht")
     more = f" und {len(broken) - 3} weitere" if len(broken) > 3 else ""
     return Answer(
         "Der Server läuft, aber " + ", ".join(parts) + more + ".",
@@ -538,9 +550,8 @@ def compose_status(report: StatusReport, now: datetime) -> Answer:
     )
 
 
-def _since(moment: datetime | None, now: datetime) -> str:
-    if moment is None:
-        return "noch nie"
+def _since(moment: datetime, now: datetime) -> str:
+    assert moment is not None  # noqa: S101 - handled by the caller
     hours = int((now - moment).total_seconds() // 3600)
     if hours < 1:
         return "seit weniger als einer Stunde"
@@ -552,7 +563,7 @@ def _since(moment: datetime | None, now: datetime) -> str:
 # --- Gathering --------------------------------------------------------------------------------
 
 
-async def _guard(
+async def _guard[T](
     session: AsyncSession, name: str, work: Awaitable[T], default: T, missing: list[str]
 ) -> T:
     """A failing source ends up in ``missing``; the session is usable again afterwards."""
@@ -598,18 +609,16 @@ def _mail_texts(mails: Sequence[MailInfo], settings: Settings, now: datetime) ->
         now=now,
         new_days=settings.vanta_briefing_mail_days,
         count=settings.vanta_briefing_mail_count,
-        sent_words=sent_folder_words(),
+        sent_words=sent_folder_words(settings),
     )
     if section is None:
         return []
     return _mail_lines([(i.text, i.detail) for i in section.items])
 
 
-def _deadline_texts(
-    mails: Sequence[MailInfo], today: date
-) -> list[str]:
+def _deadline_texts(mails: Sequence[MailInfo], today: date, settings: Settings) -> list[str]:
     items = deadline_items(
-        mails, today=today, days=LOOKAHEAD_DAYS, sent_words=sent_folder_words()
+        mails, today=today, days=LOOKAHEAD_DAYS, sent_words=sent_folder_words(settings)
     )
     return [f"{i.text}, {i.detail}" if i.detail else i.text for i in items]
 
@@ -619,7 +628,11 @@ async def _insight_texts(
 ) -> list[str]:
     rows = await session.scalars(
         select(Insight)
-        .where(Insight.user_id == user_id, Insight.created_at >= since, Insight.kind != "sensor_missing")
+        .where(
+            Insight.user_id == user_id,
+            Insight.created_at >= since,
+            Insight.kind != "sensor_missing",
+        )
         .order_by(Insight.severity.desc(), Insight.created_at.desc(), Insight.id)
         .limit(limit)
     )
@@ -664,7 +677,11 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
 ) -> Answer:
     if intent in ("important", "whats_new", "news"):
         cards = await _guard(
-            session, "der Newsfeed", _feed_cards(session, encryptor, settings, user_id, now), [], missing
+            session,
+            "der Newsfeed",
+            _feed_cards(session, encryptor, settings, user_id, now),
+            [],
+            missing,
         )
         if intent == "important":
             return compose_important(cards, missing)
@@ -678,7 +695,9 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
         lessons = await _guard(
             session,
             "der Stundenplan",
-            lessons_for_period(session, encryptor, user_id=user_id, start=target_day, end=target_day),
+            lessons_for_period(
+                session, encryptor, user_id=user_id, start=target_day, end=target_day
+            ),
             [],
             missing,
         )
@@ -693,9 +712,7 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
             session, "die Mails", _mails(session, encryptor, settings, user_id, now), [], missing
         )
         deadlines = [
-            d
-            for d in _deadline_texts(mails, today)
-            if intent == "today" or "morgen" in d
+            d for d in _deadline_texts(mails, today, settings) if intent == "today" or "morgen" in d
         ]
         mail_items = _mail_texts(mails, settings, now) if intent == "today" else []
         return compose_day(
@@ -711,7 +728,9 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
         view = await _guard(
             session,
             "das Briefing",
-            load_latest(session, encryptor, user_id=user_id, kind="evening", settings=settings, now=now),
+            load_latest(
+                session, encryptor, user_id=user_id, kind="evening", settings=settings, now=now
+            ),
             None,
             missing,
         )
@@ -720,7 +739,11 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
             sections = [s.summary or s.title for s in view.sections if s.key != "health"]
         if view is None or view.day != today:
             mails = await _guard(
-                session, "die Mails", _mails(session, encryptor, settings, user_id, now), [], missing
+                session,
+                "die Mails",
+                _mails(session, encryptor, settings, user_id, now),
+                [],
+                missing,
             )
             start, end = _day_bounds(today, tz)
             events = await _guard(
@@ -743,7 +766,9 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
         view = await _guard(
             session,
             "das Briefing",
-            load_latest(session, encryptor, user_id=user_id, kind=wanted, settings=settings, now=now),
+            load_latest(
+                session, encryptor, user_id=user_id, kind=wanted, settings=settings, now=now
+            ),
             None,
             missing,
         )
@@ -752,7 +777,9 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
             result.speech += _unavailable(missing)
         return result
     if intent in ("timetable", "next_event"):
-        target_day = today if day == "today" or intent == "next_event" else today + timedelta(days=1)
+        target_day = (
+            today if day == "today" or intent == "next_event" else today + timedelta(days=1)
+        )
         end_day = today + timedelta(days=LOOKAHEAD_DAYS) if intent == "next_event" else target_day
         lessons = await _guard(
             session,
@@ -789,7 +816,7 @@ async def _compose(  # noqa: PLR0911, PLR0912 - one branch per intent keeps the 
             session, "die Mails", _mails(session, encryptor, settings, user_id, now), [], missing
         )
         if intent == "deadlines":
-            return compose_deadlines(_deadline_texts(mails, today), missing)
+            return compose_deadlines(_deadline_texts(mails, today, settings), missing)
         return compose_important_mails(_mail_texts(mails, settings, now), missing)
     if intent == "sorted_out":
         start, _ = _day_bounds(today, tz)
