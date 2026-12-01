@@ -5,15 +5,27 @@ import SwiftUI
 struct BriefingView: View {
     @ObservedObject var manager: BriefingManager
     @ObservedObject var mailSort: MailSortManager
+    /// A briefing from the archive; without it the current one is shown and refreshed.
+    var fixed: Briefing?
     @Environment(\.openURL) private var openURL
+
+    init(manager: BriefingManager, mailSort: MailSortManager, fixed: Briefing? = nil) {
+        self.manager = manager
+        self.mailSort = mailSort
+        self.fixed = fixed
+    }
 
     var body: some View {
         List {
             if let error = manager.lastError {
                 Section { Text(error).font(.footnote).foregroundStyle(.red) }
             }
-            if let briefing = manager.briefing {
-                if !briefing.isFor(Date()) {
+            if let briefing = fixed ?? manager.briefing {
+                Section {
+                    Text(briefing.kindTitle).font(.headline)
+                    Text(timeLine(briefing)).font(.footnote).foregroundStyle(.secondary)
+                }
+                if fixed == nil && !briefing.isFor(Date()) {
                     Section {
                         Text("Das neueste Briefing ist vom \(briefing.day). Das von heute ist noch nicht da.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -39,7 +51,7 @@ struct BriefingView: View {
                     }
                 }
                 if briefing.sections.isEmpty {
-                    Section { Text("Heute gibt es nichts Besonderes.").foregroundStyle(.secondary) }
+                    Section { Text("Nichts Besonderes.").foregroundStyle(.secondary) }
                 }
                 Section {
                     Text(briefing.composedWith == "ai"
@@ -50,16 +62,30 @@ struct BriefingView: View {
             } else {
                 Section { Text("Noch kein Briefing.").foregroundStyle(.secondary) }
             }
+            if fixed == nil {
+                Section {
+                    NavigationLink("Archiv") { BriefingArchiveView(manager: manager, mailSort: mailSort) }
+                }
+            }
         }
-        .navigationTitle("Briefing")
+        .navigationTitle(fixed?.kindTitle ?? "Briefing")
         .refreshable {
+            guard fixed == nil else { return }
             await manager.refresh()
             await mailSort.refreshQuestions()
         }
         .task {
+            guard fixed == nil else { return }
             await manager.refresh()
             await mailSort.refreshQuestions()
         }
+    }
+
+    /// Day and time the briefing was made (or last changed).
+    private func timeLine(_ briefing: Briefing) -> String {
+        let at = briefing.updatedAt ?? briefing.generatedAt
+        let time = at.formatted(date: .abbreviated, time: .shortened)
+        return "Für \(briefing.day), erstellt \(time)"
     }
 
     /// "Aussortieren?": the questions are the live ones from the server, so an answered one
@@ -93,7 +119,7 @@ struct BriefingView: View {
     private func row(_ item: BriefingItem, in section: BriefingSection) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                if let at = item.at, section.key == "today" {
+                if let at = item.at, section.key == "today" || section.key == "tomorrow" {
                     Text(at, style: .time).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 Text(item.text).font(.body)
@@ -129,5 +155,42 @@ struct BriefingView: View {
             .buttonStyle(.borderless)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Earlier briefings, filtered by kind.
+struct BriefingArchiveView: View {
+    @ObservedObject var manager: BriefingManager
+    @ObservedObject var mailSort: MailSortManager
+    /// nil = all kinds.
+    @State private var kind: BriefingKind?
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Art", selection: $kind) {
+                    Text("Alle").tag(BriefingKind?.none)
+                    ForEach(BriefingKind.allCases) { Text($0.title).tag(BriefingKind?.some($0)) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Section {
+                ForEach(manager.archive) { briefing in
+                    NavigationLink {
+                        BriefingView(manager: manager, mailSort: mailSort, fixed: briefing)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(briefing.kindTitle)
+                            Text(briefing.day).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if manager.archive.isEmpty {
+                    Text("Keine Briefings.").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationTitle("Archiv")
+        .task(id: kind) { await manager.loadArchive(kind: kind?.rawValue) }
     }
 }

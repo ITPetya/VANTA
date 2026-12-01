@@ -7,6 +7,8 @@ import Foundation
 final class BriefingManager: ObservableObject {
     @Published private(set) var briefing: Briefing?
     @Published var lastError: String?
+    /// Archive of the chosen kind (nil = all), loaded on demand.
+    @Published private(set) var archive: [Briefing] = []
     @Published private(set) var ratings: [String: String] =
         (UserDefaults.standard.dictionary(forKey: SettingsKey.briefingRatings) as? [String: String]) ?? [:]
 
@@ -30,6 +32,39 @@ final class BriefingManager: ObservableObject {
         } catch {
             lastError = error.localizedDescription
         }
+        await refreshPlan()
+    }
+
+    /// Takes over which windows of today the server announces, then plans the notifications
+    /// anew: a window without a briefing gets none.
+    private func refreshPlan() async {
+        do {
+            let schedule = try await client.fetchBriefingSchedule()
+            BriefingPlan.store(
+                day: schedule.day, kinds: schedule.windows.filter(\.hasContent).map(\.kind))
+            await notifications.reschedule()
+        } catch {
+            // Offline: the last plan stays, nothing new is announced.
+        }
+    }
+
+    func loadArchive(kind: String?) async {
+        guard client.isRegistered else { return }
+        do {
+            archive = try await client.fetchBriefingArchive(kind: kind)
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Sends the own time of a window to the server (it composes before it).
+    static func pushWindow(_ kind: BriefingKind) async {
+        let client = ServerClient()
+        guard client.isRegistered else { return }
+        let minutes = kind.minutes
+        let text = String(format: "%02d:%02d", minutes / 60, minutes % 60)
+        try? await client.putBriefingWindow(kind: kind.rawValue, window: text)
     }
 
     var hasBriefingForToday: Bool { briefing?.isFor(Date()) ?? false }

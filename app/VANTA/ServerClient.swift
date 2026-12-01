@@ -179,10 +179,31 @@ struct ServerClient {
         return Set(seen.compactMap { UUID(uuidString: $0) })
     }
 
-    /// Newest briefing, or nil as long as the server has none.
-    func fetchBriefing() async throws -> Briefing? {
-        let data = try await signedRequest(method: "GET", path: "/v1/briefings/latest")
+    /// Current briefing (or the newest of one kind), or nil as long as the server has none.
+    func fetchBriefing(kind: String? = nil) async throws -> Briefing? {
+        let query = kind.map { "?kind=\($0)" } ?? ""
+        let data = try await signedRequest(method: "GET", path: "/v1/briefings/latest\(query)")
         return try Self.makeDecoder().decode(BriefingResponse.self, from: data).briefing
+    }
+
+    /// Recent briefings, newest first, optionally of one kind.
+    func fetchBriefingArchive(kind: String? = nil) async throws -> [Briefing] {
+        let query = kind.map { "?kind=\($0)" } ?? ""
+        let data = try await signedRequest(method: "GET", path: "/v1/briefings/archive\(query)")
+        return try Self.makeDecoder().decode(BriefingArchiveResponse.self, from: data).briefings
+    }
+
+    /// The windows of today with times and `has_content`.
+    func fetchBriefingSchedule() async throws -> BriefingScheduleResponse {
+        let data = try await signedRequest(method: "GET", path: "/v1/briefings/schedule")
+        return try Self.makeDecoder().decode(BriefingScheduleResponse.self, from: data)
+    }
+
+    /// Tells the server the own window of a kind ("HH:MM"), so it composes in time.
+    func putBriefingWindow(kind: String, window: String) async throws {
+        let body = try JSONSerialization.data(
+            withJSONObject: ["kind": kind, "window": window, "cutoff": NSNull()])
+        _ = try await signedRequest(method: "PUT", path: "/v1/briefings/schedule", body: body)
     }
 
     /// Newest first, dismissed articles left out. Server default limit (50) applies.

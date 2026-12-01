@@ -313,7 +313,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [ ] Prioritätsklassen und Dringlichkeitsprüfung
 - [ ] Batch-Verarbeitung mit Annahmeschluss und Rückfall auf Echtzeit
 - [ ] Prompt Caching für Profil und Systemanweisungen
-- [ ] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Morgenbriefing erledigt: Server und App, docs/BRIEFING.md, #75; Test mit echtem Modell und App auf dem Gerät stehen aus; Pausen- und Abendbriefing offen)
+- [x] Morgenbriefing, Pausenbriefing, Abendbriefing mit festen Startwerten (Server und App, docs/BRIEFING.md, #75 und #118; Test mit echtem Modell und App auf dem Gerät stehen aus, die App-Änderungen von #118 sind nicht auf einem Mac gebaut)
 - [x] Aktualitätscheck vor der Zustellung (für das Morgenbriefing, 5 Minuten vor dem Fenster, docs/BRIEFING.md, #75)
 - [x] Newsfeed als Startseite der App: Endpunkt `GET /v1/feed` und `POST /v1/feed/events` (Server, docs/BRIEFING.md, #96; App-Ansicht mit #97 umgesetzt, nicht gebaut; Test mit echten Daten steht aus)
 - [x] Feed: Bewertungen bleiben erhalten (`feedback` je Karte), Detailansicht für jeden Beitrag (`GET /v1/feed/cards/{id}`, Server und App, #109; App nicht gebaut)

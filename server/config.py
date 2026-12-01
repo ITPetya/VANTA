@@ -1,5 +1,6 @@
 """Server configuration, read from environment variables (.env)."""
 
+from datetime import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -155,6 +156,13 @@ class Settings(BaseSettings):
     # Morning briefing (see docs/BRIEFING.md).
     # Local time (``VANTA_TIMEZONE``) of the delivery window the briefing is made for.
     vanta_briefing_window: str = Field(default="07:00", pattern=r"^\d{2}:\d{2}$")
+    # Break and evening briefing (docs/BRIEFING.md): window and cut-off time ("Annahmeschluss").
+    # These briefings are composed at the cut-off and checked for freshness before the window.
+    # Every user may override the times (table ``briefing_schedules``).
+    vanta_briefing_break_window: str = Field(default="12:30", pattern=r"^\d{2}:\d{2}$")
+    vanta_briefing_break_cutoff: str = Field(default="10:30", pattern=r"^\d{2}:\d{2}$")
+    vanta_briefing_evening_window: str = Field(default="21:00", pattern=r"^\d{2}:\d{2}$")
+    vanta_briefing_evening_cutoff: str = Field(default="18:00", pattern=r"^\d{2}:\d{2}$")
     # The briefing is composed this many minutes before the window ...
     vanta_briefing_compose_minutes: int = Field(default=30, ge=5, le=180)
     # ... and checked for freshness this many minutes before it (shorter than compose).
@@ -232,6 +240,21 @@ class Settings(BaseSettings):
             raise ValueError("TREND_MIN_DAYS must not exceed TREND_WINDOW_DAYS")
         if self.untis_school_start_hour >= self.untis_school_end_hour:
             raise ValueError("UNTIS_SCHOOL_START_HOUR must be before UNTIS_SCHOOL_END_HOUR")
+        for name in (
+            "vanta_briefing_window",
+            "vanta_briefing_break_window",
+            "vanta_briefing_break_cutoff",
+            "vanta_briefing_evening_window",
+            "vanta_briefing_evening_cutoff",
+        ):
+            try:
+                time.fromisoformat(getattr(self, name))
+            except ValueError as exc:
+                raise ValueError(f"{name.upper()} is not a valid time") from exc
+        if self.vanta_briefing_break_cutoff >= self.vanta_briefing_break_window:
+            raise ValueError("VANTA_BRIEFING_BREAK_CUTOFF must be before the break window")
+        if self.vanta_briefing_evening_cutoff >= self.vanta_briefing_evening_window:
+            raise ValueError("VANTA_BRIEFING_EVENING_CUTOFF must be before the evening window")
         if self.vanta_briefing_check_minutes >= self.vanta_briefing_compose_minutes:
             raise ValueError(
                 "VANTA_BRIEFING_CHECK_MINUTES must be smaller than VANTA_BRIEFING_COMPOSE_MINUTES"
