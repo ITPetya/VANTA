@@ -354,13 +354,29 @@ Ist VANTA nicht gesund oder der Server aus, bleibt der Push aus und Uptime Kuma 
 
 ### VANTA aktualisieren
 
+Einmalig die VANTA-Befehle einrichten (danach überall verfügbar):
+
 ```bash
-cd /srv/vanta
-git pull
-docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+/srv/vanta/deploy/install-commands.sh
 ```
 
-Neue Migrationen laufen dabei automatisch.
+Danach genügt:
+
+```bash
+vanta-server-update
+```
+
+Der Befehl holt den neuen Stand, baut nur die geänderten Teile der Images neu, startet nur Container, deren Image oder Einstellungen sich geändert haben, und prüft danach `/internal/health`. Neue Migrationen laufen dabei automatisch.
+
+**Warum das schnell ist:** Alle Dienste teilen sich zwei Images (`vanta-server` und `vanta-llm`, beide aus `deploy/Dockerfile`), die je einmal gebaut werden. Die Schichten sind so geordnet, dass eine reine Codeänderung nur die letzte, kleine Schicht neu baut; Python-Abhängigkeiten, Tesseract, Node und Claude Code werden nur neu installiert, wenn sich `pyproject.toml` bzw. das Dockerfile ändern. Ein Neustart der Container dauert danach nur Sekunden. Eigene Images pro Dienst würden nichts sparen, weil alle Dienste denselben Code nutzen.
+
+Von Hand (gleichwertig):
+
+```bash
+cd /srv/vanta && git pull
+docker compose --env-file .env -f deploy/docker-compose.yml build
+docker compose --env-file .env -f deploy/docker-compose.yml up -d
+```
 
 ### Nützliche Befehle
 
