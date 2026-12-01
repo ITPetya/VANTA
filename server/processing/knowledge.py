@@ -181,6 +181,8 @@ class SourceBatch:
     source_id: str
     mentions: tuple[Mention, ...]
     replace: bool = False
+    # What is recorded as "read" (default: the item id). Changing items add their revision.
+    marker: str = ""
 
 
 @dataclass
@@ -634,7 +636,7 @@ async def process_batches(
             .values(
                 user_id=user_id,
                 source_type=batch.source_type,
-                source_id=batch.source_id,
+                source_id=batch.marker or batch.source_id,
                 version=VERSION,
             )
             .on_conflict_do_nothing()

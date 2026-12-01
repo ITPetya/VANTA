@@ -86,9 +86,7 @@ def upgrade() -> None:
             name=op.f("uq_kg_mentions_user_id_entity_id_source_type_source_id_relation"),
         ),
     )
-    op.create_index(
-        "ix_kg_mentions_source", "kg_mentions", ["user_id", "source_type", "source_id"]
-    )
+    op.create_index("ix_kg_mentions_source", "kg_mentions", ["user_id", "source_type", "source_id"])
     op.create_index("ix_kg_mentions_entity", "kg_mentions", ["user_id", "entity_id", "seen_at"])
 
     op.create_table(
@@ -134,7 +132,10 @@ def upgrade() -> None:
         _user_fk("kg_suggestions"),
         sa.PrimaryKeyConstraint("user_id", "id", name=op.f("pk_kg_suggestions")),
         sa.UniqueConstraint(
-            "user_id", "entity_a", "entity_b", name=op.f("uq_kg_suggestions_user_id_entity_a_entity_b")
+            "user_id",
+            "entity_a",
+            "entity_b",
+            name=op.f("uq_kg_suggestions_user_id_entity_a_entity_b"),
         ),
     )
 

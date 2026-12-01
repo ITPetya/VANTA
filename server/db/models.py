@@ -1183,7 +1183,9 @@ class KgMention(Base):
             ["user_id", "entity_id"], ["kg_entities.user_id", "kg_entities.id"], ondelete="CASCADE"
         ),
         UniqueConstraint("user_id", "entity_id", "source_type", "source_id", "relation"),
-        CheckConstraint("source_type IN ('mail', 'news', 'calendar', 'untis')", name="source_known"),
+        CheckConstraint(
+            "source_type IN ('mail', 'news', 'calendar', 'untis')", name="source_known"
+        ),
         CheckConstraint(SENSITIVITY_CHECK, name="sensitivity_range"),
         Index("ix_kg_mentions_source", "user_id", "source_type", "source_id"),
         Index("ix_kg_mentions_entity", "user_id", "entity_id", "seen_at"),

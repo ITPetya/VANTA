@@ -229,6 +229,29 @@ services:
     networks:
       - internal
 
+  # Knowledge base and cross references (docs/WISSENSBASIS.md): reads the classification, the
+  # calendar and the timetable every 30 minutes, merges entities, finds links. No model call,
+  # no published port.
+  knowledge:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: vanta-server:local
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+    command: ["python", "-m", "server.processing.knowledge_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
   # LLM access through Claude Code with the subscription (docs/KI.md). No published port.
   # Image with Node and the CLI; the token is read from secrets/llm_token (output of
   # `claude setup-token`). The default command only shows the state and makes no call; a test

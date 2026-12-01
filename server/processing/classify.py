@@ -111,8 +111,8 @@ TASK_FULL_NEWS = (
 TASK_QUICK_MAIL = (
     "Check each item (a mail, only headers and the start of the text) for urgency. Return one "
     "result per item with the same id. summary: empty string. topics, persons, places, "
-    "organizations, events: empty lists. urgency: 'now' if an answer or action is needed today or a "
-    "deadline is within 48 hours (when in doubt choose 'now'), 'next_window' for normal mail, "
+    "organizations, events: empty lists. urgency: 'now' if an answer or action is needed today "
+    "or a deadline is within 48 hours (when in doubt choose 'now'), 'next_window' for normal mail, "
     "'background' for advertising and pure notifications. action_required: true or false. "
     "deadline: ISO date only if named, else null. promotional: true or false."
 )
