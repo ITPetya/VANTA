@@ -93,6 +93,7 @@ struct RootView: View {
         case .calendar: CalendarView(calendar: calendar)
         case .news: NewsView(news: news)
         case .interests: InterestsView()
+        case .knowledge: KnowledgeView()
         case .sources: SourcesView(health: health, calendar: calendar)
         case .settings: SettingsView(notifications: notifications, uploader: uploader)
         case .help: HelpView()

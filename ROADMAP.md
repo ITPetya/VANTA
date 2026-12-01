@@ -347,8 +347,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 
 ### M6: Wissensgraph und Kreuzverweise
 
-- [ ] Erkennung von Personen, Orten, Themen und Ereignissen
-- [ ] Verknüpfung über alle Quellen
+- [x] Erkennung von Personen, Orten, Themen und Ereignissen (Mail, Nachrichten, Kalender, Untis; Server, docs/WISSENSBASIS.md, #121; Gesundheit nur zeitlich, kommt mit den Langzeittrends; Test mit echtem Modell und App auf dem Gerät stehen aus)
+- [x] Verknüpfung über alle Quellen (Zusammenführung, Wissensbasis, vier Verknüpfungsregeln mit Begründung, Seite in der App, #121)
 - [ ] Kreuzverweise in Briefings (Mail, Termin, Person, Nachricht)
 - [ ] Langzeittrends über Wochen und Monate, quellenübergreifend
 
