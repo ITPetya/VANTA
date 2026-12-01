@@ -1050,7 +1050,7 @@ def test_answers_move_train_and_set_rules(sort_rig: SortRig) -> None:
     rig.sort(account)
     api = _Api(rig)
     answer = api.answer(mail_id, {"answer": "sort", "always_sender": True})
-    assert answer.status_code == 200 and answer.json() == {"status": "done"}, answer.text
+    assert answer.status_code == 200 and answer.json()["status"] == "done", answer.text
     assert rig.inbox_uids() == [] and len(rig.sort_folder_uids()) == 1
     assert rig.env.sql("SELECT status FROM mail_sort_questions") == [("sort",)]
     assert rig.env.sql("SELECT is_promotional FROM mail_sort_labels") == [(True,)]
@@ -1090,7 +1090,7 @@ def test_answer_while_the_server_is_unreachable_is_kept_and_done_later(sort_rig:
     rig.servers["test_a"].unreachable = True
     api = _Api(rig)
     answer = api.answer(mail_id, {"answer": "sort"})
-    assert answer.status_code == 200 and answer.json() == {"status": "pending"}
+    assert answer.status_code == 200 and answer.json()["status"] == "pending"
     assert rig.inbox_uids() == [1]
     rig.servers["test_a"].unreachable = False
     assert rig.sort(account, evaluate=False).moved == 1
@@ -1107,7 +1107,7 @@ def test_restore_brings_the_mail_back_and_it_is_never_moved_again(sort_rig: Sort
     listed = api.get("/v1/mail-sort/sorted").json()["sorted"]
     assert [e["id"] for e in listed] == [mail_id] and listed[0]["status"] == "moved"
     restored = api.post(f"/v1/mail-sort/sorted/{mail_id}/restore")
-    assert restored.status_code == 200 and restored.json() == {"status": "done"}, restored.text
+    assert restored.status_code == 200 and restored.json()["status"] == "done", restored.text
     assert len(rig.inbox_uids()) == 1 and rig.sort_folder_uids() == []
     assert rig.env.sql("SELECT status FROM mail_sort_log") == [("restored",)]
     assert rig.env.sql("SELECT is_promotional FROM mail_sort_labels") == [(False,)]

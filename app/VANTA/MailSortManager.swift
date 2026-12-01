@@ -106,12 +106,21 @@ final class MailSortManager: ObservableObject {
         defer { busy.remove(question.id) }
         do {
             let result = try await client.answerSortQuestion(id: question.id, answer: answer)
+            // A sender or domain rule answers the other questions of the same sender as well.
+            let answered = Set([question.id] + (result.alsoAnswered ?? []))
             withAnimation(.easeInOut(duration: 0.3)) {
-                questions.removeAll { $0.id == question.id }
+                questions.removeAll { answered.contains($0.id) }
             }
-            notice = result.isPending
-                ? "Die Antwort ist gespeichert. Verschoben wird beim nächsten Lauf des Servers."
-                : nil
+            if let others = result.alsoAnswered, !others.isEmpty {
+                notice = others.count == 1
+                    ? "Eine weitere Mail dieses Absenders wurde gleich mit erledigt."
+                    : "\(others.count) weitere Mails dieses Absenders wurden gleich mit erledigt."
+            }
+            if result.isPending {
+                notice = "Die Antwort ist gespeichert. Verschoben wird beim nächsten Lauf des Servers."
+            } else if (result.alsoAnswered ?? []).isEmpty {
+                notice = nil
+            }
             lastError = nil
         } catch {
             if case ServerError.http(409) = error {

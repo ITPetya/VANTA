@@ -6,6 +6,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unveröffentlicht]
 
 ### Geändert
+- Aussortieren: "Absender immer aussortieren" bzw. "nie aussortieren" gilt sofort auch für die bereits gestellten offenen Fragen desselben Absenders bzw. derselben Domain; diese verschwinden gleich mit aus der Liste
+
+### Geändert
 - Server-Update deutlich schneller: ein Dockerfile mit zwei Zielen (`server`, `llm`), Abhängigkeiten in eigener Schicht vor dem Code, Pip-Cache; jedes Image wird nur noch einmal gebaut statt pro Dienst. Neuer Befehl `vanta-server-update` (holen, bauen, nur Geändertes neu starten, Gesundheit prüfen) und `deploy/install-commands.sh`, das alle `vanta-*`-Befehle einrichtet
 
 ### Behoben
