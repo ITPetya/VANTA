@@ -1388,6 +1388,9 @@ def test_trial_start_is_listed_for_the_own_user_only(sort_rig: SortRig) -> None:
     assert [t["account_key"] for t in trials] == ["test_a"]
     assert trials[0]["started_at"]
     rig.env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    # The request above stored a nonce that references the device (user_id, id),
+    # so it has to go before the device can move to the other user.
+    rig.env.sql("DELETE FROM request_nonces")
     rig.env.sql("UPDATE devices SET user_id = 2")
     assert api.get("/v1/mail-sort/trials").json() == {"trials": []}
 
