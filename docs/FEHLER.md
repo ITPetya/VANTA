@@ -10,7 +10,7 @@
 
    Einmalig einrichten:
    ```bash
-   sudo ln -sf /srv/vanta/deploy/vanta-diagnose.sh /usr/local/bin/vanta-diagnose
+   /srv/vanta/deploy/install-commands.sh
    ```
 
 2. **Issue anlegen:** New issue > "Fehler melden", Felder ausfüllen, Diagnose einfügen. Ein Bildschirmfoto der App hilft, wenn nichts Persönliches darauf ist.

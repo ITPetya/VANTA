@@ -25,6 +25,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      target: server
     image: vanta-server:local
     restart: "no"
     env_file: ../.env
@@ -38,10 +39,9 @@ services:
       - internal
 
   api:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -67,10 +67,9 @@ services:
   # Public, signed endpoints only (no /internal paths exist in this app). Published only on
   # the address given in .env (the Tailscale address of the server), never on 0.0.0.0.
   api_public:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -92,10 +91,9 @@ services:
   # WHOOP connector: fetches the data hourly (docs/WHOOP.md). Has no published port. Runs
   # without a login too: each run then reports the missing login to the self monitoring.
   whoop:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -115,10 +113,9 @@ services:
   # published port. The feeds come from the sources the users set up in the app
   # (docs/QUELLEN.md); the run covers all users.
   news:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -139,10 +136,9 @@ services:
   # the only write action). Has no published port. The accounts and passwords come from the sources the users set up in the
   # app (docs/QUELLEN.md); the run covers all users.
   mail:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -162,10 +158,9 @@ services:
   # school days, else hourly. Has no published port. Server, school, user and password come
   # from the sources the users set up in the app (docs/QUELLEN.md).
   untis:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -187,10 +182,9 @@ services:
   #     python -m server.sources_cli import --mail-config /run/config/mail.json \
   #     --news-config /run/config/news.json --untis-password-file /run/secrets/untis_password
   sources-import:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     profiles: ["tools"]
     env_file: ../.env
     environment:
@@ -210,10 +204,9 @@ services:
   # Trend logic: hourly run over the stored measurements (docs/TRENDS.md). Has no published
   # port; new values additionally trigger a run right after their processing.
   trends:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -233,10 +226,9 @@ services:
   # calendar and the timetable every 30 minutes, merges entities, finds links. No model call,
   # no published port.
   knowledge:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+    # Built once by the service that has the build section (same image).
     image: vanta-server:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -276,7 +268,8 @@ services:
   llm:
     build:
       context: ..
-      dockerfile: deploy/Dockerfile.llm
+      dockerfile: deploy/Dockerfile
+      target: llm
     image: vanta-llm:local
     restart: "no"
     env_file: ../.env
@@ -297,10 +290,9 @@ services:
   # mails every 15 minutes, batch before the cut-off of the time windows. No published port.
   # Needs the LLM image and token like the `llm` service; without model access the items wait.
   classify:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.llm
+    # Built once by the service that has the build section (same image).
     image: vanta-llm:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -321,10 +313,9 @@ services:
   # readable summary. No published port. Needs the LLM image and token like `classify`; without
   # model access the weights are still updated and the old summary stays.
   interests:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.llm
+    # Built once by the service that has the build section (same image).
     image: vanta-llm:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
@@ -345,10 +336,9 @@ services:
   # freshness shortly before it. No published port. Needs the LLM image and token like
   # `classify`; without model access the briefing is made as a list without running text.
   briefing:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile.llm
+    # Built once by the service that has the build section (same image).
     image: vanta-llm:local
+    pull_policy: never
     restart: unless-stopped
     env_file: ../.env
     environment:
