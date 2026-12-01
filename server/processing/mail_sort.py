@@ -413,6 +413,9 @@ AnswerOutcome = Literal["ok", "not_found", "conflict"]
 class Answered:
     outcome: AnswerOutcome
     account_key: str | None = None
+    # Other open questions the new sender or domain rule answered at the same time.
+    also_answered: tuple[uuid.UUID, ...] = ()
+    also_accounts: tuple[str, ...] = ()
 
 
 async def answer_question(
@@ -453,6 +456,8 @@ async def answer_question(
         is_promotional=answer == "sort",
         tokens=tokens,
     )
+    also: list[uuid.UUID] = []
+    accounts: set[str] = set()
     if rule is not None:
         kind, verdict = rule
         address = extract_features(loaded.record, None).address
@@ -461,9 +466,62 @@ async def answer_question(
             await set_rule(
                 session, encryptor, user_id=user_id, kind=kind, verdict=verdict, value=value
             )
+            # The rule applies to the questions already asked as well, so the user does not
+            # have to answer every mail of the same sender again.
+            for other in await _open_questions_matching(
+                session, encryptor, user_id=user_id, kind=kind, value=value, skip=mail_id
+            ):
+                other.status = answer
+                other.answered_at = now
+                await _record_label(
+                    session,
+                    encryptor,
+                    user_id=user_id,
+                    mail_id=other.mail_id,
+                    is_promotional=answer == "sort",
+                    tokens=await _tokens_of_mail(
+                        session, encryptor, user_id=user_id, mail_id=other.mail_id
+                    )
+                    or [],
+                )
+                also.append(other.mail_id)
+                if other.account_key != question.account_key:
+                    accounts.add(other.account_key)
     await session.flush()
     await retrain(session, encryptor, user_id=user_id, now=now)
-    return Answered("ok", question.account_key)
+    return Answered("ok", question.account_key, tuple(also), tuple(sorted(accounts)))
+
+
+async def _open_questions_matching(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    *,
+    user_id: int,
+    kind: RuleKind,
+    value: str,
+    skip: uuid.UUID,
+) -> list[MailSortQuestion]:
+    """Open questions of the user whose sender (or sender domain) is ``value``."""
+    open_questions = await session.scalars(
+        select(MailSortQuestion)
+        .where(
+            MailSortQuestion.user_id == user_id,
+            MailSortQuestion.status == "open",
+            MailSortQuestion.mail_id != skip,
+        )
+        .with_for_update()
+    )
+    wanted = value.lower()
+    matching = []
+    for candidate in open_questions:
+        loaded = await _load_mail(session, encryptor, user_id=user_id, mail_id=candidate.mail_id)
+        if loaded is None:
+            continue
+        address = extract_features(loaded.record, None).address.lower()
+        found = address if kind == "sender" else address.rsplit("@", 1)[-1]
+        if found == wanted:
+            matching.append(candidate)
+    return matching
 
 
 @dataclass(frozen=True)

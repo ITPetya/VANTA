@@ -76,6 +76,8 @@ struct SortTrialsResponse: Decodable {
 /// the next run of the server does it).
 struct SortMoveResponse: Decodable {
     let status: String
+    /// Other questions answered by the same "always" or "never" rule (same sender or domain).
+    let alsoAnswered: [UUID]?
     var isPending: Bool { status == "pending" }
 }
 

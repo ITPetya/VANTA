@@ -81,6 +81,8 @@ class MoveResponse(BaseModel):
     # ``done``: moved on the mail server; ``pending``: recorded, the next run does it (server
     # not reachable, sorting switched off for the account, or nothing to move for "keep").
     status: Literal["done", "pending"]
+    # Other questions answered at the same time by a new sender or domain rule.
+    also_answered: list[UUID] = Field(default_factory=list, max_length=MAX_QUESTIONS * 10)
 
 
 class SortedOut(BaseModel):
@@ -240,8 +242,9 @@ async def answer(
     if result.outcome == "conflict":
         raise HTTPException(status_code=409, detail="already answered differently")
     await session.commit()
+    also = list(result.also_answered)
     if body.answer == "keep" or result.account_key is None:
-        return MoveResponse(status="done")
+        return MoveResponse(status="done", also_answered=also)
     run = await _run_account(
         factory,
         encryptor,
@@ -250,9 +253,12 @@ async def answer(
         user_id=device.user_id,
         account_key=result.account_key,
     )
-    return MoveResponse(
-        status="done" if await _is_moved(session, device.user_id, mail_id, run) else "pending"
-    )
+    for account_key in result.also_accounts:
+        await _run_account(
+            factory, encryptor, settings, connector, user_id=device.user_id, account_key=account_key
+        )
+    moved = await _is_moved(session, device.user_id, mail_id, run)
+    return MoveResponse(status="done" if moved else "pending", also_answered=also)
 
 
 async def _is_moved(
