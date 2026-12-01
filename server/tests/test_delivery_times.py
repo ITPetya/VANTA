@@ -368,7 +368,7 @@ def test_users_are_kept_apart(env: Env, tmp_path: Path) -> None:  # noqa: F811
     rig = Rig(env, tmp_path, vanta_delivery_explore_share=0)
     for day in _weekdays(8):
         _read(env, "morning", day, "07:00", "09:00", user_id=1)
-        _read(env, "morning", day, "07:00", "06:40", user_id=2)
+        _read(env, "morning", day, "06:30", "06:40", user_id=2)
     _learn(rig)
     assert _times(env, 1) == [("morning", "weekday", "07:15", 8)]
     assert _times(env, 2) == [("morning", "weekday", "06:45", 8)]
