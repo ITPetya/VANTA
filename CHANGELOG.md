@@ -5,6 +5,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Geändert
+- ROADMAP: offene Punkte mit Issues verknüpft (#118 bis #141), Neusignierung über WLAN statt SideStore abgehakt, Cloudflare zurückgestellt, M4 ohne bezahltes Konto über ntfy und Kontext ohne Bildschirmzeit
+
 ### Hinzugefügt
 - Siri-Befehle (#124), Server: neuer signierter Endpunkt `GET /v1/assistant/{intent}` mit 15 Befehlen (Wichtig, Tagesüberblick heute und morgen, Rückblick, Neues, Briefing, Nachrichten, Stundenplan, nächster Termin, Fristen, wichtige Mails, Aussortiert, Fitness, Gesundheit der Woche, Status). Kurze sprechbare Antwort (höchstens 400 Zeichen, Uhrzeiten und Daten ausgeschrieben, keine Sonderzeichen), optional längere Folgeantwort und Karte, zusammengesetzt aus vorhandenen Daten ohne zusätzlichen KI-Aufruf. Gesundheit nur aus den gespeicherten Trendtexten und in keiner anderen Antwort; fehlende Quellen werden benannt. Strenge Parameter (`kind`, `day`, `topic`), unbekannte Werte und Felder gehen mit 422 zurück. Keine neue Tabelle, keine neue Abhängigkeit, keine neue Einstellung. Doku: docs/SIRI.md
 - Siri-Befehle (#124), App: ein `AppIntent` pro Befehl mit Sprachantwort und Karte, `AppShortcutsProvider` mit den 10 wichtigsten Befehlen und mehreren deutschen Sätzen, alle Befehle auch als Kurzbefehle-Aktionen. Persönliche Antworten (Gesundheit, Mails, Fristen, Aussortiert) standardmäßig nur bei entsperrtem iPhone, pro Befehl umschaltbar (Einstellungen). Zeitlimit 6 Sekunden, danach Antwort aus dem Zwischenspeicher mit Altershinweis (nie für persönliche Antworten). Nicht auf einem Mac gebaut
