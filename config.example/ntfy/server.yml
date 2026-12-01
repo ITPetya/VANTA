@@ -1,0 +1,23 @@
+# Vorlage für den ntfy-Server (docs/PUSH.md). Kopieren nach config/ntfy/server.yml und
+# base-url anpassen. Keine Zugangsdaten hier: Nutzer und Tokens legt man mit dem Befehl
+# "ntfy" im Container an, sie landen in der Datenbank unter /var/lib/ntfy.
+
+# Adresse, unter der das iPhone den Server erreicht (Tailscale-Adresse, ohne Pfad)
+base-url: "http://<tailscale-adresse>:8080"
+listen-http: ":80"
+
+# Ohne Token kommt niemand heran, auch nicht zum Lesen.
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+
+# Nachrichten bleiben kurz im Zwischenspeicher, damit die ntfy-App sie nach dem Anstoß abholen
+# kann. Der Inhalt ist neutral (docs/PUSH.md).
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "12h"
+
+# iOS: Anstoß über ntfy.sh, damit iOS die App benachrichtigt. Über ntfy.sh läuft nur ein
+# inhaltsloser Anstoß (Nachrichten-ID), den Inhalt holt die ntfy-App vom eigenen Server.
+upstream-base-url: "https://ntfy.sh"
+
+# Keine Webanwendung nötig.
+web-root: "disable"

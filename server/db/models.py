@@ -464,6 +464,50 @@ class ImportantAlert(Base):
     mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set when the push dispatcher handled the alert (sent or deliberately skipped). A failed
+    # attempt leaves it empty so the next run tries again (server/delivery/push.py).
+    pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+PUSH_KINDS = ("important_mail", "timetable_change", "health_outlier", "test")
+PUSH_STATUSES = ("sent", "failed", "skipped_budget", "skipped_quiet", "not_configured")
+
+
+class PushTopic(Base):
+    """The random ntfy topic of one user (server/delivery/push.py). The topic name is the
+    address messages are published to; it is only shown to the verified device of the user."""
+
+    __tablename__ = "push_topics"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    topic: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class PushDelivery(Base):
+    """Log of every push decision (append only): sent, failed or deliberately not sent. Holds
+    no message text and no personal content, only the class of the message."""
+
+    __tablename__ = "push_deliveries"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('" + "', '".join(PUSH_KINDS) + "')",
+            name="kind_known",
+        ),
+        CheckConstraint(
+            "status IN ('" + "', '".join(PUSH_STATUSES) + "')",
+            name="status_known",
+        ),
+        Index("ix_push_deliveries_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    kind: Mapped[str] = mapped_column(String(30))
+    # Real urgency: exempt from budget and quiet hours.
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20))
 
 
 class Briefing(Base):

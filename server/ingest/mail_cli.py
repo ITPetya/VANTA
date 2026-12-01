@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from server.config import Settings, get_settings
 from server.crypto import get_encryptor
 from server.db.session import get_session_factory
+from server.delivery import push
 from server.ingest import mail, mail_backfill
 from server.ingest.source_store import active_user_ids
 from server.ingest.user_sources import for_each_user, mail_accounts
@@ -46,6 +47,17 @@ async def sync_once(settings: Settings) -> mail.SyncResult:
 
     results = await for_each_user(user_ids, one, logger, "Mail")
     return mail.SyncResult(accounts=[a for r in results.values() for a in r.accounts])
+
+
+async def push_once(settings: Settings) -> None:
+    """Push the open alerts of the important list (docs/PUSH.md). A failing ntfy server only
+    shows in the push log; the local notification of the app stays the fallback."""
+    factory = get_session_factory()
+    async with factory() as session:
+        user_ids = await active_user_ids(session, kind="mail_imap")
+    for user_id in user_ids:
+        async with factory() as session:
+            await push.dispatch_important_alerts(session, settings, user_id=user_id)
 
 
 async def sort_once(settings: Settings) -> list[mail_sort.SortResult]:
@@ -173,6 +185,10 @@ async def run_forever(settings: Settings) -> None:
                 "Mail run failed: %s",
                 str(exc) if isinstance(exc, mail.MailError) else type(exc).__name__,
             )
+        try:
+            await push_once(settings)
+        except Exception as exc:  # noqa: BLE001 - push must never stop the mail run
+            logger.error("Push run failed: %s", type(exc).__name__)
         try:
             logger.info("Mail aufräumen: %s", _cleanup_summary(await cleanup_once(settings)))
         except Exception as exc:  # noqa: BLE001 - reported per account, next run retries

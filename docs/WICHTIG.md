@@ -32,7 +32,7 @@ Kommt eine neue Mail eines `immediate`-Eintrags an, legt der Server genau eine M
 
 Die App holt offene Meldungen bei jedem Aufwecken und Öffnen (`GET /v1/important/alerts`), zeigt eine lokale Mitteilung mit dem neutralen Text "Neue wichtige Mail" (kein Absender, kein Betreff) und bestätigt mit `POST /v1/important/alerts/ack`. Danach kommt die Meldung nicht wieder. Die Meldung enthält nur Mail-Kennung und Zeit; Inhalte stehen in der Feed-Karte `mail:<id>`.
 
-**Ehrlich zur Grenze:** Das ist keine echte Push-Zustellung. Solange weder ntfy noch Apple Push eingerichtet sind (Apple Push braucht den bezahlten Entwickleraccount, ROADMAP M4), erscheint die Mitteilung erst, wenn iOS die App aufweckt oder der Nutzer sie öffnet. Wann iOS die App im Hintergrund aufweckt, bestimmt das System, es gibt keine Garantie für Minuten.
+**Ehrlich zur Grenze:** Das ist keine echte Push-Zustellung. Mit ntfy (docs/PUSH.md) kommt die Sofortmeldung zusätzlich als Push an. Solange weder ntfy noch Apple Push eingerichtet sind (Apple Push braucht den bezahlten Entwickleraccount, ROADMAP M4), erscheint die Mitteilung erst, wenn iOS die App aufweckt oder der Nutzer sie öffnet. Wann iOS die App im Hintergrund aufweckt, bestimmt das System, es gibt keine Garantie für Minuten.
 
 ## Vorschläge
 

@@ -24,6 +24,11 @@ targets:
           - vanta.insights.refresh
         UIBackgroundModes:
           - fetch
+        # URL scheme opened by the tap on a push message (docs/PUSH.md).
+        CFBundleURLTypes:
+          - CFBundleURLName: vanta.open
+            CFBundleURLSchemes:
+              - vanta
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
