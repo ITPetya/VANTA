@@ -197,6 +197,21 @@ class Settings(BaseSettings):
     # Findings of the last days appear in the health part.
     vanta_briefing_health_days: int = Field(default=2, ge=1, le=14)
 
+    # Push through a self hosted ntfy server (see docs/PUSH.md).
+    # Address the server publishes to (inside the compose network); empty switches push off.
+    ntfy_url: str = Field(default="", max_length=300)
+    # Address the iPhone subscribes to (the Tailscale address of the ntfy server). Shown in the
+    # app and in the QR code.
+    ntfy_public_url: str = Field(default="", max_length=300)
+    # Token with write access (used by the server) and read-only token (shown in the app).
+    ntfy_publish_token: SecretStr | None = None
+    ntfy_subscribe_token: SecretStr | None = None
+    ntfy_timeout_seconds: int = Field(default=10, ge=2, le=60)
+    # Address the tap on a message opens (URL scheme of the app).
+    ntfy_click_url: str = Field(default="vanta://open", max_length=200)
+    # Pushes per user and local day. Urgent ones and the test message are exempt.
+    push_budget_per_day: int = Field(default=3, ge=0, le=50)
+
     # Self monitoring. The backup job touches this file after each successful backup.
     vanta_backup_marker_path: Path | None = None
 

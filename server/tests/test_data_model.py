@@ -80,6 +80,8 @@ def test_expected_tables_exist() -> None:
         "important_entries",
         "important_suggestions",
         "important_alerts",
+        "push_topics",
+        "push_deliveries",
         "mail_cleanup_jobs",
         "mail_cleanup_folders",
         "mail_cleanup_groups",

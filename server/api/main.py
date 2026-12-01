@@ -32,6 +32,7 @@ from server.api.mail_cleanup import router as mail_cleanup_router
 from server.api.mail_sort import router as mail_sort_router
 from server.api.news import router as news_router
 from server.api.public import router as public_router
+from server.api.push import router as push_router
 from server.api.sources import router as sources_router
 from server.api.status import router as status_router
 from server.api.uploads import router as uploads_router
@@ -47,6 +48,7 @@ PUBLIC_ROUTERS: tuple[APIRouter, ...] = (
     insights_router,
     interests_router,
     important_router,
+    push_router,
     knowledge_router,
     mail_sort_router,
     mail_cleanup_router,
