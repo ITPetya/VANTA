@@ -55,6 +55,8 @@ from server.crypto import Encryptor
 from server.db.models import (
     Briefing,
     BriefingSchedule,
+    DeliveryDay,
+    DeliveryTime,
     Insight,
     MailMessage,
     NewsArticle,
@@ -66,6 +68,7 @@ from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
 from server.processing.calendar import CalendarItem, events_for_period
 from server.processing.calendar import changes_since as calendar_changes
+from server.processing import delivery_times
 from server.processing.classify import Analysis
 from server.processing.interests import (
     Profile,
@@ -1429,7 +1432,7 @@ async def preview(
     now (appointments, timetable, mails, news, insights). Stores no briefing. The model only
     sees the level 2 parts, as in ``compose``."""
     async with factory() as session:
-        schedule = await load_schedule(session, settings, user_id=user_id, kind=kind)
+        schedule = await load_schedule(session, settings, user_id=user_id, kind=kind, day=day)
     moment, _, _ = window_times(day, settings, kind, schedule)
     moment = moment.astimezone(UTC)
     gathered = await gather(
@@ -1510,27 +1513,119 @@ def merge_schedule(base: Schedule, window: str | None, cutoff: str | None) -> Sc
 
 
 async def load_schedules(
-    session: AsyncSession, settings: Settings, *, user_id: int
+    session: AsyncSession, settings: Settings, *, user_id: int, day: date | None = None
 ) -> dict[Kind, Schedule]:
-    """Times of all kinds for the user: settings, overridden by the own values."""
+    """Times of all kinds for the user on ``day`` (default today).
+
+    Order: settings, then the learned time (and the planned trial of the day), then the own
+    values of the user, which win. An own window time pauses the learning of that kind."""
+    day = day or local_day(datetime.now(UTC), settings)
     rows = {
         row.kind: row
         for row in await session.scalars(
             select(BriefingSchedule).where(BriefingSchedule.user_id == user_id)
         )
     }
+    learned = {
+        row.kind: row.window_time
+        for row in await session.scalars(
+            select(DeliveryTime).where(
+                DeliveryTime.user_id == user_id,
+                DeliveryTime.day_type == delivery_times.day_type(day),
+            )
+        )
+    }
+    planned = {
+        row.kind: row.window_time
+        for row in await session.scalars(
+            select(DeliveryDay).where(DeliveryDay.user_id == user_id, DeliveryDay.day == day)
+        )
+    }
     result: dict[Kind, Schedule] = {}
     for kind in KINDS:
         base = default_schedule(settings, kind)
         row = rows.get(kind)
+        if row is None or (row.auto_adjust and row.window_time is None):
+            window = planned.get(kind) or learned.get(kind)
+            if window is not None:
+                base = Schedule(
+                    kind,
+                    window,
+                    delivery_times.shifted_cutoff(base.window, base.cutoff, window),
+                )
         result[kind] = merge_schedule(base, row.window_time, row.cutoff_time) if row else base
     return result
 
 
 async def load_schedule(
-    session: AsyncSession, settings: Settings, *, user_id: int, kind: Kind
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    user_id: int,
+    kind: Kind,
+    day: date | None = None,
 ) -> Schedule:
-    return (await load_schedules(session, settings, user_id=user_id))[kind]
+    return (await load_schedules(session, settings, user_id=user_id, day=day))[kind]
+
+
+async def delivery_overview(
+    session: AsyncSession, settings: Settings, *, user_id: int, now: datetime
+) -> list[dict[str, object]]:
+    """"Warum jetzt?" per kind: time in use today, start value, switch, reason of the change."""
+    day = local_day(now, settings)
+    schedules = await load_schedules(session, settings, user_id=user_id, day=day)
+    own = {
+        row.kind: row
+        for row in await session.scalars(
+            select(BriefingSchedule).where(BriefingSchedule.user_id == user_id)
+        )
+    }
+    learned = {
+        row.kind: row
+        for row in await session.scalars(
+            select(DeliveryTime).where(
+                DeliveryTime.user_id == user_id,
+                DeliveryTime.day_type == delivery_times.day_type(day),
+            )
+        )
+    }
+    explored = set(
+        await session.scalars(
+            select(DeliveryDay.kind).where(
+                DeliveryDay.user_id == user_id,
+                DeliveryDay.day == day,
+                DeliveryDay.explored.is_(True),
+            )
+        )
+    )
+    out: list[dict[str, object]] = []
+    for kind in KINDS:
+        row = own.get(kind)
+        manual = bool(row and row.window_time)
+        auto = row.auto_adjust if row else True
+        start = default_schedule(settings, kind).window
+        if manual:
+            reason = "Du hast die Zeit selbst eingestellt."
+        elif not auto:
+            reason = "Die automatische Anpassung ist ausgeschaltet."
+        elif kind in learned:
+            reason = learned[kind].reason
+        else:
+            reason = "Noch zu wenig Daten, es bleibt beim Startwert."
+        if kind in explored and auto and not manual:
+            reason += " Heute ausprobiert: leicht abweichende Zeit."
+        out.append(
+            {
+                "kind": kind,
+                "current": schedules[kind].window,
+                "start_value": start,
+                "auto_adjust": auto,
+                "manual": manual,
+                "explored": kind in explored and auto and not manual,
+                "reason": reason[:200],
+            }
+        )
+    return out
 
 
 async def load_latest(
@@ -1657,7 +1752,7 @@ async def due(
     time on; the morning briefing also late, break and evening only up to the window), or check
     (once before the window, if not done since the check time)."""
     day = local_day(now, settings)
-    schedule = await load_schedule(session, settings, user_id=user_id, kind=kind)
+    schedule = await load_schedule(session, settings, user_id=user_id, kind=kind, day=day)
     compose_at, check_at, window = window_times(day, settings, kind, schedule)
     if now < compose_at or (kind != "morning" and now > window):
         return None
@@ -1701,7 +1796,7 @@ async def planned_windows(
     moment = now or datetime.now(UTC)
     day = local_day(moment, settings)
     async with factory() as session:
-        schedules = await load_schedules(session, settings, user_id=user_id)
+        schedules = await load_schedules(session, settings, user_id=user_id, day=day)
         existing = set(
             await session.scalars(
                 select(Briefing.kind).where(

@@ -167,6 +167,24 @@ class Settings(BaseSettings):
     vanta_briefing_compose_minutes: int = Field(default=30, ge=5, le=180)
     # ... and checked for freshness this many minutes before it (shorter than compose).
     vanta_briefing_check_minutes: int = Field(default=5, ge=1, le=60)
+    # Learned delivery times (docs/BRIEFING.md, "Gelernte Zustellzeiten"). Sliding window in days
+    # and the minimum number of readings per kind and day type; fewer keeps the start value.
+    vanta_delivery_learning_days: int = Field(default=21, ge=7, le=90)
+    vanta_delivery_min_observations: int = Field(default=7, ge=3, le=60)
+    # Deliver this many minutes before the median reading time ...
+    vanta_delivery_lead_minutes: int = Field(default=10, ge=0, le=60)
+    # ... in steps of at most this many minutes per week ...
+    vanta_delivery_max_step_minutes: int = Field(default=15, ge=5, le=60)
+    # ... and never further than this from the start value.
+    vanta_delivery_corridor_minutes: int = Field(default=120, ge=0, le=360)
+    # Share of days with a slightly different time (trial), and how far it deviates.
+    vanta_delivery_explore_share: float = Field(default=0.10, ge=0, le=0.5)
+    vanta_delivery_explore_minutes: int = Field(default=20, ge=5, le=60)
+    # Local hour of the nightly learning run.
+    vanta_delivery_run_hour: int = Field(default=3, ge=0, le=5)
+    # Quiet hours (local): no delivery time is learned into this span (may cross midnight).
+    quiet_hours_start: str = Field(default="22:30", pattern=r"^\d{2}:\d{2}$")
+    quiet_hours_end: str = Field(default="06:30", pattern=r"^\d{2}:\d{2}$")
     # Articles in the briefing and how old (hours) they may be.
     vanta_briefing_news_count: int = Field(default=5, ge=1, le=10)
     vanta_briefing_news_max_age_hours: int = Field(default=36, ge=1, le=168)
@@ -246,6 +264,8 @@ class Settings(BaseSettings):
             "vanta_briefing_break_cutoff",
             "vanta_briefing_evening_window",
             "vanta_briefing_evening_cutoff",
+            "quiet_hours_start",
+            "quiet_hours_end",
         ):
             try:
                 time.fromisoformat(getattr(self, name))
