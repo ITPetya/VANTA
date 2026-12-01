@@ -521,7 +521,7 @@ async def process_batches(
             if not clean_name(mention.name) and not mention.email:
                 continue
             outcome = resolve(mention, entities.values(), rejected)
-            certain = list(dict.fromkeys(outcome.certain))
+            certain = list({e.id: e for e in outcome.certain}.values())
             if any(e.state == "deleted" for e in certain):
                 # The user deleted this entity: it does not come back.
                 continue

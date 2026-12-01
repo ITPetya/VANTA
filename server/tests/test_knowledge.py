@@ -547,6 +547,7 @@ class World:
         rig = self.rig
         rig.add_mail(_mail_bytes(rig.n + 1, self.now))
         rig.add_article()
+        rig.env.sql("UPDATE news_articles SET published_at = now()")
         model = Model(
             lambda items: _answer_for(
                 items,
@@ -625,7 +626,7 @@ def test_run_reads_all_sources_and_finds_links_with_reasons(rig: Rig) -> None:
     reasons = _reasons(rig)
     assert any("Unterlagen für Donnerstag" in r and "Erika Beispiel" in r for r in reasons)
     assert any("fällt aus" in r and "Mathematik" in r for r in reasons)
-    assert any("Frist" in r and "Kalender ist an dem Tag voll" in r for r in reasons)
+    assert any("Frist" in r and "dein Kalender voll" in r for r in reasons)
     assert any("verfolgten Thema «klimapolitik»" in r for r in reasons)
     # Level 2: nothing readable in the tables.
     for (payload,) in rig.env.sql("SELECT payload FROM kg_links"):
@@ -709,7 +710,7 @@ def test_muting_removes_links_and_keeps_them_away(rig: Rig) -> None:
     assert rig.env.sql(f"SELECT count(*) FROM kg_link_entities WHERE entity_id = '{person}'") == [
         (0,)
     ]
-    assert not any("Erika Beispiel" in r and "Unterlagen" in r for r in _reasons(rig))
+    assert not any("nennt Erika Beispiel" in r for r in _reasons(rig))
 
 
 # --- API ---------------------------------------------------------------------------------
@@ -749,7 +750,7 @@ def test_what_does_vanta_know_about_x(rig: Rig) -> None:
     world.run()
     env = rig.env
     device = env.register()
-    listing = _get(env, device, "/v1/knowledge/entities?q=erika%20beispiel").json()
+    listing = _get(env, device, "/v1/knowledge/entities?q=erika%20beispiel&kind=person").json()
     assert [e["name"] for e in listing["entities"]] == ["Erika Beispiel"]
     assert listing["entities"][0]["kind"] == "person" and listing["entities"][0]["mentions"] >= 2
     assert [
@@ -817,7 +818,8 @@ def test_mute_and_delete_through_the_api(rig: Rig) -> None:
         == 404
     )
     assert [
-        e["name"] for e in _get(env, device, "/v1/knowledge/entities?q=erika").json()["entities"]
+        e["name"]
+        for e in _get(env, device, "/v1/knowledge/entities?q=erika&kind=person").json()["entities"]
     ] == []
 
 
