@@ -409,6 +409,63 @@ class InterestChoice(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 
 
+class ImportantEntry(Base):
+    """Entry of the important list (docs/WICHTIG.md): an address, a domain or a person.
+
+    Label, addresses and domain are personal and encrypted (level 2) in ``payload``. ``level``
+    is a processing class without personal content: ``immediate`` (report at once) or
+    ``highlight`` (only show prominently).
+    """
+
+    __tablename__ = "important_entries"
+    __table_args__ = (
+        CheckConstraint("kind IN ('address', 'domain', 'person')", name="kind_known"),
+        CheckConstraint("level IN ('immediate', 'highlight')", name="level_known"),
+        Index("ix_important_entries_user", "user_id"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    level: Mapped[str] = mapped_column(String(10))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class ImportantSuggestion(Base):
+    """Candidate the server proposes for the important list. Nothing becomes active before the
+    user confirms it (``status``: pending, confirmed, dismissed). The content (label, addresses,
+    reasons) is encrypted (level 2); a dismissed one is kept so it is not proposed again."""
+
+    __tablename__ = "important_suggestions"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'confirmed', 'dismissed')", name="status_known"),
+        Index("ix_important_suggestions_user", "user_id", "status"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    status: Mapped[str] = mapped_column(String(10), server_default=text("'pending'"))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ImportantAlert(Base):
+    """Immediate report for a new mail of an ``immediate`` entry. One row per mail (the primary
+    key), so a repeated run reports nothing twice. ``delivered_at`` is set when the app has
+    confirmed that it showed the notice. No personal content in here: the app fetches the mail
+    through the feed."""
+
+    __tablename__ = "important_alerts"
+    __table_args__ = (Index("ix_important_alerts_open", "user_id", "delivered_at"),)
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    mail_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Briefing(Base):
     """Briefing of one day (server/processing/briefing.py), one row per user, kind and day.
 

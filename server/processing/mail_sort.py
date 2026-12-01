@@ -47,6 +47,7 @@ from server.ingest.mail_sort import INBOX, MailMover, SortImapConnection
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
 from server.processing.classify import Analysis
+from server.processing.important import load_matcher
 from server.processing.interests import is_sent_folder, load_analyses, sent_folder_words
 from server.processing.mail_sort_model import (
     Rule,
@@ -646,6 +647,7 @@ async def _evaluate(
     rules = [stored.rule for stored in await load_rules(session, encryptor, user_id=user_id)]
     model = await load_model(session, encryptor, user_id=user_id)
     sent = await load_sent_index(session, encryptor, settings, user_id=user_id)
+    important = await load_matcher(session, encryptor, user_id=user_id)
     sent_known = has_sent_folder(account, settings)
     moves: list[Move] = []
     asked = 0
@@ -664,6 +666,7 @@ async def _evaluate(
             received_at=message.created_at,
             now=now,
             min_age=timedelta(minutes=settings.mail_sort_min_age_minutes),
+            important=important.matches(record.sender),
         ):
             continue
         decision = decide(
@@ -810,6 +813,7 @@ async def _cleanup_moves(
     )
     rules = [stored.rule for stored in await load_rules(session, encryptor, user_id=user_id)]
     sent = await load_sent_index(session, encryptor, settings, user_id=user_id)
+    important = await load_matcher(session, encryptor, user_id=user_id)
     moves: list[Move] = []
     for item, message, raw in rows:
         record = _record(encryptor, user_id, raw)
@@ -828,6 +832,7 @@ async def _cleanup_moves(
                 received_at=now,
                 now=now,
                 min_age=timedelta(0),
+                important=important.matches(record.sender),
             )
         ):
             item.status = "skipped"

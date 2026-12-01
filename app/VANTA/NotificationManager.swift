@@ -139,6 +139,34 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
+    /// Neutral text only (no sender, no subject). The ID of the mail makes a repeat replace the
+    /// earlier notice. Returns false if nothing was posted (quiet hours, no permission): the
+    /// alert then stays open on the server and is tried again at the next fetch.
+    func postImportantMailNotification(mailID: UUID, now: Date = Date()) async -> Bool {
+        await refreshAuthorization()
+        guard authorization == .authorized || authorization == .provisional else { return false }
+        let minutes = Calendar.current.component(.hour, from: now) * 60
+            + Calendar.current.component(.minute, from: now)
+        let quiet = QuietHours(
+            startMinutes: Self.minutes(SettingsKey.quietStartMinutes, SettingsDefault.quietStartMinutes),
+            endMinutes: Self.minutes(SettingsKey.quietEndMinutes, SettingsDefault.quietEndMinutes)
+        )
+        guard !quiet.contains(minutes: minutes) else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "VANTA"
+        content.body = "Neue wichtige Mail"
+        content.sound = .default
+        content.categoryIdentifier = Self.categoryID
+        let id = "important-\(mailID.uuidString.lowercased())"
+        do {
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            return true
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
     // MARK: Feedback
 
     /// Rating of a briefing item; `id` is the item ID of the briefing.

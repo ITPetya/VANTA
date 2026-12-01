@@ -70,6 +70,7 @@ from server.processing import delivery_times
 from server.processing.calendar import CalendarItem, events_for_period
 from server.processing.calendar import changes_since as calendar_changes
 from server.processing.classify import Analysis
+from server.processing.important import Importance, apply_importance, load_matcher
 from server.processing.interests import (
     Profile,
     is_sent_folder,
@@ -306,6 +307,9 @@ class MailInfo:
     folder: str
     received_at: datetime
     analysis: Analysis | None
+    # Level of the sender on the important list (``None``: not on it). The classification
+    # above already is the raised one (``important.apply_importance``).
+    important: Importance | None = None
 
 
 def _sender_name(sender: str | None) -> str:
@@ -364,13 +368,17 @@ def mail_part(
     since = since if since is not None else now - timedelta(days=new_days)
     fresh = [m for m in mails if m.received_at >= since and _is_incoming(m, sent_words)]
     fresh = [m for m in fresh if not (m.analysis and m.analysis.promotional)]
+    # Mails of the important list always come first, with or without action needed.
     important = [
         m
         for m in fresh
-        if m.analysis is not None and (m.analysis.action_required or m.analysis.urgency == "now")
+        if m.important is not None
+        or (m.analysis is not None and (m.analysis.action_required or m.analysis.urgency == "now"))
     ]
     important.sort(
         key=lambda m: (
+            m.important is None,
+            m.important != "immediate",
             m.analysis is None or m.analysis.urgency != "now",
             -m.received_at.timestamp(),
             str(m.id),
@@ -384,6 +392,8 @@ def mail_part(
         assert analysis is not None  # noqa: S101 - important mails are analysed
         sender = _sender_name(mail.sender)
         detail = ": ".join(part for part in (sender, analysis.summary) if part)
+        if mail.important is not None:
+            detail = f"{detail} (Wichtig-Liste)" if detail else "Wichtig-Liste"
         items.append(
             BriefingItem(
                 id=f"mail:{mail.id}",
@@ -664,6 +674,7 @@ async def _recent_mails(
     analyses = await load_analyses(
         session, encryptor, user_id=user_id, item_type="mail", ids=[m.id for m, _ in rows]
     )
+    matcher = await load_matcher(session, encryptor, user_id=user_id)
     result = []
     for message, raw in rows:
         record = MailRecord.model_validate_json(
@@ -671,6 +682,7 @@ async def _recent_mails(
         )
         if record.unreadable:
             continue
+        level = matcher.level_of(record.sender)
         result.append(
             MailInfo(
                 id=message.id,
@@ -678,7 +690,8 @@ async def _recent_mails(
                 sender=record.sender,
                 folder=message.folder,
                 received_at=message.created_at,
-                analysis=analyses.get(message.id),
+                analysis=apply_importance(analyses.get(message.id), level),
+                important=level,
             )
         )
     return result
