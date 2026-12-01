@@ -274,12 +274,16 @@ def protection_reason(
     received_at: datetime,
     now: datetime,
     min_age: timedelta,
+    important: bool = False,
 ) -> str | None:
     """Why this mail must never be moved, or ``None``. Checked before the model and before
-    every rule (an ``always`` rule does not lift it). Mails that were restored or answered with
+    every rule (an ``always`` rule does not lift it). Senders of the important list
+    (``important``) act like the never list. Mails that were restored or answered with
     "keep" never get here: they already have a log row or a question and are not candidates."""
     if verdict == "never":
         return "never_list"
+    if important:
+        return "important_list"
     if now - received_at < min_age:
         return "too_recent"
     address = sender_address(record.sender)

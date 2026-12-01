@@ -47,6 +47,7 @@ from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
 from server.processing import classify, mail_sort
 from server.processing.handlers import process_pending
+from server.processing.important import load_matcher
 from server.processing.interests import load_analyses
 from server.processing.llm import Runner, run_cli
 from server.processing.mail_sort_model import (
@@ -168,6 +169,7 @@ async def _rate_pass(
     ]
     model = await mail_sort.load_model(session, encryptor, user_id=user_id)
     sent = await mail_sort.load_sent_index(session, encryptor, settings, user_id=user_id)
+    important = await load_matcher(session, encryptor, user_id=user_id)
     groups = await _load_groups(session, encryptor, user_id=user_id, account_key=account.key)
     unsure: list[tuple[int, uuid.UUID]] = []
     for item, message, raw in rows:
@@ -189,6 +191,7 @@ async def _rate_pass(
                 received_at=now,
                 now=now,
                 min_age=timedelta(0),
+                important=important.matches(record.sender),
             )
         ):
             item.status = "skipped"
