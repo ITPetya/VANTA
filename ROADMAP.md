@@ -264,7 +264,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 ### M1: App-Grundgerüst und Gesundheitsdaten
 
 - [x] GitHub-Actions-Workflow baut (Vorlage in docs/, ungetestet) die App auf einem macOS-Runner als unsignierte .ipa
-- [ ] Netzsegment (VLAN) bzw. Firewall: kein Zugriff vom VANTA-Server ins Heimnetz (#126)
+- [x] Netzsegment (VLAN) bzw. Firewall: kein Zugriff vom VANTA-Server ins Heimnetz (#126; ufw ausgehend, DOCKER-USER und Prüfskript `vanta-netcheck` in docs/NETZ.md; VLAN-Anleitung wartet auf die Angabe des Routers, Test auf dem Server steht aus)
 - [x] Installation und automatische Neusignierung: statt SideStore signiert der Server per xtool und installiert über WLAN (netmuxd, docs/APP-PER-WLAN.md, #107)
 - [ ] Öffentliche Schnittstelle über Cloudflare Tunnel mit Gateway, Allowlist und Schemas (zurückgestellt: Zugang über Tailscale reicht für Familie; erst beim Umzug in die Cloud, Abschnitt 13)
 - [x] Zugang der App zum Server über Tailscale: eigener Listener nur mit `/v1`, interne Pfade nur auf 127.0.0.1 (Test auf dem Gerät steht aus)

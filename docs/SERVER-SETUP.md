@@ -131,7 +131,7 @@ sudo ufw status verbose
 
 Die interne API von VANTA (`/internal/...`) lauscht nur auf `127.0.0.1`, die Datenbank ist gar nicht nach außen veröffentlicht. Die öffentliche Schnittstelle für die App lauscht nur auf der Tailscale-Adresse (Schritt 13a). Beides ist dadurch zusätzlich geschützt.
 
-Hinweis: Die Sperre der Verbindungen **vom** Server **ins** Heimnetz (SECURITY.md, Regel 7) folgt zusammen mit der öffentlichen Schnittstelle in M1, am besten über ein eigenes VLAN im Router.
+Hinweis: Die Sperre der Verbindungen **vom** Server **ins** Heimnetz (SECURITY.md, Regel 7) richtest du nach der Installation von Docker und der WLAN-Erneuerung ein, siehe docs/NETZ.md.
 
 ### 8. Stromsparen und Logs begrenzen
 

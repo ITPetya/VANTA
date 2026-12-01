@@ -18,7 +18,7 @@ Getestet mit iOS 26.7 (iPhone, Debian 13, xtool, netmuxd 0.4).
    pymobiledevice3 lockdown wifi-connections on
    pymobiledevice3 lockdown wifi-connections     # zeigt den Zustand
    ```
-2. **Firewall:** Das iPhone kündigt sich per mDNS an (Netz an das eigene Heimnetz anpassen):
+2. **Firewall:** Das iPhone kündigt sich per mDNS an (Netz an das eigene Heimnetz anpassen). Die Regeln für ausgehende Verbindungen zum iPhone stehen in docs/NETZ.md:
    ```bash
    sudo ufw allow from 172.16.0.0/16 to any port 5353 proto udp
    ```
