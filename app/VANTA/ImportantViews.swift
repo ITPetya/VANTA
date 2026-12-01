@@ -209,7 +209,7 @@ struct AddImportantView: View {
 /// Announces new mails of "report at once" entries as a neutral local notice. The server
 /// creates each alert once; the app confirms it after showing it, so it is not shown twice.
 /// Called whenever the app fetches (wake-up by iOS, opening). Real push stays open.
-enum ImportantAlerts {
+enum ImportantAlertNotifier {
     private static let notifiedKey = "notifiedImportantMailIDs"
     private static let notifiedCap = 200
 

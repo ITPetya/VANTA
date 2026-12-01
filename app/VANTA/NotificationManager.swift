@@ -94,6 +94,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                 content.body = kind.notificationText
                 content.sound = .default
                 content.categoryIdentifier = Self.categoryID
+                content.userInfo = [NotificationTarget.userInfoKey: NotificationTarget.screen(.briefing).userInfoValue]
                 let id = "\(Self.idPrefix)-\(kind.rawValue)-\(idFormat.string(from: fire))"
                 let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
                 do {
@@ -129,6 +130,7 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         content.body = count == 1 ? "Neue Erkenntnis in VANTA" : "Neue Erkenntnisse in VANTA"
         content.sound = .default
         content.categoryIdentifier = Self.categoryID
+        content.userInfo = [NotificationTarget.userInfoKey: NotificationTarget.screen(.insights).userInfoValue]
         let id = "\(Self.insightPrefix)-\(newestID.uuidString.lowercased())"
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
@@ -157,6 +159,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         content.body = "Neue wichtige Mail"
         content.sound = .default
         content.categoryIdentifier = Self.categoryID
+        content.userInfo = [
+            NotificationTarget.userInfoKey: NotificationTarget.mail(mailID.uuidString.lowercased()).userInfoValue
+        ]
         let id = "important-\(mailID.uuidString.lowercased())"
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
@@ -201,32 +206,43 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
         }
     }
 
+    // The completion-handler variants are used on purpose: iOS waits for the handler before it
+    // finishes bringing the app to the front. The async variants kept the app on a black
+    // screen when it was started by tapping a notification. The handler is called at once,
+    // the work (feedback, navigation) follows on the main actor.
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         let id = notification.request.identifier
         let date = notification.date
-        await MainActor.run { record(.delivered, id: id, date: date) }
-        return [.banner, .sound]
+        completionHandler([.banner, .sound])
+        Task { @MainActor in self.record(.delivered, id: id, date: date) }
     }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        let id = response.notification.request.identifier
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let request = response.notification.request
+        let id = request.identifier
         let delivered = response.notification.date
         let action = response.actionIdentifier
+        let target = NotificationTarget(userInfo: request.content.userInfo, identifier: id)
         let now = Date()
-        await MainActor.run {
+        completionHandler()
+        Task { @MainActor in
             // Ensure a delivery entry exists even if the app was not running.
-            record(.delivered, id: id, date: delivered)
+            self.record(.delivered, id: id, date: delivered)
             switch action {
             case UNNotificationDefaultActionIdentifier:
-                record(.opened, id: id, date: now, secondsToOpen: max(0, now.timeIntervalSince(delivered)))
+                self.record(.opened, id: id, date: now, secondsToOpen: max(0, now.timeIntervalSince(delivered)))
+                AppNavigator.shared.open(target)
             case UNNotificationDismissActionIdentifier:
-                record(.dismissed, id: id, date: now)
+                self.record(.dismissed, id: id, date: now)
             default:
                 break
             }

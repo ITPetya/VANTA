@@ -11,6 +11,7 @@ struct RootView: View {
     @ObservedObject var briefing: BriefingManager
     @ObservedObject var feed: FeedManager
     @ObservedObject var mailSort: MailSortManager
+    @ObservedObject private var navigator = AppNavigator.shared
     @State private var selection: MenuDestination = .newsfeed
     @State private var menuOpen = false
     /// Details opened from the feed are pushed, so they slide in and have a back button.
@@ -61,6 +62,28 @@ struct RootView: View {
         } menu: {
             SideMenuView(selection: menuSelection, insightsNewCount: insights.newCount) {
                 withAnimation(.easeInOut(duration: 0.25)) { menuOpen = false }
+            }
+        }
+        // A tapped notification opens its part of the app, also after a cold start.
+        .onAppear(perform: openPendingTarget)
+        .onChange(of: navigator.pending) { _, _ in openPendingTarget() }
+    }
+
+    private func openPendingTarget() {
+        guard let target = navigator.consume() else { return }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            menuOpen = false
+            path = []
+            switch target {
+            case .screen(let destination):
+                selection = destination
+            case .mail(let id):
+                if let card = feed.cards.first(where: { $0.id == "mail:\(id)" }) {
+                    selection = .newsfeed
+                    path = [.card(card)]
+                } else {
+                    selection = .mails
+                }
             }
         }
     }
