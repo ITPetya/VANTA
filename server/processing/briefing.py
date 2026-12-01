@@ -815,7 +815,9 @@ async def gather(
         result = await _gather_morning(
             factory, encryptor, settings, user_id=user_id, day=day, now=now
         )
-    await _add_links(factory, encryptor, settings, result, user_id=user_id, day=day, now=now, kind=kind)
+    await _add_links(
+        factory, encryptor, settings, result, user_id=user_id, day=day, now=now, kind=kind
+    )
     return result
 
 
@@ -861,7 +863,7 @@ async def _add_links(
                 or (kind == "evening" and lk.rule in cross_refs.DAY_RULES and lk.day == tomorrow)
             ]
             chosen = cross_refs.top_links(fresh)
-        section = _section(
+        links_section = _section(
             "links",
             [
                 BriefingItem(
@@ -873,10 +875,10 @@ async def _add_links(
             ],
             title=BREAK_TITLES["links"] if kind == "break" else None,
         )
-        if section is not None:
+        if links_section is not None:
             # After "today" and "mails", before the rest.
             position = sum(1 for s in result.sections if s.key in ("today", "mails"))
-            result.sections.insert(position, section)
+            result.sections.insert(position, links_section)
     except Exception as exc:  # noqa: BLE001 - cross references are an extra, never a reason to fail
         logger.error("briefing: links not readable: %s", type(exc).__name__)
         result.failed.append("links")

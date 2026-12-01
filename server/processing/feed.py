@@ -45,6 +45,7 @@ from server.db.models import (
     NewsArticle,
     NewsEvent,
 )
+from server.processing import cross_refs
 from server.processing.briefing import (
     MailInfo,
     _cut,
@@ -58,7 +59,6 @@ from server.processing.briefing import (
 from server.processing.calendar import changes_since as calendar_changes
 from server.processing.calendar import events_for_period
 from server.processing.classify import Analysis
-from server.processing import cross_refs
 from server.processing.interests import (
     Profile,
     is_sent_folder,
@@ -681,9 +681,7 @@ async def _with_links(
     relevance (more with a strong link: important person, followed topic) and the reason of
     the best link in "Why do I see this?". A failure here never costs the feed."""
     try:
-        links = await cross_refs.load_links(
-            session, encryptor, user_id=user_id, today=now.date()
-        )
+        links = await cross_refs.load_links(session, encryptor, user_id=user_id, today=now.date())
     except Exception as exc:  # noqa: BLE001 - the feed works without cross references
         await session.rollback()
         logger.warning("feed links failed: %s", type(exc).__name__)

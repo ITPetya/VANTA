@@ -207,9 +207,7 @@ async def load_links(
                 entity_ids=ids,
                 score=score,
                 created_at=row.created_at,
-                entities=tuple(
-                    (i, info[i][0], info[i][1]) for i in ids if i in info
-                ),
+                entities=tuple((i, info[i][0], info[i][1]) for i in ids if i in info),
             )
         )
     links.sort(key=lambda link: (-link.score, link.expires_on, str(link.id)))
@@ -252,7 +250,9 @@ def link_item_id(link: ItemLink) -> str:
     return f"link:{link.rule}:{link.id}"
 
 
-def window_links(links: Sequence[ItemLink], *, now: datetime, until_days: int = 7) -> list[ItemLink]:
+def window_links(
+    links: Sequence[ItemLink], *, now: datetime, until_days: int = 7
+) -> list[ItemLink]:
     """Links whose day lies within the next days (links without a day always count)."""
     horizon = now.date() + timedelta(days=until_days)
     return [lk for lk in links if lk.rule not in DAY_RULES or lk.day <= horizon]

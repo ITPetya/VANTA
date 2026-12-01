@@ -26,9 +26,9 @@ from server.config import Settings
 from server.crypto import Encryptor
 from server.db.models import CalendarEvent, Insight, MailMessage, NewsArticle, RawItem, UntisLesson
 from server.ingest.mail import MailRecord
+from server.processing import cross_refs
 from server.processing.briefing import _cut, _sender_name, load_latest
 from server.processing.calendar import events_for_period
-from server.processing import cross_refs
 from server.processing.classify import Analysis
 from server.processing.feed import (
     CARD_ID_PATTERN,
@@ -449,9 +449,7 @@ async def _related(
     """Links of this item: the other items (with their own title) and persons of the link.
     Items that no longer exist are left out; a failure here never costs the detail."""
     try:
-        links = await cross_refs.load_links(
-            session, encryptor, user_id=user_id, today=now.date()
-        )
+        links = await cross_refs.load_links(session, encryptor, user_id=user_id, today=now.date())
     except Exception:  # noqa: BLE001 - the detail works without cross references
         await session.rollback()
         return []
@@ -464,7 +462,12 @@ async def _related(
             if other in seen:
                 continue
             detail = await build_detail(
-                session, encryptor, settings, user_id=user_id, card_id=other, now=now,
+                session,
+                encryptor,
+                settings,
+                user_id=user_id,
+                card_id=other,
+                now=now,
                 with_related=False,
             )
             if detail is None:
@@ -472,7 +475,7 @@ async def _related(
             seen.add(other)
             items.append(
                 RelatedItem(
-                    kind=_RELATED_KIND[other.partition(":")[0]],  # type: ignore[arg-type]
+                    kind=_RELATED_KIND[other.partition(":")[0]],
                     title=detail.title,
                     reason=link.reason,
                     card_id=other,

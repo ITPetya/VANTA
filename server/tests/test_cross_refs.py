@@ -17,7 +17,9 @@ from server.processing import briefing, context_trends, cross_refs, feed_detail
 from server.processing import knowledge_links as links
 from server.processing.knowledge import fold
 from server.tests.test_classify import Rig
-from server.tests.test_knowledge import World, db, rig  # noqa: F401 - rig is a fixture
+from server.tests.test_knowledge import World, db
+from server.tests.test_knowledge import rig as rig  # noqa: F401 - fixture
+from server.tests.test_uploads import env as env  # noqa: F401 - fixture
 
 TZ = ZoneInfo("Europe/Berlin")
 NOW = datetime(2030, 3, 4, 12, 0, tzinfo=UTC)
@@ -94,8 +96,7 @@ def test_follow_up_needs_a_followed_anchor_a_second_name_and_a_time_gap() -> Non
     a = _article("Raub", 10, topic, muted)
     b = _article("Urteil", 0.5, topic, muted)
     assert (
-        links.rule_news_follow_up(links.Facts(now=NOW, tz=TZ, news=[a, b], followed=followed))
-        == []
+        links.rule_news_follow_up(links.Facts(now=NOW, tz=TZ, news=[a, b], followed=followed)) == []
     )
 
 
@@ -117,7 +118,10 @@ def _link(rule: str, first: tuple[str, str], second: tuple[str, str], score: flo
 
 def test_the_briefing_shows_at_most_three_links_and_never_the_same_pair_twice() -> None:
     items = [(str(uuid.uuid4()), str(uuid.uuid4())) for _ in range(5)]
-    many = [_link("mail_event", ("mail", m), ("calendar", e), score=5 - i) for i, (m, e) in enumerate(items)]
+    many = [
+        _link("mail_event", ("mail", m), ("calendar", e), score=5 - i)
+        for i, (m, e) in enumerate(items)
+    ]
     chosen = cross_refs.top_links(many)
     assert len(chosen) == 3 and [lk.score for lk in chosen] == [5, 4, 3]
     duplicate = _link("mail_event", ("mail", items[0][0]), ("calendar", items[0][1]), score=9)
@@ -143,7 +147,9 @@ def test_briefing_item_and_section_accept_links_and_refuse_unknown_fields() -> N
     with pytest.raises(ValueError):
         briefing.BriefingItem(id="a", text="x", unknown="y")  # type: ignore[call-arg]
     assert briefing.BriefingSection(key="links", title="Zusammenhänge").key == "links"
-    assert cross_refs.LINK_ITEM_PATTERN.match(cross_refs.link_item_id(_link("a_b", ("mail", "1"), ("mail", "2"))))
+    assert cross_refs.LINK_ITEM_PATTERN.match(
+        cross_refs.link_item_id(_link("a_b", ("mail", "1"), ("mail", "2")))
+    )
 
 
 # --- Long-term hints (pure) ------------------------------------------------------------------
@@ -163,7 +169,9 @@ def test_context_hint_needs_enough_weeks_and_a_clear_difference() -> None:
     assert found.high_mean == 40.0 and found.low_mean == 60.0
     # Too few weeks.
     few = weeks[:7]
-    assert context_trends.compare({w: evening[w] for w in few}, {w: low_hrv[w] for w in few}) is None
+    assert (
+        context_trends.compare({w: evening[w] for w in few}, {w: low_hrv[w] for w in few}) is None
+    )
     # No difference.
     flat = {w: 50.0 + (i % 3) * 0.01 for i, w in enumerate(weeks)}
     assert context_trends.compare(evening, flat) is None
@@ -212,9 +220,7 @@ def test_health_context_code_never_reaches_a_model() -> None:
 def _load(rig: Rig, user_id: int, day: date) -> list[cross_refs.ItemLink]:
     async def go() -> list[cross_refs.ItemLink]:
         async with rig.factory() as session:
-            return await cross_refs.load_links(
-                session, rig.encryptor, user_id=user_id, today=day
-            )
+            return await cross_refs.load_links(session, rig.encryptor, user_id=user_id, today=day)
 
     found: list[cross_refs.ItemLink] = asyncio.run(go())
     return found
@@ -278,4 +284,80 @@ def test_detail_view_lists_what_hangs_together(rig: Rig) -> None:  # noqa: F811
     with pytest.raises(ValueError):
         feed_detail.RelatedItem(kind="mail", title="x", reason="y", card_id="bad")
     with pytest.raises(ValueError):
-        feed_detail.RelatedItem(kind="other", title="x", reason="y")  # type: ignore[arg-type]
+        feed_detail.RelatedItem(kind="other", title="x", reason="y")
+
+
+@db
+def test_weekly_hint_is_stored_once_encrypted_and_only_with_enough_data(
+    rig: Rig,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy import select
+
+    from server.db.models import Insight, Measurement
+    from server.ingest.uploads import ensure_source
+
+    now = datetime(2030, 6, 5, 9, 0, tzinfo=UTC)
+    last_week = context_trends.week_start(now.astimezone(TZ).date()) - timedelta(weeks=1)
+    first = last_week - timedelta(weeks=context_trends.HISTORY_WEEKS - 1)
+
+    async def fake_context(*_a: Any, **_k: Any) -> dict[str, dict[date, float]]:
+        weeks = [first + timedelta(weeks=i) for i in range(context_trends.HISTORY_WEEKS)]
+        return {
+            c.key: {w: float(i % 2 * 3) for i, w in enumerate(weeks)}
+            for c in context_trends.CONTEXTS
+        }
+
+    monkeypatch.setattr(context_trends, "_context_weeks", fake_context)
+
+    async def measure(weeks: int) -> None:
+        async with rig.factory() as session:
+            source_id = await ensure_source(session, user_id=1, source_key="healthkit")
+            for w in range(weeks):
+                for d in range(7):
+                    day = first + timedelta(weeks=context_trends.HISTORY_WEEKS - weeks + w, days=d)
+                    session.add(
+                        Measurement(
+                            user_id=1,
+                            source_id=source_id,
+                            metric_type="daily_resting_heart_rate",
+                            origin="apple",
+                            time=datetime.combine(day, datetime.min.time(), tzinfo=UTC),
+                            value=70.0 if (w % 2) else 55.0,
+                            unit="bpm",
+                            sensitivity=3,
+                        )
+                    )
+            await session.commit()
+
+    async def analyse(user_id: int = 1) -> int:
+        async with rig.factory() as session:
+            created = await context_trends.analyse_context(
+                session, rig.encryptor, rig.settings, user_id=user_id, now=now
+            )
+            await session.commit()
+            return created
+
+    # Too little data: nothing.
+    asyncio.run(measure(5))
+    assert asyncio.run(analyse()) == 0
+    rig.env.sql("DELETE FROM measurements")
+    asyncio.run(measure(context_trends.HISTORY_WEEKS))
+    assert asyncio.run(analyse()) >= 1
+    # Repeating changes nothing.
+    assert asyncio.run(analyse()) == 0
+    assert asyncio.run(analyse(user_id=2)) == 0
+
+    async def rows() -> list[Insight]:
+        async with rig.factory() as session:
+            return list((await session.scalars(select(Insight))).all())
+
+    stored = asyncio.run(rows())
+    assert stored and all(
+        r.kind == "context" and r.user_id == 1 and r.severity == 1 for r in stored
+    )
+    assert b"Wochen" not in bytes(stored[0].content)
+    from server.processing.trends import read_text
+
+    text = read_text(rig.encryptor, 1, stored[0].content)
+    assert "keine Ursache und keine Diagnose" in text
