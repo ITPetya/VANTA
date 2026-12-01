@@ -68,4 +68,4 @@ async def send_test(
     await session.commit()
     # A test is never skipped (exempt from budget and quiet hours).
     assert status in ("sent", "failed", "not_configured")  # noqa: S101
-    return PushTestResult(status=status)  # type: ignore[arg-type]
+    return PushTestResult(status=status)

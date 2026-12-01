@@ -238,7 +238,12 @@ async def dispatch_important_alerts(
     sent = 0
     for alert in rows:
         status = await deliver(
-            session, settings, user_id=user_id, kind="important_mail", now=current, transport=transport
+            session,
+            settings,
+            user_id=user_id,
+            kind="important_mail",
+            now=current,
+            transport=transport,
         )
         if status == "sent":
             sent += 1

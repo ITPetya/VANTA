@@ -30,7 +30,10 @@ def upgrade() -> None:
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column("topic", sa.String(length=64), nullable=False),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.ForeignKeyConstraint(
             ["user_id"], ["users.id"], name=op.f("fk_push_topics_user_id_users")
@@ -43,7 +46,10 @@ def upgrade() -> None:
         sa.Column("id", sa.BigInteger(), sa.Identity(), nullable=False),
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
         ),
         sa.Column("kind", sa.String(length=30), nullable=False),
         sa.Column("urgent", sa.Boolean(), nullable=False),
@@ -60,9 +66,7 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_push_deliveries")),
     )
-    op.create_index(
-        "ix_push_deliveries_user_created", "push_deliveries", ["user_id", "created_at"]
-    )
+    op.create_index("ix_push_deliveries_user_created", "push_deliveries", ["user_id", "created_at"])
 
 
 def downgrade() -> None:
