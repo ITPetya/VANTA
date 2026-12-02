@@ -23,6 +23,21 @@ Der Nutzer pflegt seine Feeds **in der App** (Quelle der Art `rss`, einmal pro N
 
 Weitere Feeds ergänzt man in der App, ohne Codeänderung. "Verbindung testen" ruft jeden Feed einmal ab. Beispiele für öffentliche Feeds der FAZ (Aktuell, Politik, Wirtschaft, Technik und Motor, Wissen) standen in der früheren Vorlage `config.example/news.json`; diese Vorlage gibt es nicht mehr. Wer von der Datei `config/news.json` kommt, übernimmt sie einmalig mit `python -m server.sources_cli import` (docs/QUELLEN.md), danach wird sie nicht mehr gelesen.
 
+## Teilen aus anderen Apps (#128)
+
+**Entscheidung:** Umgesetzt ist die Alternative aus dem Issue, eine Kurzbefehle-Aktion "An VANTA senden" per App Intent (`app/VANTA/SharedLinks.swift`). Eine Share Extension braucht mit dem kostenlosen Apple-Konto eine zusätzliche App-ID (Grenze 10 neue App-IDs pro Woche) und muss vom Signierwerkzeug unterstützt werden. Ob xtool Erweiterungen mit dem kostenlosen Konto signiert, konnte in der Umgebung dieses Auftrags nicht geprüft werden (kein Mac, kein Gerät, kein Signieren). Der App Intent läuft im Prozess der App, nutzt denselben Schlüssel und dieselbe Signatur wie die App und braucht keine neue App-ID und keine App Group. Wer eine Erweiterung testen will, kann das später nachrüsten; der Server-Endpunkt bleibt derselbe.
+
+**Einrichtung (einmalig, auf dem iPhone):** Kurzbefehle-App, neuer Kurzbefehl, Aktion "An VANTA senden" hinzufügen, Link als Eingabe des Kurzbefehls verwenden, in den Einstellungen des Kurzbefehls "Im Teilen-Menü anzeigen" einschalten (Eingabe: URLs, Safari-Webseiten). Danach erscheint der Kurzbefehl im Teilen-Menü von Safari und anderen Apps.
+
+**Ablauf:**
+
+1. Die App prüft den Link (nur `https`, ohne Zugangsdaten, Port 443 oder keiner, höchstens 2000 Zeichen) und legt ihn mit einer eigenen ID zuerst auf dem Gerät ab. Danach geht er signiert an `POST /v1/news/shared`. Ohne Verbindung bleibt er liegen und wird beim nächsten Abruf der Nachrichten oder der Liste "Geteilt" nachgeliefert, die ID macht eine Wiederholung folgenlos.
+2. Der Server speichert die Anfrage unverändert (verschlüsselt, Stufe 2) und stellt einen Job ein. Der Job legt den Artikel an (Quelle ist der Hostname, Titel wie geliefert, sonst der Hostname) oder verknüpft einen vorhandenen mit demselben normalisierten Link (Tracking-Parameter und Fragment zählen nicht), und schreibt das Ereignis `forwarded`.
+3. Die Einordnung erfolgt im nächsten Stapel wie bei jedem Artikel (Titel als Grundlage, die Seite selbst wird nicht abgerufen). Das Ereignis `forwarded` ist das stärkste Nachrichtensignal im Interessenprofil (+1,5, docs/INTERESSEN.md). Geteilte Artikel werden von der Aufbewahrung nicht gelöscht.
+4. Die Quelle `app_shared` meldet ihren letzten Lauf an die Selbstüberwachung.
+
+Die App zeigt die Liste im Menü unter "Geteilt" (`GET /v1/news/shared`).
+
 ## Einstellungen (`.env`)
 
 Hier stehen nur globale Werte (alle Nutzer):
@@ -46,5 +61,5 @@ Der Reiter "Nachrichten" zeigt `GET /v1/news`. Antippen öffnet den Leser (Lesem
 
 ## Offen
 
-- Lesedauer (eigener Punkt in M2) und Teilen-Erweiterung folgen separat.
+- Eine echte Teilen-Erweiterung (Share Extension) gibt es nicht, siehe Abschnitt "Teilen aus anderen Apps".
 - Ausgeblendete Artikel bleiben als Signal für das Profil erhalten, eine spätere Frist dafür ist noch nicht festgelegt.

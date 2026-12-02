@@ -174,6 +174,18 @@ Die vier Lesefelder gehören nur zum Ereignis `read` (eine Lesesitzung im Leser)
 
 Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, falsche Typen oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos und werden bestätigt. Ein Ereignis für einen Artikel, den der Server nicht (mehr) kennt, wird trotzdem gespeichert.
 
+`POST /v1/news/shared`
+
+```json
+{"id": "<UUID, von der App vergeben>", "url": "<https-Adresse, max. 2000 Zeichen>", "title": "<max. 300 Zeichen, optional>", "shared_at": "<ISO 8601 mit Zeitzone>"}
+```
+
+Ein geteilter Link aus einer anderen App (Kurzbefehle-Aktion "An VANTA senden"). Nur `https` (Port 443 oder keiner, keine Zugangsdaten in der Adresse, keine Leer- oder Steuerzeichen), sonst `422`. `shared_at` höchstens einen Tag in der Zukunft und 366 Tage zurück. Unbekannte Felder führen zu `422`, und es wird nichts gespeichert. Antwort `{"accepted_id": "<UUID>"}`. Dieselbe ID noch einmal gesendet bleibt folgenlos.
+
+`GET /v1/news/shared?limit=1..100`
+
+Eigene geteilte Links, zuletzt geteilte zuerst, im selben Format wie `GET /v1/news`.
+
 ## Newsfeed
 
 Beide Endpunkte verlangen eine gültige Signatur. Der Server wählt aus und sortiert, die App stellt nur dar. Die Karten sind Stufe 2 und 3 (Erkenntnisse), der Server entschlüsselt sie nur für das geprüfte Gerät. Es gibt keinen KI-Aufruf. Hintergrund: docs/BRIEFING.md.

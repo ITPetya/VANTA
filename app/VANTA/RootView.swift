@@ -116,6 +116,7 @@ struct RootView: View {
         case .lab: LabView()
         case .calendar: CalendarView(calendar: calendar)
         case .news: NewsView(news: news)
+        case .shared: SharedLinksView(news: news)
         case .interests: InterestsView()
         case .knowledge: KnowledgeView()
         case .sources: SourcesView(health: health, calendar: calendar)

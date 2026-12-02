@@ -13,6 +13,7 @@ Jedes Signal gehört zu einem Thema und hat eine Stärke. Das Gewicht eines Them
 | Artikel | nur angetippt und sofort wieder verlassen (Abbruch) | -0,3 |
 | Artikel | "später lesen" | +0,7 |
 | Artikel | geteilt | +1,0 |
+| Artikel | aktiv an VANTA geteilt (Kurzbefehle-Aktion "An VANTA senden", docs/NEWS.md) | +1,5 |
 | Artikel | ausgeblendet | -1,0 |
 | Artikel | angezeigt, aber länger als einen Tag weder geöffnet noch ausgeblendet (ignoriert) | -0,2 |
 | Mails | gesendet (Ordnername enthält ein Wort aus `VANTA_INTEREST_SENT_FOLDERS`, Start `sent,gesendet`) | +1,0 |

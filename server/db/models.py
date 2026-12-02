@@ -786,6 +786,9 @@ class NewsArticle(Base):
 class NewsEvent(Base):
     """Interaction of the user with an article (shown, opened, dismissed), sent by the app.
 
+    ``forwarded`` is written by the server when the user shares a link to VANTA from another
+    app (the app never uploads it as an event).
+
     ``article_id`` has no foreign key on purpose: the history of interactions outlives the
     article (retention) and an event may arrive for an article that is already gone.
     """
@@ -793,7 +796,7 @@ class NewsEvent(Base):
     __tablename__ = "news_events"
     __table_args__ = (
         CheckConstraint(
-            "event IN ('shown', 'opened', 'dismissed', 'read', 'saved', 'shared')",
+            "event IN ('shown', 'opened', 'dismissed', 'read', 'saved', 'shared', 'forwarded')",
             name="event_known",
         ),
         ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),

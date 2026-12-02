@@ -5,7 +5,7 @@ The profile is a weight per topic. Weights come from signals that decay with a h
 
 * articles: opened (+), hidden (-), shown but never touched (slightly -); reading time in
   relation to the length of the article (+ for reading it through, slightly - for a bounce),
-  saved for later (+) and shared (+)
+  saved for later (+), shared (+) and shared to VANTA from another app (strong +)
 * mails: sent (strong +), received (weak +); advertising and newsletters count for nothing
 * calendar events: title and place of the event (+)
 * feedback to briefing items: rated useful (+) or not useful (-)
@@ -108,6 +108,8 @@ STRENGTH = {
     "news_bounced": -0.3,
     "news_saved": 0.7,
     "news_shared": 1.0,
+    # Actively shared to VANTA from another app: the strongest news signal.
+    "news_forwarded": 1.5,
     "mail_sent": 1.0,
     "mail_received": 0.3,
     "event": 0.5,
@@ -509,7 +511,7 @@ async def _news_signals(
                 for t in analysis.topics
                 if normalize_topic(t) and strength != 0
             ]
-        for extra in ("saved", "shared"):
+        for extra in ("saved", "shared", "forwarded"):
             if extra in events:
                 signals += _topic_signals(analysis.topics, f"news_{extra}", events[extra])
     return signals

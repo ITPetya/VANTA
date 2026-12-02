@@ -7,6 +7,8 @@ import SwiftData
 @MainActor
 final class NewsManager: ObservableObject {
     @Published var items: [NewsItem] = []
+    /// Links shared to VANTA from other apps (list "Geteilt").
+    @Published var sharedItems: [NewsItem] = []
     @Published var lastError: String?
     @Published var lastFetch: Date?
 
@@ -31,10 +33,23 @@ final class NewsManager: ObservableObject {
         defer { isFetching = false }
         // Send earlier events first: an article dismissed offline must not come back.
         await flushEvents()
+        await SharedLinkQueue.flush(client: client)
         do {
             items = try await client.fetchNews()
             lastError = nil
             lastFetch = Date()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// Sends links that could not be delivered earlier, then loads the list "Geteilt".
+    func refreshShared() async {
+        guard client.isRegistered else { return }
+        await SharedLinkQueue.flush(client: client)
+        do {
+            sharedItems = try await client.fetchSharedNews()
+            lastError = nil
         } catch {
             lastError = error.localizedDescription
         }
