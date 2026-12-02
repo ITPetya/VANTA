@@ -17,7 +17,7 @@ Jeder Teil erscheint nur, wenn seine Quelle etwas liefert. Fehlt eine Quelle ode
 Nicht enthalten:
 
 - **Wichtig-Liste für Personen und Absender:** gibt es noch nicht (eigener Punkt in M3). Bis dahin zählt für Mails nur die Einordnung (Handlung nötig oder dringend).
-- **Fortsetzungen zu verfolgten Themen:** brauchen die Themenliste mit Folgesuche (M2, offen). Der Teil kommt, sobald es sie gibt.
+- **Fortsetzungen zu verfolgten Themen:** eigener Abschnitt "Fortsetzungen" (höchstens 4 Einträge mit Rückblick, nur Morgen- und Pausenbriefing), siehe docs/THEMEN.md.
 - **Wetter:** kommt in keinem Briefing vor.
 
 ## Pausen- und Abendbriefing
@@ -171,7 +171,7 @@ Das Interessenprofil lernt aus den `news:`- und `mail:`-Bewertungen (docs/INTERE
 - Gelernte Zustellzeiten (#119): die App sendet den ersten Blick auf ein Briefing (`briefing-view-...`) und zeigt "Warum jetzt?" samt Schalter noch nicht, das folgt in einem eigenen Schritt. Bis dahin zählen die Öffnungen der Mitteilungen.
 - Test mit dem echten Modell und App auf dem Gerät stehen aus. Die Änderungen der App für Pause und Abend (#118) sind nicht auf einem Mac gebaut.
 - `briefing_cli once|status|preview` nehmen `--kind morning|break|evening` (Standard `morning`).
-- Eine Wichtig-Liste für Absender und die Fortsetzungen zu Themen fehlen (siehe oben).
+- Eine Wichtig-Liste für Absender fehlt (siehe oben).
 - Ein Termin, der heute abgesagt wurde, erscheint nicht mehr (abgesagte Termine werden nicht angezeigt).
 
 ## Newsfeed

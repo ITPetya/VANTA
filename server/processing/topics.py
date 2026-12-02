@@ -22,7 +22,6 @@ A topic without news for ``expire_days`` (start value 90) expires.
 
 import logging
 import math
-
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -118,7 +117,7 @@ TopicState = Literal["suggested", "active", "muted", "ended", "expired"]
 UserState = Literal["active", "muted", "ended"]
 
 
-# --- Stored bodies (encrypted) -----------------------------------------------------------------
+# --- Stored bodies (encrypted) ---
 
 
 class TopicBody(BaseModel):
@@ -140,7 +139,7 @@ class UpdateBody(BaseModel):
     previous_day: date | None = None
 
 
-# --- Pure helpers ---------------------------------------------------------------------------------
+# --- Pure helpers ---
 
 
 def _cut(value: str, limit: int) -> str:
@@ -162,7 +161,9 @@ def analysis_keywords(analysis: Analysis | None) -> list[str]:
     """Keywords of an article: its topics first, then persons, organizations and places."""
     if analysis is None:
         return []
-    return clean_keywords([*analysis.topics, *analysis.persons, *analysis.organizations, *analysis.places])
+    return clean_keywords(
+        [*analysis.topics, *analysis.persons, *analysis.organizations, *analysis.places]
+    )
 
 
 def topic_terms(name: str, keywords: Sequence[str]) -> list[str]:
@@ -204,7 +205,7 @@ def matches(terms: Sequence[str], text: str) -> bool:
 
 
 def review_text(update: UpdateBody) -> str:
-    """"Am 03.11. berichtet: ..., jetzt: ..." (without a date: "Bisher: ...")."""
+    """ "Am 03.11. berichtet: ..., jetzt: ..." (without a date: "Bisher: ...")."""
     if not update.previous:
         return _cut(update.text, 600)
     if update.previous_day is not None:
@@ -228,7 +229,7 @@ def is_expired(last_news_at: datetime, expire_days: int, now: datetime) -> bool:
     return now - last_news_at >= timedelta(days=expire_days)
 
 
-# --- Reading and writing topics -----------------------------------------------------------------
+# --- Reading and writing topics ---
 
 
 def _encrypt(encryptor: Encryptor, user_id: int, body: BaseModel) -> bytes:
@@ -367,7 +368,7 @@ async def set_state(
     return True
 
 
-# --- Suggestions ------------------------------------------------------------------------------------
+# --- Suggestions ---
 
 
 async def suggest(
@@ -445,7 +446,7 @@ async def suggest(
     return created
 
 
-# --- Follow-up search: matching ------------------------------------------------------------------------
+# --- Follow-up search: matching ---
 
 
 async def find_candidates(
@@ -461,7 +462,9 @@ async def find_candidates(
         (
             await session.scalars(
                 select(NewsArticle)
-                .where(NewsArticle.user_id == user_id, NewsArticle.created_at >= now - MATCH_LOOKBACK)
+                .where(
+                    NewsArticle.user_id == user_id, NewsArticle.created_at >= now - MATCH_LOOKBACK
+                )
                 .order_by(NewsArticle.created_at.desc())
                 .limit(MAX_ARTICLES_CHECKED)
             )
@@ -495,7 +498,7 @@ async def find_candidates(
     return added
 
 
-# --- Follow-up search: the judgement of the model -------------------------------------------------------
+# --- Follow-up search: the judgement of the model ---
 
 
 class Verdict(BaseModel):
@@ -605,7 +608,9 @@ async def _judge_topic(
     items = [LlmItem(id="known", text=body.summary, sensitivity=1)] + [
         LlmItem(
             id=str(r.article_id),
-            text=_cut(f"{articles[r.article_id].title}. {articles[r.article_id].summary or ''}", 700),
+            text=_cut(
+                f"{articles[r.article_id].title}. {articles[r.article_id].summary or ''}", 700
+            ),
             sensitivity=1,
         )
         for r in batch
@@ -701,7 +706,7 @@ async def _store_body(
     row = await session.get(FollowedTopic, (user_id, topic_id), with_for_update=True)
     if row is not None:
         row.payload = _encrypt(encryptor, user_id, body)
-        row.updated_at = func.now()  # type: ignore[assignment]
+        row.updated_at = func.now()
 
 
 async def judge_candidates(
@@ -757,7 +762,7 @@ async def judge_candidates(
     return result
 
 
-# --- Expiry -------------------------------------------------------------------------------------------
+# --- Expiry ---
 
 
 async def expire_topics(session: AsyncSession, *, user_id: int, now: datetime) -> int:
@@ -782,7 +787,7 @@ async def expire_topics(session: AsyncSession, *, user_id: int, now: datetime) -
     return count
 
 
-# --- Web search (public feeds only, off by default) ------------------------------------------------------
+# --- Web search (public feeds only, off by default) ---
 
 
 async def web_search(
@@ -831,7 +836,7 @@ async def web_search(
     return found
 
 
-# --- The run ----------------------------------------------------------------------------------------------
+# --- The run ---
 
 
 @dataclass
@@ -941,7 +946,7 @@ def describe(result: RunResult) -> str:
     )
 
 
-# --- Reading the follow-ups (feed, briefing, history) ---------------------------------------------------
+# --- Reading the follow-ups (feed, briefing, history) ---
 
 
 @dataclass(frozen=True)
@@ -1030,6 +1035,3 @@ async def count_updates(
         .group_by(TopicUpdate.topic_id)
     )
     return {t: n for t, n in rows}
-
-
-

@@ -122,7 +122,7 @@ def _out(view: topics.TopicView, count: int) -> TopicOut:
     return TopicOut(
         id=view.row.id,
         name=view.body.name,
-        state=view.row.state,  # type: ignore[arg-type]
+        state=view.row.state,
         origin=view.row.origin,
         keywords=view.body.keywords,
         summary=view.body.summary,

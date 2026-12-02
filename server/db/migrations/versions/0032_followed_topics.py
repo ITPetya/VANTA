@@ -76,9 +76,7 @@ def upgrade() -> None:
             "state IN ('candidate', 'update', 'repeat')", name=op.f("ck_topic_updates_state_known")
         ),
     )
-    op.create_index(
-        "ix_topic_updates_topic", "topic_updates", ["user_id", "topic_id", "found_at"]
-    )
+    op.create_index("ix_topic_updates_topic", "topic_updates", ["user_id", "topic_id", "found_at"])
 
 
 def downgrade() -> None:

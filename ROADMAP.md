@@ -297,7 +297,8 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] Interessenprofil: Gewichte pro Thema mit Halbwertszeit aus Artikeln, Mails, Terminen und Feedback, festgelegte Themen, nächtlicher Lauf mit lesbarem Text, Relevanz pro Eintrag, App-Ansicht (Server, docs/INTERESSEN.md, #74; Test mit echtem Modell und App auf dem Gerät stehen aus)
 - [x] Embeddings und semantische Suche, Server: lokales Modell, pgvector, Hybridsuche `GET /v1/search`, Indexierung in Etappen nur Stufe 1 und 2 (docs/SUCHE.md, #129; Test mit dem echten Modell steht aus)
 - [ ] Semantische Suche, App-Suchfeld und optionale KI-Antwort mit Quellenangabe (#129)
-- [ ] Themenliste mit automatischer Folgesuche (#130)
+- [x] Themenliste mit automatischer Folgesuche, Server: verfolgte Themen (Vorschläge mit Bestätigung, von Hand, Ablauf nach 90 Tagen ohne Neues), Folgesuche über Schlagworte, Beurteilung "echtes neues Ereignis" durch die KI nur mit Stufe 1, Feed-Karte "Fortsetzung" und Briefing-Abschnitt mit Rückblick, optionale Websuche im öffentlichen Google-News-RSS (docs/THEMEN.md, #130; Test mit echtem Modell steht aus)
+- [ ] Themenliste, App: Seite "Verfolgte Themen" mit Verlauf, Stummschalten, Beenden und "Thema verfolgen" in der Detailansicht (#130); Abgleich über Embeddings der semantischen Suche
 - [ ] Gemeinsame Analyse pro Artikel, Relevanz pro Nutzer (#131)
 
 **Fertig, wenn:** Ein gelesenes Thema Tage später automatisch ein Update auslöst, sobald es Neuigkeiten gibt.
