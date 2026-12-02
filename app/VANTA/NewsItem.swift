@@ -11,6 +11,7 @@ struct NewsItem: Decodable, Identifiable, Equatable {
     let section: String?
     let paywall: Bool
     var opened: Bool
+    var saved: Bool
 
     /// Only web addresses are opened (the server checks this too).
     var url: URL? {

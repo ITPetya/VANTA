@@ -4,7 +4,7 @@ Der Server holt Nachrichten aus RSS- und Atom-Feeds. Sie sind die Grundlage für
 
 ## Was gespeichert wird
 
-Nur, was der Feed selbst liefert: Titel, Anreißer, Link, Veröffentlichungszeit, Quelle, Rubrik und ein Kennzeichen für Bezahlinhalte. Der Server ruft **nie** die Artikelseite ab, meldet sich nie mit dem Abo an und umgeht keine Bezahlschranke. Der Nutzer öffnet den Link in der App mit seinem eigenen Abo (Safari oder FAZ-App). Stufe 1 (SECURITY.md): nicht verschlüsselt, darf an externe APIs gehen.
+Nur, was der Feed selbst liefert: Titel, Anreißer, Link, Veröffentlichungszeit, Quelle, Rubrik und ein Kennzeichen für Bezahlinhalte. Der Server ruft **nie** die Artikelseite ab, meldet sich nie mit dem Abo an und umgeht keine Bezahlschranke. Der Nutzer liest den Artikel im Leser der App: freie Artikel im Lesemodus, Bezahlartikel im eingebetteten Browser, in dem er sich selbst mit seinem Abo anmeldet. Der Text bleibt auf dem Gerät. Stufe 1 (SECURITY.md): nicht verschlüsselt, darf an externe APIs gehen.
 
 Das Bezahl-Kennzeichen setzt der Server nur, wenn eine Kategorie des Eintrags oder der Anfang des Titels zu einem der `paywall_markers` des Feeds passt. Stand der Prüfung der FAZ-Feeds (30.11.2026): sie enthalten keine solche Kennzeichnung, das Kennzeichen bleibt dort also `false`. Der Titel-Anfang `FAZ+` bzw. `F+` ist als mögliche Markierung vorgesehen und wird erst wirksam, wenn die FAZ sie tatsächlich in die Feeds schreibt.
 
@@ -42,7 +42,7 @@ Der Dienst `news` läuft mit dem übrigen Stack und durchläuft alle Nutzer mit 
 
 ## App
 
-Der Reiter "Nachrichten" zeigt `GET /v1/news`. Antippen öffnet den Link (Safari oder, wenn installiert, die FAZ-App über Universal Links) und meldet `opened`, Wischen blendet aus und meldet `dismissed`, Sichtbarwerden meldet `shown`. Die Ereignisse liegen zuerst in der App und werden nachgeliefert, bis der Server sie bestätigt (wie das Feedback). Format: docs/SIGNATUR.md, Abschnitt "Nachrichten".
+Der Reiter "Nachrichten" zeigt `GET /v1/news`. Antippen öffnet den Leser (Lesemodus für freie Artikel mit Text und Bildern der Seite, ohne deren Skripte; Bezahlartikel im eingebetteten Browser mit eigenem, dauerhaftem Cookie-Speicher, Anmeldung einmalig) und meldet `opened`. Beim Schließen meldet der Leser `read` mit Zeit im Vordergrund, Scrolltiefe, Ende erreicht und Wortzahl (nie Text), die Leiste bietet "Später lesen" (`saved`) und Teilen (`shared`). Auswertung: docs/INTERESSEN.md. Wischen blendet aus und meldet `dismissed`, Wischen blendet aus und meldet `dismissed`, Sichtbarwerden meldet `shown`. Die Ereignisse liegen zuerst in der App und werden nachgeliefert, bis der Server sie bestätigt (wie das Feedback). Format: docs/SIGNATUR.md, Abschnitt "Nachrichten".
 
 ## Offen
 

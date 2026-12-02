@@ -159,16 +159,18 @@ Beide Endpunkte verlangen eine gültige Signatur. Die Artikel sind Stufe 1 (nur 
 `limit` ist optional (Standard 50, höchstens 100), neueste zuerst. Ausgeblendete Artikel fehlen. Unbekannte oder ungültige Werte führen zu `422`.
 
 ```json
-{"news": [{"id": "<UUID>", "title": "<max. 500 Zeichen>", "summary": "<Anreißer, max. 2000 Zeichen, oder null>", "link": "<https- oder http-Adresse, max. 2000 Zeichen>", "published_at": "<ISO 8601>", "source": "<max. 100 Zeichen>", "section": "<Rubrik, max. 100 Zeichen, oder null>", "paywall": false, "opened": false}]}
+{"news": [{"id": "<UUID>", "title": "<max. 500 Zeichen>", "summary": "<Anreißer, max. 2000 Zeichen, oder null>", "link": "<https- oder http-Adresse, max. 2000 Zeichen>", "published_at": "<ISO 8601>", "source": "<max. 100 Zeichen>", "section": "<Rubrik, max. 100 Zeichen, oder null>", "paywall": false, "opened": false, "saved": false}]}
 ```
 
-`paywall` ist nur `true`, wenn der Feed den Artikel als Bezahlinhalt kennzeichnet. `opened` ist `true`, wenn der Nutzer den Artikel schon geöffnet hat.
+`paywall` ist nur `true`, wenn der Feed den Artikel als Bezahlinhalt kennzeichnet. `opened` ist `true`, wenn der Nutzer den Artikel schon geöffnet hat, `saved`, wenn er ihn für später gemerkt hat.
 
 `POST /v1/news/events`
 
 ```json
-{"entries": [{"id": "<UUID, von der App vergeben>", "article_id": "<UUID des Artikels>", "event": "shown|opened|dismissed", "event_date": "<ISO 8601 mit Zeitzone>"}]}
+{"entries": [{"id": "<UUID, von der App vergeben>", "article_id": "<UUID des Artikels>", "event": "shown|opened|dismissed|read|saved|shared", "event_date": "<ISO 8601 mit Zeitzone>", "dwell_seconds": 95, "scroll_percent": 80, "finished": false, "word_count": 700}]}
 ```
+
+Die vier Lesefelder gehören nur zum Ereignis `read` (eine Lesesitzung im Leser). Dort sind `dwell_seconds` (0 bis 86400), `scroll_percent` (0 bis 100) und `finished` Pflicht, `word_count` (0 bis 100000, nur die Länge, nie der Text) ist optional. Bei allen anderen Ereignissen führt jedes Lesefeld zu `422`.
 
 Höchstens 500 Einträge, mindestens einer. `event_date` liegt höchstens einen Tag in der Zukunft und höchstens 366 Tage zurück. Unbekannte Felder, falsche Typen oder unbekannte Ereignisse führen zu `422`, und es wird nichts gespeichert. Antwort wie bei den anderen Uploads: `{"accepted_ids": ["<UUID>", ...]}`. Doppelt gesendete IDs bleiben folgenlos und werden bestätigt. Ein Ereignis für einen Artikel, den der Server nicht (mehr) kennt, wird trotzdem gespeichert.
 

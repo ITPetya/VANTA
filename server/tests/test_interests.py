@@ -232,9 +232,7 @@ class Nightly:
         model = Model(lambda items: _answer_for(items, topics=topics, **extra))
         self.rig.full(model, self.now)
 
-    def news_event(
-        self, article_id: str, event: str, days_ago: float = 1, **extra: Any
-    ) -> None:
+    def news_event(self, article_id: str, event: str, days_ago: float = 1, **extra: Any) -> None:
         if self.device is None:
             self.device = self.rig.env.register()
         device = self.device

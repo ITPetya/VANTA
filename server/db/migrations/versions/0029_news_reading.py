@@ -34,6 +34,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DELETE FROM news_events WHERE event IN ('read', 'saved', 'shared')")
     op.drop_constraint(CONSTRAINT, "news_events", type_="check")
-    op.create_check_constraint(CONSTRAINT, "news_events", "event IN ('shown', 'opened', 'dismissed')")
+    op.create_check_constraint(
+        CONSTRAINT, "news_events", "event IN ('shown', 'opened', 'dismissed')"
+    )
     for column in ("word_count", "finished", "scroll_percent", "dwell_seconds"):
         op.drop_column("news_events", column)

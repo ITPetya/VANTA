@@ -204,14 +204,9 @@ def test_event_schema_rejects(changes: dict[str, Any]) -> None:
 
 
 def _read(**changes: Any) -> dict[str, Any]:
-    return _event(
-        event="read",
-        dwell_seconds=95,
-        scroll_percent=80,
-        finished=False,
-        word_count=700,
-        **changes,
-    )
+    entry = _event(event="read")
+    reading = {"dwell_seconds": 95, "scroll_percent": 80, "finished": False, "word_count": 700}
+    return {**entry, **reading, **changes}
 
 
 def test_event_schema_accepts_reading_and_the_new_kinds() -> None:

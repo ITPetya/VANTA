@@ -5,6 +5,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Nachrichtenleser (#127, M2), Server: `POST /v1/news/events` kennt die Ereignisse `read` (Verweildauer 0 bis 86400 Sekunden, Scrolltiefe 0 bis 100, Ende erreicht, optional Wortzahl bis 100000), `saved` und `shared`; Lesefelder sind nur bei `read` erlaubt und dort Pflicht, alles andere geht mit 422 zurück. `GET /v1/news` liefert zusätzlich `saved`. Das Interessenprofil gewichtet die Lesedauer im Verhältnis zur Artikellänge (bis +1,0, Abbruch -0,3), Merken +0,7 und Teilen +1,0 (docs/INTERESSEN.md). Neue Spalten in `news_events`, Migration 0029. Keine neue Tabelle, keine neue Abhängigkeit
+- Nachrichtenleser (#127), App: freie Artikel öffnen im Lesemodus (Text und Bilder der Seite, ohne deren Skripte, auf dem Gerät aufbereitet), Bezahlartikel im eingebetteten Browser mit eigenem, dauerhaftem Cookie-Speicher (einmal mit dem Abo anmelden, keine Umgehung der Bezahlschranke). Gemessen werden Zeit im Vordergrund, Scrolltiefe und Ende erreicht; Teilen und "Später lesen" in der Leiste. Kein Text geht an den Server. Nicht auf einem Mac gebaut
+
 ### Geändert
 - Aussortieren: "Absender immer aussortieren" bzw. "nie aussortieren" gilt sofort auch für die bereits gestellten offenen Fragen desselben Absenders bzw. derselben Domain; diese verschwinden gleich mit aus der Liste
 
