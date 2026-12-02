@@ -9,6 +9,10 @@ Jedes Signal gehört zu einem Thema und hat eine Stärke. Das Gewicht eines Them
 | Quelle | Signal | Stärke |
 |---|---|---|
 | Artikel | geöffnet | +1,0 |
+| Artikel | gelesen (Lesedauer im Verhältnis zur Länge, siehe unten) | bis +1,0 zusätzlich zum Öffnen |
+| Artikel | nur angetippt und sofort wieder verlassen (Abbruch) | -0,3 |
+| Artikel | "später lesen" | +0,7 |
+| Artikel | geteilt | +1,0 |
 | Artikel | ausgeblendet | -1,0 |
 | Artikel | angezeigt, aber länger als einen Tag weder geöffnet noch ausgeblendet (ignoriert) | -0,2 |
 | Mails | gesendet (Ordnername enthält ein Wort aus `VANTA_INTEREST_SENT_FOLDERS`, Start `sent,gesendet`) | +1,0 |
@@ -21,6 +25,7 @@ Jedes Signal gehört zu einem Thema und hat eine Stärke. Das Gewicht eines Them
 Hinweise:
 
 - Von einem Artikel zählt nur, was der Nutzer zuletzt damit getan hat: geöffnet vor ausgeblendet vor ignoriert.
+- **Lesedauer** (Nachrichtenleser der App, `POST /v1/news/events` mit Ereignis `read`): Die App meldet pro Lesesitzung Verweildauer im Vordergrund (Sekunden), Scrolltiefe (0 bis 100), ob das Ende erreicht wurde und die Länge als Wortzahl, nie den Text. Mehrere Sitzungen zu einem Artikel werden zusammengezählt (Zeit addiert, Tiefe und Länge der größte Wert, Ende erreicht, wenn eine Sitzung es erreicht hat). Erwartete Lesezeit = Wortzahl / 200 pro Minute (ohne Wortzahl 120 Sekunden, mindestens 20 Sekunden). Qualität = kleinerer Wert aus Zeit / erwarteter Zeit und Scrolltiefe (Ende erreicht zählt als 100), höchstens 1. Ein liegen gelassener Artikel ohne Scrollen zählt deshalb kaum. Stärke des Signals: +1,0 mal Qualität. Wer das Ende nicht erreicht und weniger als 15 Prozent der erwarteten Zeit liest, hat abgebrochen (-0,3). Lesen ohne vorheriges Öffnen zählt wie Öffnen.
 - Werbung und Newsletter (Einordnung `promotional`) sagen nichts über Interessen und zählen nicht.
 - Ein Thema kommt nur ins Profil, wenn sein Gewicht positiv ist. Mehrere Signale zum selben Thema addieren sich.
 - Feedback wird über die `message_id` zugeordnet: `news:<Artikel-ID>` bzw. `mail:<Mail-ID>`. Das Morgenbriefing (docs/BRIEFING.md) verwendet diese Form für Artikel und Mails. Andere Kennungen werden ignoriert.
@@ -87,4 +92,4 @@ Unter "Interessen" (Statusseite): Zusammenfassung, Thema hinzufügen, Listen "Fe
 
 ## Tests
 
-`server/tests/test_interests.py`: Zerfall und Summen, Obergrenzen, festgelegt und stumm, Relevanz, jedes Signal einzeln, Werbung zählt nicht, wiederholter Lauf ohne neuen KI-Aufruf, Ausfall der KI, ungültige KI-Antwort, Stufe 3, Nutzertrennung, Schnittstelle mit abgelehnten Eingaben, Signatur, Verschlüsselung. Offen: Lauf mit echtem Modell und echten Daten, die App wurde nicht gebaut und nicht auf dem Gerät getestet.
+`server/tests/test_interests.py`: Lesequalität nach Zeit, Länge und Tiefe, Abbruch, Merken und Teilen, mehrere Lesesitzungen, Lesen ohne Öffnen, Zerfall und Summen, Obergrenzen, festgelegt und stumm, Relevanz, jedes Signal einzeln, Werbung zählt nicht, wiederholter Lauf ohne neuen KI-Aufruf, Ausfall der KI, ungültige KI-Antwort, Stufe 3, Nutzertrennung, Schnittstelle mit abgelehnten Eingaben, Signatur, Verschlüsselung. Offen: Lauf mit echtem Modell und echten Daten, die App wurde nicht gebaut und nicht auf dem Gerät getestet.

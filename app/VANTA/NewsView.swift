@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// News list from the server. Tap opens the link (Safari, or the publisher's app via
-/// universal links, where the subscription is signed in); swipe hides the article.
+/// News list from the server. Tap opens the reader (reading mode for free articles, embedded browser
+/// for paid ones, where the user signs in once); swipe hides the article.
 struct NewsView: View {
     @ObservedObject var news: NewsManager
-    @Environment(\.openURL) private var openURL
+    @State private var reading: NewsItem?
 
     var body: some View {
         List {
@@ -29,9 +29,12 @@ struct NewsView: View {
                 LabeledContent("Zuletzt abgerufen") {
                     if let last = news.lastFetch { Text(last, style: .relative) } else { Text("nie") }
                 }
-                Text("VANTA lädt nur Überschrift und Anreißer. Der Artikel öffnet sich über den Link mit deinem Abo.")
+                Text("VANTA lädt nur Überschrift und Anreißer. Der Artikel öffnet sich im Leser, Bezahlartikel im eingebetteten Browser, in dem du dich einmal mit deinem Abo anmeldest. Gemessen werden nur Lesezeit und Scrolltiefe, nie der Text.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
+        }
+        .fullScreenCover(item: $reading) { item in
+            ArticleReaderView(item: item, news: news)
         }
         .navigationTitle("Nachrichten")
         .refreshable { await news.refresh() }
@@ -40,9 +43,9 @@ struct NewsView: View {
 
     private func row(_ item: NewsItem) -> some View {
         Button {
-            guard let url = item.url else { return }
+            guard item.url != nil else { return }
             news.markOpened(item)
-            openURL(url)
+            reading = item
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {

@@ -793,7 +793,7 @@ class NewsEvent(Base):
     __tablename__ = "news_events"
     __table_args__ = (
         CheckConstraint(
-            "event IN ('shown', 'opened', 'dismissed')",
+            "event IN ('shown', 'opened', 'dismissed', 'read', 'saved', 'shared')",
             name="event_known",
         ),
         ForeignKeyConstraint(["user_id", "raw_item_id"], ["raw_items.user_id", "raw_items.id"]),
@@ -806,6 +806,11 @@ class NewsEvent(Base):
     article_id: Mapped[UUID] = mapped_column(Uuid)
     event: Mapped[str] = mapped_column(String(16))
     event_date: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Only for ``read`` (reading session in the app); empty for all other events.
+    dwell_seconds: Mapped[int | None] = mapped_column(Integer)
+    scroll_percent: Mapped[int | None] = mapped_column(SmallInteger)
+    finished: Mapped[bool | None] = mapped_column(Boolean)
+    word_count: Mapped[int | None] = mapped_column(Integer)
     raw_item_id: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
 

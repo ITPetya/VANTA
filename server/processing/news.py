@@ -107,6 +107,10 @@ async def handle_news_event(
             article_id=entry.article_id,
             event=entry.event,
             event_date=entry.event_date,
+            dwell_seconds=entry.dwell_seconds,
+            scroll_percent=entry.scroll_percent,
+            finished=entry.finished,
+            word_count=entry.word_count,
             raw_item_id=raw.id,
         )
         .on_conflict_do_nothing(index_elements=["user_id", "id"])

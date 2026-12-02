@@ -203,6 +203,51 @@ def test_event_schema_rejects(changes: dict[str, Any]) -> None:
         NewsEventEntry.model_validate(_event(**changes))
 
 
+def _read(**changes: Any) -> dict[str, Any]:
+    entry = _event(event="read")
+    reading = {"dwell_seconds": 95, "scroll_percent": 80, "finished": False, "word_count": 700}
+    return {**entry, **reading, **changes}
+
+
+def test_event_schema_accepts_reading_and_the_new_kinds() -> None:
+    entry = NewsEventEntry.model_validate(_read())
+    assert entry.dwell_seconds == 95 and entry.finished is False
+    assert NewsEventEntry.model_validate(_read(word_count=None)).word_count is None
+    for kind in ("saved", "shared"):
+        assert NewsEventEntry.model_validate(_event(event=kind)).event == kind
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"dwell_seconds": -1},
+        {"dwell_seconds": 86401},
+        {"dwell_seconds": 1.5},
+        {"scroll_percent": 101},
+        {"scroll_percent": -1},
+        {"word_count": 100001},
+        {"word_count": -5},
+        {"finished": "maybe"},
+        {"dwell_seconds": None},  # read needs all three
+        {"scroll_percent": None},
+        {"finished": None},
+    ],
+)
+def test_read_event_rejects_bad_values(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        NewsEventEntry.model_validate(_read(**changes))
+
+
+@pytest.mark.parametrize("kind", ["shown", "opened", "dismissed", "saved", "shared"])
+@pytest.mark.parametrize(
+    "extra",
+    [{"dwell_seconds": 5}, {"scroll_percent": 5}, {"finished": True}, {"word_count": 5}],
+)
+def test_reading_fields_only_belong_to_the_read_event(kind: str, extra: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        NewsEventEntry.model_validate(_event(event=kind, **extra))
+
+
 def test_article_id_is_stable_and_per_user() -> None:
     key = b"k" * 32
     assert article_id(1, key) == article_id(1, key)
@@ -477,6 +522,30 @@ def test_list_is_newest_first_limited_and_hides_dismissed(rig: Rig) -> None:
 
 
 @db
+def test_reading_events_are_stored_and_saved_shows_in_the_list(rig: Rig) -> None:
+    rig.fake.bodies["test_a"] = _feed(_item(1), _item(2))
+    rig.run([_feed_config()])
+    device = rig.env.register()
+    items = _get(rig.env, device, "/v1/news").json()["news"]
+    assert [i["saved"] for i in items] == [False, False]
+    events = [
+        _read(article_id=items[0]["id"]),
+        _event(article_id=items[1]["id"], event="saved"),
+        _event(article_id=items[0]["id"], event="shared"),
+    ]
+    assert post(rig.env, device, "/v1/news/events", {"entries": events}).status_code == 200
+    assert rig.env.sql(
+        "SELECT dwell_seconds, scroll_percent, finished, word_count FROM news_events"
+        " WHERE event = 'read'"
+    ) == [(95, 80, False, 700)]
+    assert rig.env.sql(
+        "SELECT count(*) FROM news_events WHERE event <> 'read' AND dwell_seconds IS NOT NULL"
+    ) == [(0,)]
+    after = _get(rig.env, device, "/v1/news").json()["news"]
+    assert [i["saved"] for i in after] == [False, True]
+
+
+@db
 def test_events_are_idempotent_encrypted_and_reported(rig: Rig) -> None:
     rig.fake.bodies["test_a"] = _feed(_item(1))
     rig.run([_feed_config()])
@@ -535,6 +604,9 @@ def test_user_sees_only_own_articles(rig: Rig) -> None:
         {"entries": [_event(event="liked")]},
         {"entries": [_event(), {"id": "broken"}]},
         {"entries": [_event(extra=1)]},
+        {"entries": [_event(dwell_seconds=5)]},
+        {"entries": [_read(dwell_seconds=-1)]},
+        {"entries": [_read(scroll_percent=500)]},
         {"entries": [_event()], "extra": 1},
         {"entries": [_event() for _ in range(501)]},
     ],

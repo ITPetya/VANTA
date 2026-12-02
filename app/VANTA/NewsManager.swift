@@ -54,6 +54,25 @@ final class NewsManager: ObservableObject {
         record(item.id, .opened)
     }
 
+    /// Saved for later reading: shows at once, the server keeps the mark.
+    func save(_ item: NewsItem) {
+        if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].saved = true }
+        record(item.id, .saved)
+    }
+
+    func markShared(_ item: NewsItem) {
+        record(item.id, .shared)
+    }
+
+    /// End of a reading session. Sessions without any time are not reported.
+    func recordReading(_ item: NewsItem, session: ReadingSession) {
+        guard session.dwellSeconds > 0 else { return }
+        context.insert(
+            NewsEventRecord(articleID: item.id, event: .read, session: session))
+        try? context.save()
+        Task { await flushEvents() }
+    }
+
     /// Swipe: hides the article at once and tells the server.
     func dismiss(_ item: NewsItem) {
         items.removeAll { $0.id == item.id }
@@ -79,12 +98,20 @@ final class NewsManager: ObservableObject {
             descriptor.fetchLimit = Self.batchSize
             guard let records = try? context.fetch(descriptor), !records.isEmpty else { return }
             let entries: [[String: Any]] = records.map { record in
-                [
+                var entry: [String: Any] = [
                     "id": record.id.uuidString.lowercased(),
                     "article_id": record.articleID.uuidString.lowercased(),
                     "event": record.eventRaw,
                     "event_date": UploadDate.string(record.eventDate),
                 ]
+                // The server accepts these fields only with the event `read`.
+                if record.eventRaw == NewsEventKind.read.rawValue {
+                    entry["dwell_seconds"] = min(max(record.dwellSeconds ?? 0, 0), 86400)
+                    entry["scroll_percent"] = min(max(record.scrollPercent ?? 0, 0), 100)
+                    entry["finished"] = record.finished ?? false
+                    if let words = record.wordCount { entry["word_count"] = min(max(words, 0), 100000) }
+                }
+                return entry
             }
             do {
                 let accepted = try await client.upload(path: "/v1/news/events", entries: entries)

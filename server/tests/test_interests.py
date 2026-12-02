@@ -232,7 +232,7 @@ class Nightly:
         model = Model(lambda items: _answer_for(items, topics=topics, **extra))
         self.rig.full(model, self.now)
 
-    def news_event(self, article_id: str, event: str, days_ago: float = 1) -> None:
+    def news_event(self, article_id: str, event: str, days_ago: float = 1, **extra: Any) -> None:
         if self.device is None:
             self.device = self.rig.env.register()
         device = self.device
@@ -243,6 +243,7 @@ class Nightly:
                     "article_id": article_id,
                     "event": event,
                     "event_date": (self.now - timedelta(days=days_ago)).isoformat(),
+                    **extra,
                 }
             ]
         }
@@ -312,6 +313,90 @@ def test_signals_of_articles_mails_and_events_make_the_weights(night: Nightly) -
     assert weights["segeln"] > weights["wandern"] > 0
     assert weights["segeln"] / weights["wandern"] == pytest.approx(1.0 / 0.3, rel=0.02)
     assert "rabatt" not in weights  # advertising says nothing about interests
+
+
+def _reading(**changes: Any) -> interests.Reading:
+    values: dict[str, Any] = {
+        "dwell_seconds": 0,
+        "scroll_percent": 0,
+        "finished": False,
+        "word_count": 600,  # three minutes at 200 words per minute
+        "at": NOW,
+    }
+    return interests.Reading(**{**values, **changes})
+
+
+def test_read_quality_relates_time_to_length_and_depth() -> None:
+    assert interests.expected_seconds(600) == pytest.approx(180)
+    assert interests.expected_seconds(10) == interests.MIN_EXPECTED_SECONDS
+    assert interests.expected_seconds(None) == interests.DEFAULT_READ_SECONDS
+    full = _reading(dwell_seconds=180, scroll_percent=100, finished=True)
+    assert interests.read_quality(full) == 1.0
+    half = _reading(dwell_seconds=90, scroll_percent=100, finished=True)
+    assert interests.read_quality(half) == pytest.approx(0.5)
+    # Left open without scrolling: time does not count beyond the depth.
+    parked = _reading(dwell_seconds=900, scroll_percent=10)
+    assert interests.read_quality(parked) == pytest.approx(0.1)
+    # The same time on a short article is worth more than on a long one.
+    short = _reading(dwell_seconds=60, scroll_percent=100, finished=True, word_count=200)
+    long = _reading(dwell_seconds=60, scroll_percent=100, finished=True, word_count=2000)
+    assert interests.read_quality(short) > interests.read_quality(long)
+
+
+def test_a_bounce_is_a_weak_negative_signal_unless_it_reached_the_end() -> None:
+    bounce = _reading(dwell_seconds=5, scroll_percent=5)
+    assert interests.reading_signal_kind(bounce) == ("news_bounced", 1.0)
+    short_but_done = _reading(dwell_seconds=5, scroll_percent=100, finished=True, word_count=30)
+    assert interests.reading_signal_kind(short_but_done)[0] == "news_read"
+
+
+@db
+def test_reading_time_saving_and_sharing_add_to_the_weights(night: Nightly) -> None:
+    deep = night.article(["klima"])
+    skimmed = night.article(["sport"])
+    saved = night.article(["segeln"])
+    shared = night.article(["wandern"])
+    for article in (deep, skimmed, saved, shared):
+        night.news_event(article, "opened")
+    night.news_event(
+        deep, "read", dwell_seconds=170, scroll_percent=100, finished=True, word_count=600
+    )
+    night.news_event(skimmed, "read", dwell_seconds=4, scroll_percent=3, finished=False)
+    night.news_event(saved, "saved")
+    night.news_event(shared, "shared")
+    night.run()
+    weights = night.weights()
+    factor = 0.5 ** (1 / 30)
+    assert weights["klima"] == pytest.approx(factor * (1.0 + 170 / 180), rel=0.02)
+    assert weights["sport"] == pytest.approx(factor * (1.0 - 0.3), rel=0.02)
+    assert weights["segeln"] == pytest.approx(factor * 1.7, rel=0.02)
+    assert weights["wandern"] == pytest.approx(factor * 2.0, rel=0.02)
+
+
+@db
+def test_several_reading_sessions_of_one_article_add_up(night: Nightly) -> None:
+    article = night.article(["klima"])
+    night.news_event(article, "opened")
+    for _ in range(2):
+        night.news_event(
+            article, "read", dwell_seconds=60, scroll_percent=100, finished=True, word_count=600
+        )
+    night.run()
+    # 120 of 180 expected seconds in total, one session reached the end.
+    assert night.weights()["klima"] == pytest.approx(0.5 ** (1 / 30) * (1.0 + 120 / 180), rel=0.02)
+    first = night.weights()
+    night.run()
+    assert night.weights() == first  # repeated run, same profile
+
+
+@db
+def test_reading_without_opening_still_counts_as_interest(night: Nightly) -> None:
+    article = night.article(["klima"])
+    night.news_event(
+        article, "read", dwell_seconds=180, scroll_percent=100, finished=True, word_count=600
+    )
+    night.run()
+    assert night.weights()["klima"] == pytest.approx(0.5 ** (1 / 30) * 2.0, rel=0.02)
 
 
 @db
