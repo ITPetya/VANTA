@@ -19,6 +19,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 - Server-Update deutlich schneller: ein Dockerfile mit zwei Zielen (`server`, `llm`), Abhängigkeiten in eigener Schicht vor dem Code, Pip-Cache; jedes Image wird nur noch einmal gebaut statt pro Dienst. Neuer Befehl `vanta-server-update` (holen, bauen, nur Geändertes neu starten, Gesundheit prüfen) und `deploy/install-commands.sh`, das alle `vanta-*`-Befehle einrichtet
 
 ### Behoben
+- Teilen aus anderen Apps (#128): die Quelle `app_shared` fehlte in der Liste der Quellen (`server/ingest/uploads.py`), `POST /v1/news/shared` scheiterte deshalb mit einem Fehler und vier Tests schlugen fehl. Quelle mit 30 Tagen Erwartung nachgetragen
 - App: Antippen einer Mitteilung öffnet die App nicht mehr mit schwarzem Bildschirm, sondern direkt den passenden Teil (Briefing, Erkenntnisse, wichtige Mail, Einstellungen bei Signatur-Erinnerung)
 
 ### Geändert

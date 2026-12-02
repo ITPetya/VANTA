@@ -61,6 +61,9 @@ _SOURCES = {
     "mail": (900, 2),
     # Interactions with news articles from the app (shown, opened, dismissed), level 2.
     "app_news": (7 * 24 * 3600, 2),
+    # Links shared from other apps (server/ingest/news_shared.py), level 2. Irregular by nature,
+    # so only a long silence counts.
+    "app_shared": (30 * 24 * 3600, 2),
     # Calendar snapshots from the app (server/ingest/calendar.py), level 2. The app uploads
     # on opening and on calendar changes; a day without any upload counts as silence.
     "calendar": (24 * 3600, 2),
