@@ -499,7 +499,7 @@ async def purge_old_articles(
     interacted = exists().where(
         NewsEvent.user_id == NewsArticle.user_id,
         NewsEvent.article_id == NewsArticle.id,
-        NewsEvent.event.in_(("opened", "dismissed")),
+        NewsEvent.event.in_(("opened", "dismissed", "forwarded")),
     )
     result = await session.execute(
         delete(NewsArticle).where(

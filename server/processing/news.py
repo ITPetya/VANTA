@@ -8,6 +8,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -26,6 +27,7 @@ from server.ingest.news import (
     parse_time,
 )
 from server.ingest.news_events import NewsEventEntry
+from server.ingest.news_shared import MAX_SHARED_TITLE, SharedLinkRequest, is_https_link
 
 # Articles dated further in the future than this are treated as "now" (broken feed clocks).
 MAX_FUTURE = timedelta(days=1)
@@ -111,6 +113,59 @@ async def handle_news_event(
             scroll_percent=entry.scroll_percent,
             finished=entry.finished,
             word_count=entry.word_count,
+            raw_item_id=raw.id,
+        )
+        .on_conflict_do_nothing(index_elements=["user_id", "id"])
+    )
+
+
+SHARED_FEED_KEY = "shared"
+
+
+async def handle_news_shared(
+    session: AsyncSession, encryptor: Encryptor, *, user_id: int, raw_item_id: int
+) -> None:
+    """Create the article (or link the existing one) and record the ``forwarded`` signal.
+
+    The article is classified in the next batch like any other. Idempotent: the article is
+    keyed by its normalized link, the event by the ID of the share.
+    """
+    raw, plain = await _load(session, encryptor, user_id, raw_item_id)
+    entry = SharedLinkRequest.model_validate_json(plain)
+    if not is_https_link(entry.url):
+        raise NewsError("shared link is not a usable https link")
+    key = entry_key(RawEntry(guid=None, title="", description=None, link=entry.url))
+    if key is None:
+        raise NewsError("shared link without identity")
+    host = urlsplit(entry.url).hostname or ""
+    title = clean_text(entry.title, MAX_SHARED_TITLE) if entry.title else ""
+    aid = article_id(user_id, key)
+    await session.execute(
+        insert(NewsArticle)
+        .values(
+            user_id=user_id,
+            id=aid,
+            link_key=key,
+            feed_key=SHARED_FEED_KEY,
+            source_name=host[:100],
+            section=None,
+            title=title or host[:MAX_TITLE_LENGTH],
+            summary=None,
+            link=entry.url,
+            published_at=entry.shared_at,
+            paywall=False,
+            raw_item_id=raw.id,
+        )
+        .on_conflict_do_nothing(index_elements=["user_id", "link_key"])
+    )
+    await session.execute(
+        insert(NewsEvent)
+        .values(
+            user_id=user_id,
+            id=entry.id,
+            article_id=aid,
+            event="forwarded",
+            event_date=entry.shared_at,
             raw_item_id=raw.id,
         )
         .on_conflict_do_nothing(index_elements=["user_id", "id"])

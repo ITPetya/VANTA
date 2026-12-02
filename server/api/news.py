@@ -4,13 +4,15 @@ Level 1 content (headlines and teasers, no full texts). The user always comes fr
 verified device, never from the request.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
+from typing import Any
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.api.auth import AuthenticatedDevice, require_device
@@ -19,6 +21,7 @@ from server.crypto import Encryptor
 from server.db.models import NewsArticle, NewsEvent
 from server.db.session import get_session
 from server.ingest.news_events import NewsEventUpload, store_events
+from server.ingest.news_shared import SharedLinkRequest, store_shared
 from server.ingest.uploads import UploadResponse
 
 router = APIRouter(prefix="/v1/news", tags=["public"])
@@ -70,6 +73,10 @@ async def list_news(
         .order_by(NewsArticle.published_at.desc(), NewsArticle.id)
         .limit(limit)
     )
+    return _response(rows.all())
+
+
+def _response(rows: Sequence[Any]) -> NewsResponse:
     return NewsResponse(
         news=[
             NewsItem(
@@ -84,7 +91,7 @@ async def list_news(
                 opened=opened,
                 saved=saved,
             )
-            for article, opened, saved in rows.all()
+            for article, opened, saved in rows
         ]
     )
 
@@ -103,3 +110,50 @@ async def upload_news_events(
     await session.commit()
     background.add_task(processor, device.user_id)
     return UploadResponse(accepted_ids=ids)
+
+
+class SharedLinkResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    accepted_id: UUID
+
+
+@router.post("/shared", response_model=SharedLinkResponse)
+async def share_link(
+    body: SharedLinkRequest,
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    encryptor: Annotated[Encryptor, Depends(get_upload_encryptor)],
+    processor: Annotated[Processor, Depends(get_processor)],
+    background: BackgroundTasks,
+) -> SharedLinkResponse:
+    """A link the user shared to VANTA from another app (https only). Creates the article or
+    links the existing one and counts as a strong interest signal. Repeating the ID changes
+    nothing."""
+    accepted = await store_shared(session, encryptor, user_id=device.user_id, entry=body)
+    await session.commit()
+    background.add_task(processor, device.user_id)
+    return SharedLinkResponse(accepted_id=accepted)
+
+
+@router.get("/shared", response_model=NewsResponse)
+async def list_shared(
+    device: Annotated[AuthenticatedDevice, Depends(require_device)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 50,
+) -> NewsResponse:
+    """Own shared links, the most recently shared first (each article once)."""
+    shared_at = (
+        select(NewsEvent.article_id, func.max(NewsEvent.event_date).label("at"))
+        .where(NewsEvent.user_id == device.user_id, NewsEvent.event == "forwarded")
+        .group_by(NewsEvent.article_id)
+        .subquery()
+    )
+    rows = await session.execute(
+        select(NewsArticle, _has_event("opened"), _has_event("saved"))
+        .join(shared_at, shared_at.c.article_id == NewsArticle.id)
+        .where(NewsArticle.user_id == device.user_id)
+        .order_by(shared_at.c.at.desc(), NewsArticle.id)
+        .limit(limit)
+    )
+    return _response(rows.all())
