@@ -186,6 +186,12 @@ Ein geteilter Link aus einer anderen App (Kurzbefehle-Aktion "An VANTA senden").
 
 Eigene geteilte Links, zuletzt geteilte zuerst, im selben Format wie `GET /v1/news`.
 
+## Suche
+
+`GET /v1/search?q=<Frage>&source=<Quelle>&since=<ISO 8601>&until=<ISO 8601>&limit=1..30`
+
+Signatur Pflicht. Nur lesend. `q` 1 bis 200 Zeichen. `source` ist wiederholbar (`mail`, `news`, `calendar`, `briefing`, `entity`), `since` und `until` brauchen eine Zeitzone, sonst und bei allen anderen Werten `422`. Antwort `{"mode": "hybrid"|"keyword", "hits": [...]}`, je Treffer `source_type`, `title`, `snippet`, `occurred_at`, `score`, `card_id` (Detailansicht über `GET /v1/feed/cards/{card_id}`) oder `entity_id`. Nur Stufe 1 und 2, nur eigene Daten. Hintergrund: docs/SUCHE.md.
+
 ## Newsfeed
 
 Beide Endpunkte verlangen eine gültige Signatur. Der Server wählt aus und sortiert, die App stellt nur dar. Die Karten sind Stufe 2 und 3 (Erkenntnisse), der Server entschlüsselt sie nur für das geprüfte Gerät. Es gibt keinen KI-Aufruf. Hintergrund: docs/BRIEFING.md.

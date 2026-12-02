@@ -29,11 +29,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    cast,
     func,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.sql.type_api import UserDefinedType
 
 # Stable constraint names keep migrations predictable.
 NAMING_CONVENTION = {
@@ -53,6 +56,41 @@ class Base(DeclarativeBase):
 
 def _now() -> Any:
     return func.now()
+
+
+# Dimension of the embedding vectors (paraphrase-multilingual-MiniLM-L12-v2, docs/SUCHE.md).
+# Another model with another size needs a migration of ``search_chunks``.
+EMBEDDING_DIMENSIONS = 384
+
+
+class Vector(UserDefinedType[list[float]]):
+    """pgvector ``vector(n)`` without the extra ``pgvector`` Python package.
+
+    Values go to the database as text and are cast there (``text`` first, so the driver does
+    not need a codec for the extension type). Vectors are never read back into Python: the
+    search ranks in SQL and only returns the distance.
+    """
+
+    cache_ok = True
+
+    def __init__(self, dimensions: int) -> None:
+        self.dimensions = dimensions
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return f"vector({self.dimensions})"
+
+    def bind_processor(self, dialect: Dialect) -> Any:
+        def process(value: list[float] | None) -> str | None:
+            if value is None:
+                return None
+            if len(value) != self.dimensions:
+                raise ValueError("embedding has the wrong dimension")
+            return "[" + ",".join(repr(float(v)) for v in value) + "]"
+
+        return process
+
+    def bind_expression(self, bindvalue: Any) -> Any:
+        return cast(cast(bindvalue, Text), self)
 
 
 class User(Base):
@@ -1462,3 +1500,39 @@ class KgLinkEntity(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     link_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     entity_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+
+
+class SearchChunk(Base):
+    """Index entry of the semantic search (server/processing/search_index.py), level 1 or 2.
+
+    One row per item (mail, article, appointment, briefing, entity). Title, text and the
+    shown snippet are encrypted in ``payload`` (always with the level 2 key); readable are only
+    the technical fields and the vector. The vector is not encrypted because the database has
+    to compare it (see docs/SUCHE.md for the trade-off). Level 3 never gets here.
+
+    There is no foreign key to the source (the sources live in five tables); the indexing run
+    deletes entries whose source is gone. ``content_hash`` shows a changed source, ``model``
+    a changed embedding model; both lead to a new embedding.
+    """
+
+    __tablename__ = "search_chunks"
+    __table_args__ = (
+        CheckConstraint("sensitivity BETWEEN 1 AND 2", name="sensitivity_range"),
+        CheckConstraint(
+            "source_type IN ('mail', 'news', 'calendar', 'briefing', 'entity')",
+            name="source_known",
+        ),
+        CheckConstraint("octet_length(content_hash) = 32", name="hash_length"),
+        Index("ix_search_chunks_time", "user_id", "source_type", "occurred_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    source_type: Mapped[str] = mapped_column(String(10), primary_key=True)
+    source_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    sensitivity: Mapped[int] = mapped_column(SmallInteger)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    content_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    model: Mapped[str] = mapped_column(String(100))
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())

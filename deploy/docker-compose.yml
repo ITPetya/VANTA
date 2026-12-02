@@ -74,9 +74,11 @@ services:
     env_file: ../.env
     environment:
       POSTGRES_HOST: db
+      VANTA_EMBED_CACHE_DIR: /models
     command: ["uvicorn", "server.api.main:public_app", "--host", "0.0.0.0", "--port", "8000"]
     volumes:
       - ../secrets:/run/secrets:ro
+      - vanta_models:/models
       - ${VANTA_BACKUP_DIR:-../backups}:/backups:ro
     depends_on:
       db:
@@ -244,6 +246,30 @@ services:
     networks:
       - internal
 
+  # Semantic search index (docs/SUCHE.md): embeds new mails, articles, appointments, briefings
+  # and entities every 15 minutes with a local model (no external API, no published port). The
+  # model is downloaded once into the volume vanta_models, shared with api_public.
+  search:
+    # Built once by the service that has the build section (same image).
+    image: vanta-server:local
+    pull_policy: never
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_EMBED_CACHE_DIR: /models
+    command: ["python", "-m", "server.processing.search_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+      - vanta_models:/models
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
   # Push server ntfy (docs/PUSH.md). Published only on the Tailscale address from .env, never
   # on 0.0.0.0. Access only with a token (auth-default-access: deny-all in config/ntfy/server.yml,
   # template: config.example/ntfy/server.yml). The VANTA services publish through the internal
@@ -360,4 +386,5 @@ networks:
 
 volumes:
   vanta_db:
+  vanta_models:
   vanta_ntfy:
