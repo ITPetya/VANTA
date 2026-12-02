@@ -3,7 +3,9 @@
 The profile is a weight per topic. Weights come from signals that decay with a half-life
 (start value 30 days):
 
-* articles: opened (+), hidden (-), shown but never touched (slightly -)
+* articles: opened (+), hidden (-), shown but never touched (slightly -); reading time in
+  relation to the length of the article (+ for reading it through, slightly - for a bounce),
+  saved for later (+) and shared (+)
 * mails: sent (strong +), received (weak +); advertising and newsletters count for nothing
 * calendar events: title and place of the event (+)
 * feedback to briefing items: rated useful (+) or not useful (-)
@@ -88,11 +90,24 @@ CALENDAR_HORIZON = timedelta(days=14)
 # An article that was shown and not touched for this long counts as ignored.
 IGNORED_AFTER = timedelta(days=1)
 
+# Reading speed that turns a word count into the expected reading time.
+WORDS_PER_MINUTE = 200
+# Expected reading time if the app did not send a length.
+DEFAULT_READ_SECONDS = 120
+# Reading shorter than this share of the expected time is a bounce (headline looked at only).
+BOUNCE_SHARE = 0.15
+# Even a very short article is expected to take this long.
+MIN_EXPECTED_SECONDS = 20
+
 # Strength of one signal (before decay).
 STRENGTH = {
     "news_opened": 1.0,
     "news_hidden": -1.0,
     "news_ignored": -0.2,
+    "news_read": 1.0,
+    "news_bounced": -0.3,
+    "news_saved": 0.7,
+    "news_shared": 1.0,
     "mail_sent": 1.0,
     "mail_received": 0.3,
     "event": 0.5,
@@ -263,6 +278,44 @@ def relevance(profile: Profile, topics: Sequence[str], urgency: Urgency) -> floa
     return round(min(1.0, max(0.0, score)), 6)
 
 
+@dataclass(frozen=True)
+class Reading:
+    """All reading sessions of one article, summed up."""
+
+    dwell_seconds: int
+    scroll_percent: int
+    finished: bool
+    word_count: int | None
+    at: datetime
+
+
+def expected_seconds(word_count: int | None) -> float:
+    """Expected reading time of an article, from its length if the app sent one."""
+    seconds = word_count / WORDS_PER_MINUTE * 60 if word_count else DEFAULT_READ_SECONDS
+    return max(float(MIN_EXPECTED_SECONDS), seconds)
+
+
+def read_quality(reading: Reading) -> float:
+    """How thoroughly the article was read, 0..1.
+
+    Time in relation to the expected time (from the word count), but the reader scrolling to
+    the end counts as read through. The scroll depth caps the result, so an article left open
+    on the table does not count as read: time only counts as far as the user scrolled.
+    """
+    expected = expected_seconds(reading.word_count)
+    by_time = min(1.0, reading.dwell_seconds / expected)
+    depth = 1.0 if reading.finished else reading.scroll_percent / 100
+    return round(min(by_time, max(depth, 0.0)), 6)
+
+
+def reading_signal_kind(reading: Reading) -> tuple[str, float]:
+    """Signal kind and the factor to its strength: bounce, or read with the given quality."""
+    expected = expected_seconds(reading.word_count)
+    if not reading.finished and reading.dwell_seconds < BOUNCE_SHARE * expected:
+        return "news_bounced", 1.0
+    return "news_read", read_quality(reading)
+
+
 # --- Reading and writing ------------------------------------------------------------------
 
 
@@ -426,6 +479,7 @@ async def _news_signals(
     per_article: dict[uuid.UUID, dict[str, datetime]] = {}
     for article_id, event, at in rows:
         per_article.setdefault(article_id, {})[event] = at
+    readings = await _load_readings(session, user_id=user_id, since=since)
     analyses = await load_analyses(
         session, encryptor, user_id=user_id, item_type="news", ids=list(per_article)
     )
@@ -434,17 +488,66 @@ async def _news_signals(
         analysis = analyses.get(article_id)
         if analysis is None:
             continue
-        # What the user did last with the article counts: opened beats hidden beats ignored.
-        if "opened" in events:
-            kind, at = "news_opened", events["opened"]
+        # What the user did last with the article counts: opened (or read) beats hidden
+        # beats ignored. Reading, saving and sharing come on top of the opening.
+        if "opened" in events or "read" in events:
+            kind, at = "news_opened", events.get("opened") or events["read"]
         elif "dismissed" in events:
             kind, at = "news_hidden", events["dismissed"]
-        elif now - events["shown"] >= IGNORED_AFTER:
+        elif "shown" in events and now - events["shown"] >= IGNORED_AFTER:
             kind, at = "news_ignored", events["shown"]
         else:
-            continue
-        signals += _topic_signals(analysis.topics, kind, at)
+            kind, at = "", now
+        if kind:
+            signals += _topic_signals(analysis.topics, kind, at)
+        reading = readings.get(article_id)
+        if reading is not None:
+            read_kind, factor = reading_signal_kind(reading)
+            strength = STRENGTH[read_kind] * factor
+            signals += [
+                Signal(t, strength, reading.at, read_kind)
+                for t in analysis.topics
+                if normalize_topic(t) and strength != 0
+            ]
+        for extra in ("saved", "shared"):
+            if extra in events:
+                signals += _topic_signals(analysis.topics, f"news_{extra}", events[extra])
     return signals
+
+
+async def _load_readings(
+    session: AsyncSession, *, user_id: int, since: datetime
+) -> dict[uuid.UUID, Reading]:
+    """Sum up the reading sessions per article: time adds up, depth and length take the
+    maximum, one session that reached the end is enough."""
+    rows = (
+        await session.execute(
+            select(
+                NewsEvent.article_id,
+                func.sum(NewsEvent.dwell_seconds),
+                func.max(NewsEvent.scroll_percent),
+                func.bool_or(NewsEvent.finished),
+                func.max(NewsEvent.word_count),
+                func.max(NewsEvent.event_date),
+            )
+            .where(
+                NewsEvent.user_id == user_id,
+                NewsEvent.event == "read",
+                NewsEvent.event_date >= since,
+            )
+            .group_by(NewsEvent.article_id)
+        )
+    ).all()
+    return {
+        article_id: Reading(
+            dwell_seconds=int(dwell or 0),
+            scroll_percent=int(scroll or 0),
+            finished=bool(finished),
+            word_count=int(words) if words else None,
+            at=at,
+        )
+        for article_id, dwell, scroll, finished, words, at in rows
+    }
 
 
 async def _mail_signals(

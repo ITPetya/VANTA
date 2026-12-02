@@ -39,6 +39,8 @@ class NewsItem(BaseModel):
     paywall: bool
     # The user opened the article before (the app can show it as read).
     opened: bool
+    # The user saved the article for later reading.
+    saved: bool
 
 
 class NewsResponse(BaseModel):
@@ -63,7 +65,7 @@ async def list_news(
 ) -> NewsResponse:
     """Own articles, newest first. Dismissed articles are left out."""
     rows = await session.execute(
-        select(NewsArticle, _has_event("opened"))
+        select(NewsArticle, _has_event("opened"), _has_event("saved"))
         .where(NewsArticle.user_id == device.user_id, ~_has_event("dismissed"))
         .order_by(NewsArticle.published_at.desc(), NewsArticle.id)
         .limit(limit)
@@ -80,8 +82,9 @@ async def list_news(
                 section=article.section,
                 paywall=article.paywall,
                 opened=opened,
+                saved=saved,
             )
-            for article, opened in rows.all()
+            for article, opened, saved in rows.all()
         ]
     )
 

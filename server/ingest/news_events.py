@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.crypto import Encryptor
@@ -28,7 +28,11 @@ EVENT_CONTENT_TYPE = "application/vnd.vanta.news-event+json"
 MAX_EVENT_AGE = timedelta(days=366)
 MAX_FUTURE = timedelta(days=1)
 
-NewsEventKind = Literal["shown", "opened", "dismissed"]
+NewsEventKind = Literal["shown", "opened", "dismissed", "read", "saved", "shared"]
+
+# One reading session lasts at most a day; longer values are a defect of the app.
+MAX_DWELL_SECONDS = 86400
+MAX_WORD_COUNT = 100000
 
 
 class NewsEventEntry(BaseModel):
@@ -38,6 +42,22 @@ class NewsEventEntry(BaseModel):
     article_id: UUID
     event: NewsEventKind
     event_date: datetime
+    # Only for ``read``: foreground time, how far the user scrolled (0..100), whether the end
+    # was reached, and the length of the article as a word count (never the text itself).
+    dwell_seconds: int | None = Field(default=None, ge=0, le=MAX_DWELL_SECONDS)
+    scroll_percent: int | None = Field(default=None, ge=0, le=100)
+    finished: bool | None = None
+    word_count: int | None = Field(default=None, ge=0, le=MAX_WORD_COUNT)
+
+    @model_validator(mode="after")
+    def _check_reading_fields(self) -> "NewsEventEntry":
+        reading = (self.dwell_seconds, self.scroll_percent, self.finished)
+        if self.event == "read":
+            if any(value is None for value in reading):
+                raise ValueError("read needs dwell_seconds, scroll_percent and finished")
+        elif any(value is not None for value in (*reading, self.word_count)):
+            raise ValueError("reading fields only belong to the event read")
+        return self
 
     @field_validator("event_date")
     @classmethod
