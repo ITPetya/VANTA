@@ -21,9 +21,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import String, and_, cast, case, delete, exists, func, or_, select, update
+from sqlalchemy import String, and_, case, cast, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.sql.elements import ColumnElement
 
 from server.config import Settings
 from server.crypto import Encryptor
@@ -63,7 +64,11 @@ MAX_TEXT = 1500
 MAX_TITLE = 200
 
 SOURCE_TYPES = ("mail", "news", "calendar", "briefing", "entity")
-BRIEFING_NAMES = {"morning": "Morgenbriefing", "break": "Pausenbriefing", "evening": "Abendbriefing"}
+BRIEFING_NAMES = {
+    "morning": "Morgenbriefing",
+    "break": "Pausenbriefing",
+    "evening": "Abendbriefing",
+}
 
 
 class ChunkBody(BaseModel):
@@ -124,8 +129,8 @@ def to_chunk(
 def _missing_or_stale(*changed_at: object):  # type: ignore[no-untyped-def]
     """Condition on an outer join with ``search_chunks``: no chunk, another model, or (for
     sources that change) a chunk older than the source."""
-    conditions = [SearchChunk.source_id.is_(None)]
-    conditions += [SearchChunk.indexed_at < column for column in changed_at]  # type: ignore[operator]
+    conditions: list[ColumnElement[bool]] = [SearchChunk.source_id.is_(None)]
+    conditions += [SearchChunk.indexed_at < column for column in changed_at]
     return conditions
 
 
@@ -197,15 +202,15 @@ async def collect_news(
         .limit(limit)
     )
     return [
-            to_chunk(
-                source_type="news",
-                source_id=str(article.id),
-                sensitivity=1,
-                occurred_at=article.published_at,
-                title=article.title,
-                text=f"{article.source_name}. {article.summary or ''}",
-            )
-            for article in rows
+        to_chunk(
+            source_type="news",
+            source_id=str(article.id),
+            sensitivity=1,
+            occurred_at=article.published_at,
+            title=article.title,
+            text=f"{article.source_name}. {article.summary or ''}",
+        )
+        for article in rows
     ]
 
 
@@ -248,10 +253,7 @@ async def collect_briefings(
     rows = await session.scalars(
         statement.where(
             Briefing.user_id == user_id,
-            or_(
-                *_missing_or_stale(func_coalesce(Briefing.updated_at, Briefing.generated_at)
-                )
-            ),
+            or_(*_missing_or_stale(func.coalesce(Briefing.updated_at, Briefing.generated_at))),
         )
         .order_by(Briefing.generated_at.desc())
         .limit(limit)
@@ -335,8 +337,12 @@ async def store_documents(
     existing = {
         (row.source_type, row.source_id): (row.content_hash, row.model)
         for row in await session.execute(
-            select(SearchChunk.source_type, SearchChunk.source_id, SearchChunk.content_hash,
-                   SearchChunk.model).where(
+            select(
+                SearchChunk.source_type,
+                SearchChunk.source_id,
+                SearchChunk.content_hash,
+                SearchChunk.model,
+            ).where(
                 SearchChunk.user_id == user_id,
                 or_(
                     *[
@@ -373,19 +379,22 @@ async def store_documents(
                     ]
                 ),
             )
-            .values(indexed_at=func.now(), occurred_at=case(
-                *[
-                    (
-                        and_(
-                            SearchChunk.source_type == d.source_type,
-                            SearchChunk.source_id == d.source_id,
-                        ),
-                        d.occurred_at,
-                    )
-                    for d in unchanged
-                ],
-                else_=SearchChunk.occurred_at,
-            ))
+            .values(
+                indexed_at=func.now(),
+                occurred_at=case(
+                    *[
+                        (
+                            and_(
+                                SearchChunk.source_type == d.source_type,
+                                SearchChunk.source_id == d.source_id,
+                            ),
+                            d.occurred_at,
+                        )
+                        for d in unchanged
+                    ],
+                    else_=SearchChunk.occurred_at,
+                ),
+            )
         )
     stored = 0
     for start in range(0, len(todo), BATCH_SIZE):
@@ -411,7 +420,11 @@ async def store_documents(
             await session.execute(
                 statement.on_conflict_do_update(
                     index_elements=["user_id", "source_type", "source_id"],
-                    set_={k: v for k, v in values.items() if k not in ("user_id", "source_type", "source_id")}
+                    set_={
+                        k: v
+                        for k, v in values.items()
+                        if k not in ("user_id", "source_type", "source_id")
+                    }
                     | {"indexed_at": statement.excluded.indexed_at},
                 )
             )
@@ -421,7 +434,7 @@ async def store_documents(
 
 async def prune(session: AsyncSession, *, user_id: int) -> int:
     """Deletes chunks whose source is gone (deleted, expired, muted). Returns the count."""
-    sources: dict[str, object] = {
+    sources: dict[str, ColumnElement[bool]] = {
         "mail": exists().where(
             MailMessage.user_id == SearchChunk.user_id,
             cast(MailMessage.id, String) == SearchChunk.source_id,
@@ -451,7 +464,7 @@ async def prune(session: AsyncSession, *, user_id: int) -> int:
             delete(SearchChunk).where(
                 SearchChunk.user_id == user_id,
                 SearchChunk.source_type == source_type,
-                ~condition,  # type: ignore[operator]
+                ~condition,
             )
         )
         removed += int(result.rowcount or 0)  # type: ignore[attr-defined]
@@ -486,7 +499,7 @@ async def run_once(
             await session.commit()
         for _ in range(MAX_ROUNDS):
             round_total = 0
-            for source_type, collect in COLLECTORS.items():
+            for collect in COLLECTORS.values():
                 async with factory() as session:
                     found = await collect(
                         session, encryptor, user_id=user_id, model=embedder.name, limit=ROUND_SIZE
@@ -519,4 +532,3 @@ async def run_once(
 
 def describe(result: RunResult) -> str:
     return json.dumps({"indexed": result.indexed, "removed": result.removed})
-

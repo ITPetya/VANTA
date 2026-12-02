@@ -20,6 +20,12 @@ FROM base AS server
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu \
     && rm -rf /var/lib/apt/lists/*
+# Local embedding model of the semantic search (docs/SUCHE.md). The model itself is downloaded
+# on first use into the volume VANTA_EMBED_CACHE_DIR, not into the image.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install "fastembed>=0.4,<1"
+# Folder for the model files (a named volume in docker-compose.yml takes over this ownership).
+RUN mkdir /models && chown vanta /models
 COPY server ./server
 RUN pip install --no-cache-dir --no-deps .
 USER vanta

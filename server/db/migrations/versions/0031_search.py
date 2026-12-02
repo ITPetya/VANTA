@@ -37,7 +37,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint(
             "user_id", "source_type", "source_id", name=op.f("pk_search_chunks")
         ),
-        sa.CheckConstraint("sensitivity BETWEEN 1 AND 2", name=op.f("ck_search_chunks_sensitivity_range")),
+        sa.CheckConstraint(
+            "sensitivity BETWEEN 1 AND 2", name=op.f("ck_search_chunks_sensitivity_range")
+        ),
         sa.CheckConstraint(
             "source_type IN ('mail', 'news', 'calendar', 'briefing', 'entity')",
             name=op.f("ck_search_chunks_source_known"),

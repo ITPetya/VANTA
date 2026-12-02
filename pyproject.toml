@@ -20,6 +20,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Local embedding model of the semantic search (ONNX, no PyTorch). Installed in the server image.
+search = [
+    "fastembed>=0.4,<1",
+]
 dev = [
     "pytest>=8,<9",
     "psycopg[binary]>=3.2,<4",
@@ -66,5 +70,5 @@ files = ["server"]
 testpaths = ["server/tests"]
 
 [[tool.mypy.overrides]]
-module = ["pytesseract", "reportlab", "reportlab.*"]
+module = ["pytesseract", "reportlab", "reportlab.*", "fastembed"]
 ignore_missing_imports = true
