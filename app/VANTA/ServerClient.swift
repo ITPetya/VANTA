@@ -212,6 +212,24 @@ struct ServerClient {
         return try Self.makeDecoder().decode(NewsResponse.self, from: data).news
     }
 
+    /// Shared links, most recently shared first (`GET /v1/news/shared`).
+    func fetchSharedNews() async throws -> [NewsItem] {
+        let data = try await signedRequest(method: "GET", path: "/v1/news/shared")
+        return try Self.makeDecoder().decode(NewsResponse.self, from: data).news
+    }
+
+    /// Sends one shared link (`POST /v1/news/shared`). The ID makes a repeat harmless.
+    func sendSharedLink(_ link: PendingSharedLink) async throws {
+        var body: [String: Any] = [
+            "id": link.id.uuidString.lowercased(),
+            "url": link.url,
+            "shared_at": UploadDate.string(link.sharedAt),
+        ]
+        if let title = link.title { body["title"] = title }
+        let data = try JSONSerialization.data(withJSONObject: body)
+        _ = try await signedRequest(method: "POST", path: "/v1/news/shared", body: data)
+    }
+
     func fetchStatus() async throws -> AppStatus {
         let data = try await signedRequest(method: "GET", path: "/v1/status")
         let decoder = Self.makeDecoder()

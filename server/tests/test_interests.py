@@ -343,6 +343,11 @@ def test_read_quality_relates_time_to_length_and_depth() -> None:
     assert interests.read_quality(short) > interests.read_quality(long)
 
 
+def test_a_link_shared_to_vanta_is_the_strongest_news_signal() -> None:
+    news = {k: v for k, v in interests.STRENGTH.items() if k.startswith("news_")}
+    assert max(news, key=lambda k: news[k]) == "news_forwarded"
+
+
 def test_a_bounce_is_a_weak_negative_signal_unless_it_reached_the_end() -> None:
     bounce = _reading(dwell_seconds=5, scroll_percent=5)
     assert interests.reading_signal_kind(bounce) == ("news_bounced", 1.0)

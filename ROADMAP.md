@@ -292,7 +292,7 @@ Jeder Meilenstein endet mit einem lauffähigen, nutzbaren Stand.
 - [x] KI-Anbindung über Claude Code mit dem Abo (Server, `server/processing/llm.py`, docs/KI.md)
 - [x] News-Connector (RSS, Start mit FAZ; weitere Feeds richtet der Nutzer in der App ein, docs/NEWS.md und docs/QUELLEN.md)
 - [x] Nachrichtenleser in der App mit Messung der Lesedauer: Lesemodus für freie Artikel, eingebetteter Browser für Bezahlartikel, Lesedauer, Scrolltiefe, Merken und Teilen als Signale im Interessenprofil (#127; Server getestet, App nicht auf einem Mac gebaut)
-- [ ] Teilen-Erweiterung für Artikel aus anderen Apps (#128)
+- [x] Teilen aus anderen Apps als Kurzbefehle-Aktion "An VANTA senden" statt Share Extension (kein zusätzliches App-ID nötig), Server `POST /v1/news/shared` und `GET /v1/news/shared`, Signal `forwarded` fürs Interessenprofil, App-Liste "Geteilt" (#128, docs/NEWS.md; App nicht auf einem Mac gebaut, Test auf dem Gerät steht aus, echte Share Extension mit xtool ungeprüft)
 - [x] Einordnung von Mails und Artikeln durch die KI: Zusammenfassung, Themen, Personen, Orte, Organisationen, Dringlichkeit, bei Mails Handlung, Frist, Werbung; Vorfilter ohne KI, Dringlichkeitsprüfung alle 15 Minuten, Stapel vor dem Annahmeschluss (Server, docs/EINORDNUNG.md, #73; Test mit echtem Modell steht aus)
 - [x] Interessenprofil: Gewichte pro Thema mit Halbwertszeit aus Artikeln, Mails, Terminen und Feedback, festgelegte Themen, nächtlicher Lauf mit lesbarem Text, Relevanz pro Eintrag, App-Ansicht (Server, docs/INTERESSEN.md, #74; Test mit echtem Modell und App auf dem Gerät stehen aus)
 - [ ] Embeddings und semantische Suche (#129)

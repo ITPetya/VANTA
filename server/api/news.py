@@ -6,8 +6,7 @@ verified device, never from the request.
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query

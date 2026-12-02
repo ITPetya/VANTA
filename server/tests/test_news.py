@@ -20,6 +20,7 @@ from server.config import Settings
 from server.crypto import Encryptor, FileKeyProvider, generate_key_line
 from server.ingest import news
 from server.ingest.news_events import NewsEventEntry
+from server.ingest.news_shared import SharedLinkRequest
 from server.processing.handlers import process_pending
 from server.processing.news import article_id
 from server.tests.test_device_auth import Env
@@ -622,3 +623,122 @@ def test_invalid_events_are_rejected_and_store_nothing(rig: Rig, payload: dict[s
 def test_invalid_list_query_is_rejected(rig: Rig, query: str) -> None:
     device = rig.env.register()
     assert _get(rig.env, device, f"/v1/news?{query}").status_code == 422
+
+
+# --- Shared links (#128) -----------------------------------------------------------------
+
+
+def _share(**changes: Any) -> dict[str, Any]:
+    entry = {
+        "id": str(uuid.uuid4()),
+        "url": "https://shared.example.invalid/artikel?id=1",
+        "title": "Geteilter Testartikel",
+        "shared_at": datetime.now(UTC).isoformat(),
+    }
+    return {**entry, **changes}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"url": "http://shared.example.invalid/a"},
+        {"url": "javascript:alert(1)"},
+        {"url": "file:///etc/passwd"},
+        {"url": "ftp://shared.example.invalid/a"},
+        {"url": "https://user:pw@shared.example.invalid/a"},
+        {"url": "https://shared.example.invalid:8443/a"},
+        {"url": "https:///nohost"},
+        {"url": "https://shared.example.invalid/a b"},
+        {"url": "https://shared.example.invalid/" + "a" * 2000},
+        {"url": ""},
+        {"title": "x" * 301},
+        {"id": "broken"},
+        {"shared_at": "2030-01-01T12:00:00"},
+        {"shared_at": (datetime.now(UTC) + timedelta(days=3)).isoformat()},
+        {"shared_at": (datetime.now(UTC) - timedelta(days=400)).isoformat()},
+        {"extra": 1},
+    ],
+)
+def test_invalid_shared_links_are_rejected_by_the_schema(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        SharedLinkRequest.model_validate(_share(**changes))
+
+
+def test_shared_link_without_title_is_valid() -> None:
+    entry = _share()
+    del entry["title"]
+    assert SharedLinkRequest.model_validate(entry).title is None
+
+
+@db
+def test_shared_link_creates_article_signal_and_listing(rig: Rig) -> None:
+    device = rig.env.register()
+    assert rig.env.client.post("/v1/news/shared", json=_share()).status_code == 401
+    entry = _share()
+    for _ in range(2):  # repeating the same ID changes nothing
+        sent = post(rig.env, device, "/v1/news/shared", entry)
+        assert sent.status_code == 200, sent.text
+        assert sent.json() == {"accepted_id": entry["id"]}
+    asyncio.run(process_pending(rig.factory, rig.encryptor, user_id=1))
+    assert rig.env.sql("SELECT title, feed_key, source_name FROM news_articles") == [
+        ("Geteilter Testartikel", "shared", "shared.example.invalid")
+    ]
+    assert rig.env.sql("SELECT count(*) FROM news_events WHERE event = 'forwarded'") == [(1,)]
+    assert rig.env.sql("SELECT last_error FROM data_sources WHERE source_key = 'app_shared'") == [
+        (None,)
+    ]
+    shared = _get(rig.env, device, "/v1/news/shared").json()["news"]
+    assert [i["title"] for i in shared] == ["Geteilter Testartikel"]
+
+
+@db
+def test_shared_link_links_an_existing_article(rig: Rig) -> None:
+    link = "https://news.example.invalid/artikel-1"
+    rig.fake.bodies["test_a"] = _feed(_item(1))
+    rig.run([_feed_config()])
+    device = rig.env.register()
+    # Same address with a tracking parameter and without a title: the same article.
+    entry = _share(url=link + "?utm_source=x", title=None)
+    assert post(rig.env, device, "/v1/news/shared", entry).status_code == 200
+    asyncio.run(process_pending(rig.factory, rig.encryptor, user_id=1))
+    assert rig.env.sql("SELECT title FROM news_articles") == [("Testmeldung 1",)]
+    shared = _get(rig.env, device, "/v1/news/shared").json()["news"]
+    assert [i["title"] for i in shared] == ["Testmeldung 1"]
+
+
+@db
+def test_shared_link_without_title_uses_the_host(rig: Rig) -> None:
+    device = rig.env.register()
+    entry = _share(title=None)
+    assert post(rig.env, device, "/v1/news/shared", entry).status_code == 200
+    asyncio.run(process_pending(rig.factory, rig.encryptor, user_id=1))
+    assert rig.env.sql("SELECT title FROM news_articles") == [("shared.example.invalid",)]
+
+
+@db
+def test_shared_article_is_kept_by_the_retention(rig: Rig) -> None:
+    device = rig.env.register()
+    entry = _share(shared_at=(datetime.now(UTC) - timedelta(days=100)).isoformat())
+    assert post(rig.env, device, "/v1/news/shared", entry).status_code == 200
+    asyncio.run(process_pending(rig.factory, rig.encryptor, user_id=1))
+    rig.fake.bodies["test_a"] = _feed()
+    rig.run([_feed_config()], now=datetime.now(UTC))
+    assert rig.env.sql("SELECT count(*) FROM news_articles") == [(1,)]
+
+
+@db
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        _share(url="http://shared.example.invalid/a"),
+        _share(extra=1),
+        {"entries": [_share()]},
+    ],
+)
+def test_invalid_shared_links_are_rejected_and_store_nothing(
+    rig: Rig, payload: dict[str, Any]
+) -> None:
+    device = rig.env.register()
+    assert post(rig.env, device, "/v1/news/shared", payload).status_code == 422
+    assert rig.env.sql("SELECT count(*) FROM raw_items") == [(0,)]

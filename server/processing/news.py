@@ -134,7 +134,7 @@ async def handle_news_shared(
     entry = SharedLinkRequest.model_validate_json(plain)
     if not is_https_link(entry.url):
         raise NewsError("shared link is not a usable https link")
-    key = entry_key(RawEntry(guid=None, title="", description=None, link=entry.url))
+    key = entry_key(RawEntry(guid=None, title="", description=None, link=entry.url, published=None))
     if key is None:
         raise NewsError("shared link without identity")
     host = urlsplit(entry.url).hostname or ""
