@@ -45,7 +45,7 @@ from server.db.models import (
     NewsArticle,
     NewsEvent,
 )
-from server.processing import cross_refs
+from server.processing import cross_refs, topics
 from server.processing.briefing import (
     MailInfo,
     _cut,
@@ -88,6 +88,8 @@ NEWS_MIN_RELEVANCE = 0.3
 # Candidates read per source before dismissed ones are removed and the caps apply.
 MAX_CANDIDATES = 60
 FIXED_RELEVANCE = 0.5
+# Follow-ups of followed topics rank above ordinary articles.
+FOLLOW_UP_RELEVANCE = 0.9
 
 CARD_ID_PATTERN = (
     r"^(news|mail|insight|lesson|event|briefing):"
@@ -432,6 +434,22 @@ def news_card(article: NewsArticle, analysis: Analysis | None, profile: Profile)
     )
 
 
+def follow_up_card(follow_up: topics.FollowUp) -> FeedCard:
+    """Card "Fortsetzung" for a real new event of a followed topic, with the review."""
+    return _card(
+        "news",
+        f"news:{follow_up.article.id}",
+        title=f"Fortsetzung: {follow_up.topic}",
+        text=follow_up.review,
+        at=follow_up.found_at,
+        priority=2,
+        reason=f"Du verfolgst das Thema «{follow_up.topic}», dazu gibt es Neues",
+        target_type="article",
+        link=follow_up.article.link,
+        relevance=FOLLOW_UP_RELEVANCE,
+    )
+
+
 def _when(value: datetime, tz: ZoneInfo) -> str:
     return value.astimezone(tz).strftime("%d.%m.%Y, %H:%M Uhr")
 
@@ -630,7 +648,18 @@ async def _news_cards(
         card = news_card(article, analyses.get(article.id), profile)
         if card is not None:
             cards.append(card)
-    return cards
+    # Follow-ups of followed topics take the place of the plain card of the same article.
+    found = await topics.load_follow_ups(
+        session,
+        encryptor,
+        user_id=user_id,
+        since=window.lower,
+        until=window.upper,
+        limit=MAX_CANDIDATES,
+    )
+    follow_ups = [follow_up_card(f) for f in found]
+    taken = {c.id for c in follow_ups}
+    return follow_ups + [c for c in cards if c.id not in taken]
 
 
 async def _guarded(

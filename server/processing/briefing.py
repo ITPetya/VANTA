@@ -66,7 +66,7 @@ from server.db.models import (
 from server.ingest.mail import MailRecord
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
-from server.processing import cross_refs, delivery_times
+from server.processing import cross_refs, delivery_times, topics
 from server.processing.calendar import CalendarItem, events_for_period
 from server.processing.calendar import changes_since as calendar_changes
 from server.processing.classify import Analysis
@@ -121,12 +121,15 @@ MODEL_TEXT_CHARS = 150
 EVENING_MAX_ITEMS = 6
 
 Flag = Literal["normal", "changed", "canceled", "urgent"]
-SectionKey = Literal["today", "mails", "links", "sort", "news", "health", "review", "tomorrow"]
+SectionKey = Literal[
+    "today", "mails", "links", "follow_ups", "sort", "news", "health", "review", "tomorrow"
+]
 
 TITLES: dict[str, str] = {
     "today": "Heute",
     "mails": "Wichtige Mails",
     "links": "Zusammenhänge",
+    "follow_ups": "Fortsetzungen",
     "sort": "Aussortieren?",
     "news": "Nachrichten",
     "health": "Gesundheit",
@@ -139,11 +142,13 @@ BREAK_TITLES: dict[str, str] = {
     "mails": "Neue Mails",
     "news": "Neue Nachrichten",
     "links": "Neue Zusammenhänge",
+    "follow_ups": "Neues zu verfolgten Themen",
     "health": "Gesundheit",
 }
 # Break and evening hold back when nothing is to say; the morning briefing is always made.
 SKIPS_WHEN_EMPTY: frozenset[str] = frozenset({"break", "evening"})
-MAX_SECTIONS = 7
+MAX_SECTIONS = 8
+MAX_FOLLOW_UPS = 4
 
 
 def _cut(value: str, limit: int) -> str:
@@ -818,7 +823,64 @@ async def gather(
     await _add_links(
         factory, encryptor, settings, result, user_id=user_id, day=day, now=now, kind=kind
     )
+    await _add_follow_ups(
+        factory, encryptor, settings, result, user_id=user_id, day=day, now=now, kind=kind
+    )
     return result
+
+
+async def _add_follow_ups(
+    factory: async_sessionmaker[AsyncSession],
+    encryptor: Encryptor,
+    settings: Settings,
+    result: "Gathered",
+    *,
+    user_id: int,
+    day: date,
+    now: datetime,
+    kind: Kind,
+) -> None:
+    """Section "Fortsetzungen" (docs/THEMEN.md): real new events of followed topics with the
+    review "Am 03.11. berichtet: ..., jetzt: ...". The evening briefing leaves it out."""
+    if kind == "evening":
+        return
+    try:
+        async with factory() as session:
+            if kind == "break":
+                tz = ZoneInfo(settings.vanta_timezone)
+                base = await _baseline(factory, encryptor, user_id=user_id, day=day, tz=tz)
+                since = base.since
+            else:
+                since = now - timedelta(hours=settings.vanta_briefing_news_max_age_hours)
+            found = await topics.load_follow_ups(
+                session, encryptor, user_id=user_id, since=since, limit=MAX_FOLLOW_UPS
+            )
+        section = _section(
+            "follow_ups",
+            [
+                BriefingItem(
+                    id=f"news:{f.article.id}",
+                    text=_cut(f"{f.topic}: {f.review}", 300),
+                    at=f.found_at,
+                    link=f.article.link,
+                    reason=_cut(f"Du verfolgst das Thema «{f.topic}»", 200),
+                )
+                for f in found
+            ],
+            title=BREAK_TITLES["follow_ups"] if kind == "break" else None,
+        )
+        if section is not None:
+            # Right after "today", "mails" and "links", before the rest.
+            position = sum(1 for s in result.sections if s.key in ("today", "mails", "links"))
+            result.sections.insert(position, section)
+            # The plain news item of the same article would repeat it.
+            ids = {i.id for i in section.items}
+            for other in result.sections:
+                if other.key == "news":
+                    other.items = [i for i in other.items if i.id not in ids]
+    except Exception as exc:  # noqa: BLE001 - follow-ups are an extra, never a reason to fail
+        logger.error("briefing: follow-ups not readable: %s", type(exc).__name__)
+        result.failed.append("follow_ups")
 
 
 async def _add_links(

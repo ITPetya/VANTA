@@ -1536,3 +1536,71 @@ class SearchChunk(Base):
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
     payload: Mapped[bytes] = mapped_column(LargeBinary)
     indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+TOPIC_STATES = ("suggested", "active", "muted", "ended", "expired")
+TOPIC_UPDATE_STATES = ("candidate", "update", "repeat")
+
+
+class FollowedTopic(Base):
+    """Topic the user follows (docs/THEMEN.md), level 2.
+
+    Name, keywords and the running summary are personal and encrypted in ``payload``.
+    ``suggested`` topics wait for the confirmation of the user, ``muted`` ones are still
+    followed but stay out of feed and briefing, ``ended`` were ended by the user and
+    ``expired`` ran out after ``expire_days`` without news.
+    """
+
+    __tablename__ = "followed_topics"
+    __table_args__ = (
+        UniqueConstraint("user_id", "id"),  # target of composite foreign keys
+        CheckConstraint(
+            "state IN ('suggested', 'active', 'muted', 'ended', 'expired')", name="state_known"
+        ),
+        CheckConstraint("origin IN ('auto', 'manual')", name="origin_known"),
+        CheckConstraint("expire_days BETWEEN 7 AND 365", name="expire_days_range"),
+        Index("ix_followed_topics_state", "user_id", "state"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    state: Mapped[str] = mapped_column(String(10))
+    origin: Mapped[str] = mapped_column(String(6))
+    # Article the topic came from (no foreign key: articles are deleted after the retention).
+    seed_article_id: Mapped[UUID | None] = mapped_column(Uuid)
+    payload: Mapped[bytes] = mapped_column(LargeBinary)
+    expire_days: Mapped[int] = mapped_column(SmallInteger, server_default=text("90"))
+    # Start of the expiry: last real news (or the start of following).
+    last_news_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_search_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
+class TopicUpdate(Base):
+    """One article checked against a followed topic.
+
+    ``candidate`` matched the keywords and waits for the judgement of the model, ``update`` is a
+    real new event (text and review in the encrypted ``payload``), ``repeat`` only repeats what
+    is known. The unique key makes a repeated run harmless. ``article_id`` has no foreign key on
+    purpose: the history outlives the article.
+    """
+
+    __tablename__ = "topic_updates"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["user_id", "topic_id"],
+            ["followed_topics.user_id", "followed_topics.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("state IN ('candidate', 'update', 'repeat')", name="state_known"),
+        Index("ix_topic_updates_topic", "user_id", "topic_id", "found_at"),
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    topic_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    article_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    state: Mapped[str] = mapped_column(String(10))
+    payload: Mapped[bytes | None] = mapped_column(LargeBinary)
+    found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
