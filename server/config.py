@@ -167,6 +167,12 @@ class Settings(BaseSettings):
     # Minutes between two indexing runs; items are embedded in stages (rounds of 50 per source).
     vanta_search_interval_minutes: int = Field(default=15, ge=5, le=1440)
 
+    # Followed topics (see docs/THEMEN.md). Minutes between two follow-up runs.
+    vanta_topics_interval_minutes: int = Field(default=30, ge=5, le=1440)
+    # Targeted search in the public Google News RSS for the followed topics. Off by default:
+    # the search words (the topics) leave the server when this is on.
+    vanta_topics_web_search: bool = False
+
     # Morning briefing (see docs/BRIEFING.md).
     # Local time (``VANTA_TIMEZONE``) of the delivery window the briefing is made for.
     vanta_briefing_window: str = Field(default="07:00", pattern=r"^\d{2}:\d{2}$")

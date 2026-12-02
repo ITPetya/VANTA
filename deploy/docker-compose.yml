@@ -270,6 +270,30 @@ services:
     networks:
       - internal
 
+  # Followed topics (docs/THEMEN.md): suggestions, follow-up search in the feeds, judgement
+  # whether an article reports a real new event (model through Claude Code, level 1 only),
+  # expiry. No published port. Needs the LLM image and token like `interests`; without model
+  # access matches wait as candidates.
+  topics:
+    # Built once by the service that has the build section (same image).
+    image: vanta-llm:local
+    pull_policy: never
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      POSTGRES_HOST: db
+      VANTA_LLM_TOKEN_PATH: /run/secrets/llm_token
+    command: ["python", "-m", "server.processing.topics_cli", "run"]
+    volumes:
+      - ../secrets:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - internal
+
   # Push server ntfy (docs/PUSH.md). Published only on the Tailscale address from .env, never
   # on 0.0.0.0. Access only with a token (auth-default-access: deny-all in config/ntfy/server.yml,
   # template: config.example/ntfy/server.yml). The VANTA services publish through the internal

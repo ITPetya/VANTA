@@ -36,6 +36,7 @@ from server.api.push import router as push_router
 from server.api.search import router as search_router
 from server.api.sources import router as sources_router
 from server.api.status import router as status_router
+from server.api.topics import router as topics_router
 from server.api.uploads import router as uploads_router
 from server.api.whoop_callback import router as whoop_callback_router
 from server.config import get_settings
@@ -52,6 +53,7 @@ PUBLIC_ROUTERS: tuple[APIRouter, ...] = (
     push_router,
     knowledge_router,
     search_router,
+    topics_router,
     mail_sort_router,
     mail_cleanup_router,
     briefings_router,
