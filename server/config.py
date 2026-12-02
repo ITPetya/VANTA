@@ -153,6 +153,20 @@ class Settings(BaseSettings):
     # Minutes between two runs of the recognition.
     vanta_knowledge_interval_minutes: int = Field(default=30, ge=5, le=1440)
 
+    # Semantic search (see docs/SUCHE.md).
+    # Local embedding model. ``hash`` is an offline fallback without download (finds similar
+    # spellings, no meaning); every other name is a model of the ``fastembed`` package. The
+    # output size must be 384 (see EMBEDDING_DIMENSIONS in server/db/models.py).
+    vanta_embed_model: str = Field(
+        default="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        min_length=1,
+        max_length=100,
+    )
+    # Folder for the downloaded model (a volume, so it survives container updates).
+    vanta_embed_cache_dir: Path | None = None
+    # Minutes between two indexing runs; items are embedded in stages (rounds of 50 per source).
+    vanta_search_interval_minutes: int = Field(default=15, ge=5, le=1440)
+
     # Morning briefing (see docs/BRIEFING.md).
     # Local time (``VANTA_TIMEZONE``) of the delivery window the briefing is made for.
     vanta_briefing_window: str = Field(default="07:00", pattern=r"^\d{2}:\d{2}$")

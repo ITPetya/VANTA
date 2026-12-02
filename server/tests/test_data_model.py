@@ -102,6 +102,7 @@ def test_expected_tables_exist() -> None:
         "kg_suggestions",
         "kg_links",
         "kg_link_entities",
+        "search_chunks",
     }
 
 

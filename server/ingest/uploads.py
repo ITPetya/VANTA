@@ -79,6 +79,9 @@ _SOURCES = {
     # Knowledge base (server/processing/knowledge_run.py), level 2: recognition of entities and
     # cross references, scheduled about every 30 minutes.
     "knowledge": (2 * 3600, 2),
+    # Semantic search index (server/processing/search_index.py), level 2: embeddings of new
+    # items, scheduled about every 15 minutes.
+    "search": (2 * 3600, 2),
     # Morning briefing (server/processing/briefing.py), level 2: one per day. The model text
     # may wait for the model, so it has its own key.
     "briefing": (24 * 3600, 2),
