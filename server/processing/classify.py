@@ -20,6 +20,9 @@ Rules that hold for both:
   mail says cannot change the result more than any other text of the same size.
 * Results are stored encrypted with the level of the source, once per item, version of the
   instruction and depth (``ON CONFLICT DO NOTHING``).
+* Public articles (level 1) are analysed once for all users: the result is also stored in
+  ``shared_news_analyses`` (no user column), and every other user takes it over without a
+  call. Mails and everything with a user reference are never shared.
 * Level 3 items are never selected (``llm.complete`` refuses them as well).
 """
 
@@ -41,7 +44,14 @@ from sqlalchemy.orm import Mapped
 
 from server.config import Settings
 from server.crypto import Encryptor
-from server.db.models import ItemAnalysis, MailCleanupItem, MailMessage, NewsArticle, RawItem
+from server.db.models import (
+    ItemAnalysis,
+    MailCleanupItem,
+    MailMessage,
+    NewsArticle,
+    RawItem,
+    SharedNewsAnalysis,
+)
 from server.ingest.mail import MailRecord
 from server.ingest.uploads import ensure_source
 from server.monitoring.reporting import report_failure, report_success
@@ -229,6 +239,9 @@ class Candidate:
     # Text for the model (``None``: decided by rules alone).
     text: str
     rules: Analysis | None = None
+    # Identity of a public article (``NewsArticle.link_key``); only set for level 1 articles,
+    # which may use and feed the shared analysis.
+    link_key: bytes | None = None
 
 
 def mail_text(record: MailRecord, chars: int) -> str:
@@ -345,7 +358,14 @@ async def news_candidates(session: AsyncSession, *, user_id: int, limit: int) ->
         .limit(limit)
     )
     return [
-        Candidate("news", article.id, sensitivity, article.title, news_text(article))
+        Candidate(
+            "news",
+            article.id,
+            sensitivity,
+            article.title,
+            news_text(article),
+            link_key=article.link_key if sensitivity == 1 else None,
+        )
         for article, sensitivity in (await session.execute(query)).all()
     ]
 
@@ -388,6 +408,103 @@ async def store_analysis(
     )
 
 
+async def store_shared(session: AsyncSession, candidate: Candidate, analysis: Analysis) -> None:
+    """Stores the result of a public article for all users. Repeating changes nothing.
+    The caller commits."""
+    if candidate.link_key is None or candidate.item_type != "news" or candidate.sensitivity != 1:
+        return
+    body = Analysis.model_validate(analysis.model_dump())
+    await session.execute(
+        insert(SharedNewsAnalysis)
+        .values(
+            link_key=candidate.link_key,
+            prompt_version=PROMPT_VERSION,
+            urgency=body.urgency,
+            payload=body.model_dump_json(),
+        )
+        .on_conflict_do_nothing(index_elements=["link_key", "prompt_version"])
+    )
+
+
+async def take_over_shared(
+    session: AsyncSession,
+    encryptor: Encryptor,
+    *,
+    user_id: int,
+    candidates: list[Candidate],
+) -> list[Candidate]:
+    """Gives the user the shared result of articles that another user already had analysed.
+    Returns the candidates that still need the model. The caller commits."""
+    keys = {c.link_key for c in candidates if c.link_key is not None}
+    if not keys:
+        return candidates
+    shared = {
+        row.link_key: Analysis.model_validate_json(row.payload)
+        for row in (
+            await session.scalars(
+                select(SharedNewsAnalysis).where(
+                    SharedNewsAnalysis.link_key.in_(keys),
+                    SharedNewsAnalysis.prompt_version == PROMPT_VERSION,
+                )
+            )
+        ).all()
+    }
+    open_items: list[Candidate] = []
+    for candidate in candidates:
+        analysis = shared.get(candidate.link_key) if candidate.link_key is not None else None
+        if analysis is None or candidate.rules is not None:
+            open_items.append(candidate)
+            continue
+        await store_analysis(
+            session,
+            encryptor,
+            user_id=user_id,
+            candidate=candidate,
+            depth="full",
+            method="llm",
+            analysis=analysis,
+        )
+    return open_items
+
+
+async def share_existing(
+    session: AsyncSession, encryptor: Encryptor, *, user_id: int, limit: int = 200
+) -> int:
+    """Migration of existing data: offers the model results of level 1 articles of this user
+    to all users. Only ``llm`` results of the full analysis, never rules (they are rough).
+    Returns the number of newly shared articles. The caller commits."""
+    rows = (
+        await session.execute(
+            select(ItemAnalysis, NewsArticle.link_key)
+            .join(
+                NewsArticle,
+                and_(
+                    NewsArticle.user_id == ItemAnalysis.user_id,
+                    NewsArticle.id == ItemAnalysis.item_id,
+                ),
+            )
+            .where(
+                ItemAnalysis.user_id == user_id,
+                ItemAnalysis.item_type == "news",
+                ItemAnalysis.depth == "full",
+                ItemAnalysis.method == "llm",
+                ItemAnalysis.sensitivity == 1,
+                ItemAnalysis.prompt_version == PROMPT_VERSION,
+                ~exists().where(
+                    SharedNewsAnalysis.link_key == NewsArticle.link_key,
+                    SharedNewsAnalysis.prompt_version == ItemAnalysis.prompt_version,
+                ),
+            )
+            .limit(limit)
+        )
+    ).all()
+    for row, link_key in rows:
+        plain = encryptor.decrypt(user_id, row.sensitivity, row.payload, purpose=PURPOSE)
+        candidate = Candidate("news", row.item_id, 1, "", "", link_key=link_key)
+        await store_shared(session, candidate, Analysis.model_validate_json(plain))
+    return len(rows)
+
+
 async def load_analysis(
     session: AsyncSession,
     encryptor: Encryptor,
@@ -425,6 +542,7 @@ class PassResult:
     the remaining items stay unprocessed and are picked up later."""
 
     analysed: int = 0
+    shared: int = 0
     by_rules: int = 0
     fallback: int = 0
     calls: int = 0
@@ -564,6 +682,8 @@ async def _analyse_group(
                 method=method,
                 analysis=analysis,
             )
+            if method == "llm" and depth == "full":
+                await store_shared(session, candidate, analysis)
         await session.commit()
     return not stop
 
@@ -594,6 +714,12 @@ async def _process(
                     analysis=candidate.rules,
                 )
                 result.by_rules += 1
+        if depth == "full":
+            before = len(candidates)
+            candidates = await take_over_shared(
+                session, encryptor, user_id=user_id, candidates=candidates
+            )
+            result.shared = before - len(candidates)
         await session.commit()
     open_items = [c for c in candidates if c.rules is None]
     size = settings.vanta_classify_batch_size
@@ -726,6 +852,8 @@ async def run_full(
     """The batch: full analysis of all mails and articles without a ``full`` result."""
     limit = settings.vanta_classify_batch_size * settings.vanta_classify_max_calls
     async with factory() as session:
+        await share_existing(session, encryptor, user_id=user_id)
+        await session.commit()
         candidates = [
             *await mail_candidates(
                 session, encryptor, settings, user_id=user_id, depth="full", limit=limit
@@ -795,6 +923,7 @@ def describe(result: PassResult) -> str:
     return json.dumps(
         {
             "analysed": result.analysed,
+            "shared": result.shared,
             "by_rules": result.by_rules,
             "fallback": result.fallback,
             "calls": result.calls,

@@ -288,9 +288,11 @@ class Rig:
 
         return mail_id(1, mail.message_key(record))
 
-    def add_article(self, title: str = "Testmeldung") -> str:
+    def add_article(
+        self, title: str = "Testmeldung", *, user_id: int = 1, link: str | None = None
+    ) -> str:
         self.n += 1
-        link = f"https://news.example.invalid/artikel-{self.n}"
+        link = link or f"https://news.example.invalid/artikel-{self.n}"
         from server.ingest.news import RawEntry, entry_key
 
         key = entry_key(
@@ -302,7 +304,7 @@ class Rig:
         payload = json.dumps(
             {
                 "guid": link,
-                "title": f"{title} {self.n}",
+                "title": f"{title} {self.n}" if user_id == 1 else title,
                 "description": "Anreißer",
                 "link": link,
                 "published": NOW.isoformat(),
@@ -318,10 +320,10 @@ class Rig:
                 from server.ingest.news import NEWS_JOB
                 from server.ingest.uploads import ensure_source
 
-                source_id = await ensure_source(session, user_id=1, source_key="news")
+                source_id = await ensure_source(session, user_id=user_id, source_key="news")
                 await ingest_raw_item(
                     session,
-                    user_id=1,
+                    user_id=user_id,
                     source_id=source_id,
                     content_type="application/vnd.vanta.news-entry+json",
                     payload=payload,
@@ -330,12 +332,12 @@ class Rig:
                     content_hash=key,
                 )
                 await session.commit()
-            await process_pending(self.factory, self.encryptor, user_id=1)
+            await process_pending(self.factory, self.encryptor, user_id=user_id)
 
         self._run(go())
         from server.processing.news import article_id
 
-        return str(article_id(1, key))
+        return str(article_id(user_id, key))
 
     def quick(self, model: Model, now: datetime | None = None) -> classify.PassResult:
         # Rows get the real time as ``created_at``, so the urgency check runs on real time.
@@ -801,3 +803,79 @@ def test_env_template_and_compose_list_the_classification() -> None:
         assert re.search(rf"^{name}=", template, re.MULTILINE), name
     compose = (root / "deploy" / "docker-compose.yml").read_text(encoding="utf-8")
     assert "server.processing.classify_cli" in compose
+
+
+@db
+def test_two_users_share_one_analysis_of_a_public_article(rig: Rig) -> None:
+    rig.env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    link = "https://news.example.invalid/gemeinsam"
+    first = rig.add_article("Gemeinsam", link=link)
+    second = rig.add_article("Gemeinsam", user_id=2, link=link)
+    model = Model()
+
+    async def run(user_id: int) -> classify.PassResult:
+        return await classify.run_full(
+            rig.factory,
+            rig.encryptor,
+            rig.settings,
+            user_id=user_id,
+            runner=model,
+            now=lambda: NOW,
+        )
+
+    one = asyncio.run(run(1))
+    two = asyncio.run(run(2))
+    # One call in total, one shared row, but one own result per user.
+    assert len(model.requests) == 1
+    assert (one.analysed, one.shared) == (1, 0)
+    assert (two.analysed, two.shared, two.calls) == (0, 1, 0)
+    assert rig.sql_one("SELECT count(*) FROM shared_news_analyses") == 1
+    rows = {(r.user_id, str(r.item_id)): r for r in rig.rows()}
+    assert set(rows) == {(1, first), (2, second)}
+    assert rig.stored(rows[(1, first)]) == classify.Analysis.model_validate_json(
+        rig.encryptor.decrypt(2, 1, rows[(2, second)].payload, purpose=classify.PURPOSE)
+    )
+    # Events and relevance stay per user: the shared table has no user column at all.
+    columns = rig.env.sql(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'shared_news_analyses'"
+    )
+    assert "user_id" not in {c[0] for c in columns}
+    # A second run is harmless.
+    asyncio.run(run(2))
+    assert rig.sql_one("SELECT count(*) FROM item_analyses") == 2
+
+
+@db
+def test_existing_results_are_shared_by_the_next_batch(rig: Rig) -> None:
+    rig.env.sql("INSERT INTO users (display_name) VALUES ('Testnutzer B')")
+    link = "https://news.example.invalid/altbestand"
+    rig.add_article("Altbestand", link=link)
+    rig.add_article("Altbestand", user_id=2, link=link)
+    model = Model()
+
+    async def go() -> int:
+        # The result of user 1 exists from before the shared table (no shared row yet).
+        await classify.run_full(
+            rig.factory, rig.encryptor, rig.settings, user_id=1, runner=model, now=lambda: NOW
+        )
+        rig.env.sql("DELETE FROM shared_news_analyses")
+        async with rig.factory() as session:
+            count = await classify.share_existing(session, rig.encryptor, user_id=1)
+            await session.commit()
+        return count
+
+    assert asyncio.run(go()) == 1
+    asyncio.run(
+        classify.run_full(
+            rig.factory, rig.encryptor, rig.settings, user_id=2, runner=model, now=lambda: NOW
+        )
+    )
+    assert len(model.requests) == 1
+
+
+@db
+def test_mails_are_never_shared(rig: Rig) -> None:
+    rig.add_mail()
+    rig.full(Model())
+    assert rig.sql_one("SELECT count(*) FROM shared_news_analyses") == 0

@@ -67,6 +67,7 @@ def test_expected_tables_exist() -> None:
         "lab_synonyms",
         "llm_usage",
         "news_articles",
+        "shared_news_analyses",
         "news_events",
         "news_feed_state",
         "mail_messages",
