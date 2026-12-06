@@ -790,6 +790,28 @@ class Insight(Base):
 NEWS_EVENTS = ("shown", "opened", "dismissed")
 
 
+class SharedNewsAnalysis(Base):
+    """Classification of a public article, shared by all users (level 1 only, no user column).
+
+    Keyed by ``link_key`` (the same identity as ``NewsArticle.link_key``), so two users with
+    the same feed use the model once. Only the public article text goes in (title, teaser,
+    source), never mails, signals or profile, so the result holds nothing personal and is
+    stored unencrypted. Relevance, selection and events stay per user.
+    """
+
+    __tablename__ = "shared_news_analyses"
+    __table_args__ = (
+        CheckConstraint("urgency in ('now', 'next_window', 'background')", name="urgency_known"),
+    )
+
+    link_key: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    prompt_version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    urgency: Mapped[str] = mapped_column(String(12))
+    # JSON of ``classify.Analysis`` (plain, level 1).
+    payload: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
+
+
 class NewsArticle(Base):
     """News article from an RSS feed (level 1): metadata only, never the full text.
 

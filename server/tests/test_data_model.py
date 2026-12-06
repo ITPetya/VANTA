@@ -24,10 +24,17 @@ from server.tests.db_reset import reset_public_schema
 TEST_URL = os.environ.get("VANTA_TEST_DATABASE_URL") or None
 
 
+# Tables without a user on purpose: public level 1 content shared by all users (#131).
+# Every addition here needs a reason in docs/EINORDNUNG.md.
+SHARED_TABLES = {"shared_news_analyses"}
+
+
 def test_every_table_has_user_id() -> None:
     for name, table in Base.metadata.tables.items():
         if name == "users":
             assert "id" in table.c
+        elif name in SHARED_TABLES:
+            assert "user_id" not in table.c, name
         else:
             assert "user_id" in table.c, name
             assert not table.c.user_id.nullable, name
@@ -67,6 +74,7 @@ def test_expected_tables_exist() -> None:
         "lab_synonyms",
         "llm_usage",
         "news_articles",
+        "shared_news_analyses",
         "news_events",
         "news_feed_state",
         "mail_messages",

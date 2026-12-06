@@ -37,6 +37,20 @@ Tabelle `item_analyses` (Migration 0017), ein Ergebnis pro Nutzer, Art (`mail` o
 
 Alles Inhaltliche liegt verschlüsselt im Feld `payload`, mit der Stufe der Quelle (Mails 2, Artikel 1) und dem Schlüsselzweck `analysis`. Lesbar ist nur `urgency` (eine Verarbeitungsklasse ohne persönlichen Inhalt), damit die Zustellung Dringendes ohne Entschlüsselung findet. Lesen für das Briefing: `load_analysis` (nimmt das volle Ergebnis, sonst die Dringlichkeitsprüfung).
 
+### Gemeinsame Einordnung öffentlicher Artikel (#131)
+
+Mehrere Nutzer mit gleichen Feeds sollen das KI-Kontingent nicht mehrfach belasten. Deshalb gibt es die Tabelle `shared_news_analyses` (Migration 0033), **ohne Nutzerbezug** (Ausnahme von der Regel "Nutzer-ID in jeder Tabelle", im Test `SHARED_TABLES` festgehalten). Schlüssel sind `link_key` (normalisierter Link bzw. GUID, wie bei `news_articles`) und die Version der Anweisung.
+
+Was geteilt wird und was nicht:
+
+- **Geteilt wird nur**: das Ergebnis der Einordnung eines Artikels der Stufe 1 (öffentlicher Titel, Anreißer, Quelle). Es enthält nichts Persönliches und liegt deshalb unverschlüsselt.
+- **Nie geteilt**: Mails, Termine, Wissen, Signale (Lesedauer, Merken, Teilen), Interessenprofil, Relevanz, Ereignisse (`news_events`), Artikel der Stufen 2 und 3. Auch ein Artikel, den ein Nutzer von Hand weitergeleitet hat, bleibt Nutzerdaten, nur sein öffentliches Einordnungsergebnis wird geteilt.
+- **Pro Nutzer bleibt**: `item_analyses` (jeder Nutzer bekommt seine eigene Zeile, verschlüsselt wie bisher), die Relevanz aus dem eigenen Interessenprofil, die Auswahl und alle Ereignisse.
+
+Ablauf im Stapel: Vor dem Aufruf des Modells übernimmt der Lauf das gemeinsame Ergebnis für Artikel, die ein anderer Nutzer schon einordnen ließ (kein Aufruf, Zähler `shared`). Neue Modellergebnisse (Methode `llm`, Tiefe `full`) werden zusätzlich gemeinsam abgelegt. Grobe Regelergebnisse werden nicht geteilt. Wiederholung ändert nichts.
+
+Altbestand: Jeder Stapellauf bietet vorab bis zu 200 vorhandene Modellergebnisse des Nutzers (Stufe 1, aktuelle Version) der Allgemeinheit an (`share_existing`). Ein eigener Migrationslauf ist nicht nötig, weil die Ergebnisse verschlüsselt sind und nur der Server mit dem Schlüssel sie lesen kann.
+
 Einträge mit Stufe 3 werden nie ausgewählt, zusätzlich lehnt `llm.complete` sie ab.
 
 ## Schutz vor eingeschleusten Anweisungen
